@@ -66,7 +66,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.isSpecified
+import com.yujian.ai.ui.home.aquaglass.LocalResultLanding
+import com.yujian.ai.ui.home.aquaglass.ResultLandingUi
+import com.yujian.ai.ui.home.aquaglass.homeControlsReady
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavType
@@ -956,7 +958,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     var navigatingFromResult by remember { mutableStateOf(false) }
     var pendingSavedAttemptId by remember { mutableStateOf<String?>(null) }
     var flight by remember { mutableStateOf<SavedPhotoFlight?>(null) }
-    var collectionNotice by remember { mutableStateOf<String?>(null) }
+    var collectionNotice by remember { mutableStateOf<SaveDestinationKey?>(null) }
     var collectionNoticeIsFirst by remember { mutableStateOf(false) }
     val flightOwner = session?.userId?.let { "auth:$it" } ?: "guest:$guestId"
     // Only IDs survive activity recreation. No credentials or raw photo references in routes.
@@ -1128,8 +1130,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         }
     }
 
-    LaunchedEffect(currentRoute, collectionNotice) {
-        if (collectionNotice != null && currentRoute == "home") kotlinx.coroutines.delay(1350)
+    val homeResumed = currentRoute == "home" &&
+        backStackEntry?.lifecycle?.currentStateFlow?.collectAsState()?.value == androidx.lifecycle.Lifecycle.State.RESUMED
+    LaunchedEffect(currentRoute, collectionNotice, homeResumed, flightOwner) {
+        val notice = collectionNotice ?: return@LaunchedEffect
+        if (currentRoute == "home" && notice.owner == flightOwner) {
+            if (!homeResumed) return@LaunchedEffect
+            kotlinx.coroutines.delay(1350)
+        }
         collectionNotice = null
         collectionNoticeIsFirst = false
     }
@@ -1841,7 +1849,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             if (handedOff) trip.mark(if (key.home) "HOME_FIRST_CARD_DRAWN" else "DETAIL_FIRST_PHOTO_DRAWN")
             if (handedOff && key.home && flight === trip) {
                 if (trip.announce) {
-                    collectionNotice = key.token
+                    collectionNotice = key
                     collectionNoticeIsFirst = trip.isFirstCatch
                 }
                 if (!isReduceMotion) catchDetailTransition.landing = Landing(key,trip.stamp,trip.changes)
@@ -1868,6 +1876,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             val resultTransfer=com.yujian.ai.ui.recognition.v3.rememberFlowTransfer(flightOwner,recognitionSessionId)
             val resultCover=resultTransfer.cover(activeRecognitionAttemptId,currentRoute=="result")
             val activeFlight = flight?.takeIf { it.key.owner == flightOwner }
+            val interactiveHome = homeControlsReady(
+                homeResumed, flight != null || pendingSavedAttemptId != null,
+                catchDetailTransition.phase != CatchDetailTransitionPhase.HOME,
+                CaptureNavigationTransition.active.value,
+            )
+            val showSaved = interactiveHome && collectionNotice?.owner == flightOwner &&
+                syncReport == null && catchesState.error == null && migrationToken == null &&
+                !correctionPromptVisible && comingSoon == null && !(collectionNoticeIsFirst && session == null)
             // Keep the water plate below both destinations during a camera or save handoff.
             if (CaptureNavigationTransition.active.value || activeFlight != null) {
                 com.yujian.ai.ui.screens.CaptureFrostedBackground()
@@ -1879,6 +1895,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             androidx.compose.runtime.CompositionLocalProvider(
                 com.yujian.ai.ui.recognition.v3.LocalFlowTransfer provides resultTransfer,
                 com.yujian.ai.ui.auth.LocalGuestPreview provides guestPreview,
+                LocalResultLanding provides ResultLandingUi(interactiveHome, showSaved),
                 LocalSaveFlight provides activeFlight, LocalLanding provides landing?.takeIf { it.key.owner==flightOwner }) {
             JournalTransitionHost(flightOwner) { journalHost ->
             com.yujian.ai.ui.designsystem.components.WaterSheetHost {
@@ -3391,7 +3408,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                             navigatingFromResult = true
                                             catchSaving = false
                                             val startRect = faceState.bounds
-                                            val resolvedPlan = faceState.displayPlan
+                                            val resolvedPlan = faceState.displayPlan?.takeIf {
+                                                it.photoIdentity == selected.imageId &&
+                                                    it.photoVersion == (selected.photoIdentity?.photoContentVersion ?: 0L)
+                                            }
                                             // R25.2-01: persist the exact approved Result composition so Detail /
                                             // reopened records can never pick a different crop window.
                                             resolvedPlan?.let {
@@ -3423,6 +3443,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                     announce = home,
                                                     isFirstCatch = isFirstCatchSave,
                                                     master = master,
+                                                    sourceAtDraw = {
+                                                        val latest = faceState.displayPlan
+                                                        faceState.bounds?.takeIf { bounds ->
+                                                            bounds.isFinite && !bounds.isEmpty && latest?.planId == resolvedPlan?.planId
+                                                        }?.let { bounds ->
+                                                            resolvedPlan?.let { PhotoEndpoint.fromPlan(bounds, bounds.width * 24 / 364, it) }
+                                                        }
+                                                    },
                                                 ).also {
                                                     it.mark("PHOTO_COMMIT_CONFIRMED", committedAt)
                                                     if (home) it.changes = changes
@@ -3433,7 +3461,11 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                 trip.observe("awaitSource", "already=${trip.sourceReady.isCompleted}")
                                                 withTimeoutOrNull(600) { trip.sourceReady.await() }
                                                 trip.observe("afterSource", "got=${trip.sourceReady.isCompleted}")
-                                                if (!stillCurrent() || flight !== trip) return@launch
+                                                if (!stillCurrent() || flight !== trip) {
+                                                    trip.cancelVisual()
+                                                    if (flight === trip) flight = null
+                                                    return@launch
+                                                }
                                                 trip.departing = true
                                             }
                                             catchDetailTransition.homeAnchor.save(saveAttemptId, createdRecord.id)
@@ -3858,22 +3890,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             }
             CatchSharedPhotoOverlay(controller = catchDetailTransition)
             if (activeFlight != null) SavedPhotoOverlay(activeFlight, frozenLayer)
-            if (collectionNotice != null && currentRoute == "home" && syncReport == null && catchesState.error == null && !(collectionNoticeIsFirst && session == null)) {
-                androidx.compose.material3.Text(
-                    "鱼获已保存",
-                    color = Color.White,
-                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
-                        .padding(bottom = with(androidx.compose.ui.platform.LocalDensity.current) {
-                            val anchor = CaptureNavigationTransition.homeCenter
-                            if (anchor.isSpecified && anchor.y.isFinite()) {
-                                val screen = androidx.compose.ui.platform.LocalView.current.height.toDp()
-                                (screen - anchor.y.toDp() + (CaptureNavigationTransition.homeDiameterDp/2 + 8).dp)
-                                    .coerceAtLeast(126.dp)
-                            } else 156.dp
-                        })
-                        .background(Color(0xDA064950),androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
-                        .padding(horizontal=21.dp,vertical=11.dp))
-            }
             CaptureEntryButtonHandoff()
             if (correctionPromptVisible) {
                 CorrectionConsentPromptSheet(
@@ -3931,8 +3947,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             .padding(horizontal = 18.dp, vertical = 10.dp))
                 }
             }
-            if (BuildConfig.V101_QA) V101Panel(currentRoute == "home")
-            else if (BuildConfig.DEBUG) V131Panel(currentRoute == "home",session?.userId ?: guestId)
+            // Keep the owner-level effect alive while removing all button semantics and input.
+            val allowPanel = interactiveHome && !showSaved && promptRecordId == null
+            if (BuildConfig.V101_QA) V101Panel(allowPanel)
+            else if (BuildConfig.DEBUG) V131Panel(allowPanel, session?.userId ?: guestId)
         }
     }
 }

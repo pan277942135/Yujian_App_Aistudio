@@ -86,6 +86,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -401,8 +402,15 @@ fun RecognitionResultScreen(
     var evidenceExportError by remember(revealHandoff?.key) { mutableStateOf<String?>(null) }
     val preferences = remember(context) { OwnerLocationPreferences(context) }
     val placeOwner = remember(draftKey) { preferences.currentOwnerKey() }
-    val pond = rememberPond(owned?.master,placeOwner to draftKey,revealMotionPolicy.reduceMotion)
+    val turnReady = owned?.let { frame ->
+        resultRealmReady(com.yujian.ai.ui.recognition.v3.RealmMaster.enhancementEnabled,
+            frame.realm != null, frame.master?.spec?.owner,
+            com.yujian.ai.ui.recognition.v3.ScanOwner(frame.session.orEmpty(), frame.attemptId.orEmpty(),
+                frame.imageId, frame.photoSha.orEmpty(), frame.version))
+    } == true
+    val pond = rememberPond(owned?.master?.takeIf { turnReady },placeOwner to draftKey,revealMotionPolicy.reduceMotion)
     fun togglePond() {
+        if (!turnReady) return
         pond.toggle(face.toggleTarget(),!face.busy && face.turn.value==1f) { back ->
             scope.launch(start=kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                 if(revealMotionPolicy.reduceMotion) face.turn.snapTo(if(back) 1f else 0f)
@@ -525,16 +533,21 @@ fun RecognitionResultScreen(
             },cal.get(java.util.Calendar.HOUR_OF_DAY),cal.get(java.util.Calendar.MINUTE),true).show()
         },cal.get(java.util.Calendar.YEAR),cal.get(java.util.Calendar.MONTH),cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
     }
+    var voiceOwner by rememberSaveable { mutableStateOf<String?>(null) }
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
+        val sameDraft = voiceOwner == draftKey && activeDraftKey == draftKey && preferences.currentOwnerKey() == placeOwner
+        voiceOwner = null
+        if (sameDraft && !saving && !saveRequested && result.resultCode == android.app.Activity.RESULT_OK) {
             val words = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!words.isNullOrBlank()) storyText = (storyText + words).takeUnicodeCodePoints(300)
+            storyText = appendResultSpeech(storyText, words)
         }
     }
     fun dictate() {
+        if (voiceOwner != null) return
+        voiceOwner = draftKey
         runCatching { voice.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
-        }.onFailure { lightNotice = 12 }
+        }.onFailure { voiceOwner = null; lightNotice = 12 }
     }
     val iso = remember { SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US) }
     val currentTime = iso.format(Date(caughtAt))
@@ -668,7 +681,7 @@ fun RecognitionResultScreen(
             return
         }
         metadataValidationError = null
-        requestsToSave.offer(destination)
+        if (!requestsToSave.offer(destination)) return
         lastSaveDestination = destination
         val evidenceFrame = latestEvidenceResultFrame.value
         recognitionEvidenceRecorder?.requestSaveCheckpointCapture(
@@ -720,6 +733,9 @@ fun RecognitionResultScreen(
     var clock by remember(draftKey) { mutableStateOf<PickClock?>(null) }
     var sourceCenter by remember(draftKey) { mutableStateOf<Offset?>(null) }
     var titleCenter by remember(draftKey) { mutableStateOf<Offset?>(null) }
+    val movingName = remember(draftKey) {
+        object { var coordinates: androidx.compose.ui.layout.LayoutCoordinates? = null }
+    }
     val pickScope = androidx.compose.runtime.key(draftKey) { rememberCoroutineScope() }
     val waiting = !confirmedResult(selectedKey)
     fun chooseSpecies(id: String, name: String, source: Offset?, sheet: Boolean) {
@@ -805,12 +821,13 @@ fun RecognitionResultScreen(
         }
     }
 
+    val resultFocus = androidx.compose.ui.platform.LocalFocusManager.current
     val imeShown = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     BackHandler(enabled = true) {
         when {
             clock != null -> Unit
-            imeShown -> keyboard?.hide()
+            imeShown -> { resultFocus.clearFocus(); keyboard?.hide() }
             selectorVisible -> {
                 selectorVisible = false
             }
@@ -1060,8 +1077,8 @@ fun RecognitionResultScreen(
                 (resultSnapshot == null || (resultSnapshot.image.imageId == image.imageId &&
                     resultSnapshot.image.photoSha256 == image.photoSha256 &&
                     resultSnapshot.image.photoIdentity?.photoContentVersion == image.photoIdentity?.photoContentVersion))
-            val mayTurn = !waiting && clock == null && (if (pendingState) selectionReady else directResultReady && resultInteractionsEnabled) && !saveBusy && !showOriginalViewer && editField == null && !selectorVisible
-            val active = mayTurn && !face.busy && !discardConfirmationVisible && !purposeVisible
+            val mayTurn = !waiting && !discardConfirmationVisible && !purposeVisible && clock == null && (if (pendingState) selectionReady else directResultReady && resultInteractionsEnabled) && !saveBusy && !showOriginalViewer && editField == null && !selectorVisible
+            val active = mayTurn && !face.busy
             LaunchedEffect(active, draftKey, placeOwner, selectedKey) {
                 if (active && confirmedResult(selectedKey) && !saveUnknown && !attemptedAuto && locationText.isBlank() && editField == null) {
                     attemptedAuto = true
@@ -1160,8 +1177,10 @@ fun RecognitionResultScreen(
                 }
                 ResultSurface(
                     visual=owned?.visual,
+                    speciesName = selectedName,
                     onVisualField=resultTransfer?.let { it::field },
                     selection = clock,
+                    selectionTitle = if (clock == null) null else ({ movingName.coordinates }),
                     pond = pond,
                     fixedPhoto = pendingState,
                     pendingBack = if (waiting && !selectorVisible && clock == null) ({ requestExit(PendingExitAction.BACK) }) else null,
@@ -1210,7 +1229,7 @@ fun RecognitionResultScreen(
                             viewportHeightPx = rootViewportRect?.height ?: 0f,
                             protectedSubject = resultProtectedSubject,
                             trustedContour = subjectResult.trustedContourGeometry,
-                            onTurn = if (!waiting && owned?.master != null && owned.realm != null) ({
+                            onTurn = if (!waiting && turnReady) ({
                                 if (mayTurn) togglePond()
                             }) else null,
                             onTapOriginal = if (waiting) null else ({
@@ -1243,7 +1262,11 @@ fun RecognitionResultScreen(
                         revealTitleBounds=RecognitionRevealWindowRect(rect.left,rect.top,rect.right,rect.bottom)
                         }
                         val ink=owned?.ink?.takeIf { selectedKey == prediction.top1.speciesKey && selectedName==owned.speciesName }
-                        com.yujian.ai.ui.recognition.v3.ResultInkTitle(selectedName, ink, slot.rfName(clock,sourceCenter,titleCenter)) {
+                        // Read inside rfName's transform. The untransformed anchor above must stay fixed.
+                        val movingSlot = slot.rfName(clock, sourceCenter, titleCenter)
+                            .onPlaced { movingName.coordinates = it }
+                        com.yujian.ai.ui.recognition.v3.ResultInkTitle(selectedName, ink, movingSlot,
+                            geometry = owned?.inkGeometry?.takeIf { ink != null }) {
                             if(owned!=null && ink!=null) resultTransfer?.inkDrawn(owned)
                         }
                     })
@@ -1251,10 +1274,10 @@ fun RecognitionResultScreen(
                     active && !imeShown,heroRootRect,rootViewportRect,resolvedHeroPlan,::togglePond,
                     { if(active) showOriginalViewer=true }, resultFixed=pendingState,
                     onResultBack={ requestExit(PendingExitAction.BACK) })
-                if (!waiting && !selectorVisible && com.yujian.ai.ui.recognition.v3.RealmMaster.enhancementEnabled &&
-                    owned?.master != null && owned.realm != null && !showOriginalViewer && !saveBusy) {
+                if (!waiting && !selectorVisible && turnReady && !showOriginalViewer && !saveBusy) {
                     TextButton(
                         enabled = mayTurn,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xB8FFFFFF)),
                             modifier = Modifier.align(Alignment.TopEnd).rfRow(clock,1).padding(top = if (com.yujian.ai.ui.recognition.v3.PageMatte.enabled) safeInsets.top + 8.dp else 72.dp, end = 16.dp),
                         colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                             containerColor = androidx.compose.ui.graphics.Color(0x99063542),
@@ -1573,8 +1596,18 @@ fun RecognitionResultScreen(
 
 internal class SaveQueue {
     val state = mutableStateOf<RecognitionSaveDestination?>(null)
-    fun offer(destination: RecognitionSaveDestination) {
-        if (state.value == null) state.value = destination
+    fun offer(destination: RecognitionSaveDestination): Boolean {
+        if (state.value != null) return false
+        state.value = destination
+        return true
     }
     fun consume(): RecognitionSaveDestination? = state.value.also { state.value = null }
 }
+
+internal fun appendResultSpeech(previous: String, words: String?): String =
+    if (words.isNullOrBlank()) previous else (previous + words).takeUnicodeCodePoints(300)
+
+internal fun resultRealmReady(
+    enabled: Boolean, hasScene: Boolean, actual: com.yujian.ai.ui.recognition.v3.ScanOwner?,
+    expected: com.yujian.ai.ui.recognition.v3.ScanOwner,
+) = enabled && hasScene && actual == expected && expected.attempt.isNotBlank()

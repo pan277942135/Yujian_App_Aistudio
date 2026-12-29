@@ -37,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -55,7 +54,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.ime
 import androidx.compose.material3.Switch
 import androidx.compose.ui.window.Dialog
@@ -151,10 +149,10 @@ fun ResultLocationPickerSheet(
             onDispose { }
         }
         androidx.compose.foundation.layout.BoxWithConstraints(
-            Modifier.fillMaxSize().windowInsetsPadding(hostInsets.union(WindowInsets.safeDrawing)).imePadding(),
+            Modifier.fillMaxSize().windowInsetsPadding(hostInsets.union(WindowInsets.safeDrawing).union(WindowInsets.ime)),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            val scale = LocalConfiguration.current.fontScale
+            val sheetLimit = (maxHeight - 8.dp).coerceAtLeast(0.dp)
             val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
             val focus = androidx.compose.ui.platform.LocalFocusManager.current
             val imeOpen = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
@@ -162,13 +160,12 @@ fun ResultLocationPickerSheet(
                 focus.clearFocus()
                 keyboard?.hide()
             }
-            val short = imeOpen || maxHeight * .82f < 360.dp * scale.coerceAtLeast(1f)
             Box(Modifier.fillMaxSize().clickable(
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                 indication = null, onClick = ::dismiss,
             ))
             Column(
-                Modifier.fillMaxWidth().heightIn(max = maxHeight * .82f)
+                Modifier.fillMaxWidth().heightIn(max = sheetLimit)
                     .background(Color(0xFFF0F8F7), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                     .padding(horizontal = 20.dp, vertical = 8.dp)
                     .testTag("recognition-location-page"),
@@ -179,7 +176,7 @@ fun ResultLocationPickerSheet(
                     YuJianTextAction(text = "取消", onClick = ::dismiss, role = YuJianTextActionRole.MUTED)
                 }
                 val scrolling = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
-                Column(if (short) scrolling else Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(scrolling, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
                             value = input,
@@ -226,7 +223,7 @@ fun ResultLocationPickerSheet(
                         .clickable(enabled = !resolving, role = Role.Button, onClick = { if (!dismissed && store.currentOwnerKey() == ownerKey) onUseCurrentLocation() })
                         .padding(14.dp))
                     }
-                    Column(if (short) Modifier else scrolling, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (value.isNotBlank()) {
                             YuJianTextAction(text = "清除当前地点", onClick = onClearLocation, role = YuJianTextActionRole.MUTED)
                         }
@@ -266,7 +263,8 @@ fun ResultLocationPickerSheet(
                             Text("自动填写钓获地点", modifier = Modifier.weight(1f), color = DeepInk, fontSize = 16.sp)
                             Switch(checked = automatic, onCheckedChange = onAutomaticChange, modifier = Modifier.testTag("recognition-location-auto"))
                         }
-                        if (fromGallery) Text("拍摄地可能和当前位置不同", color = MutedInk, fontSize = 13.sp)
+                        if (fromGallery) Text("拍摄地可能和当前位置不同", color = MutedInk,
+                            modifier = Modifier.padding(bottom = 8.dp), fontSize = 13.sp, lineHeight = 19.sp)
                     }
                 }
             }

@@ -81,14 +81,17 @@ private fun LayoutCoordinates.windowBox() =
 internal fun Modifier.visualField(
     id: String, h: Float, track: Pair<Float, Float>?, layout: FlowR2VisualLayout,
     frame: FlowR2VisualFrame?, report: ((FlowR2VisualField) -> Unit)?,
+    selectionTitle: (() -> LayoutCoordinates?)? = null,
 ): Modifier {
-    if (report == null && (track == null || (frame == null && h >= 440f))) return this
+    if (report == null && selectionTitle == null && (track == null || (frame == null && h >= 440f))) return this
     val densityPx = androidx.compose.ui.platform.LocalDensity.current.density
     val node = remember(id) { object { var coordinates: LayoutCoordinates? = null } }
     fun sample(c: LayoutCoordinates): Float {
         val box = c.windowBox()
         val ink = when {
             track == null -> Rect.Zero
+            selectionTitle != null -> selectionTitle()?.takeIf { it.isAttached }?.windowBox()
+                ?.takeUnless { it.isEmpty } ?: return 0f
             frame != null -> if (frame.overlayOwnsInk) frame.ink.intersect(frame.safe) else Rect.Zero
             h >= 440f -> Rect.Zero
             else -> {
@@ -112,7 +115,7 @@ internal fun Modifier.visualField(
         if (h <= 0f && report != null) sample(it)
     }.drawWithContent {
         val c = node.coordinates
-        val a = if (c != null && c.isAttached) sample(c) else if (track == null || h >= 440f) 1f else 0f
+        val a = if (c != null && c.isAttached) sample(c) else if (track == null || (selectionTitle == null && h >= 440f)) 1f else 0f
         if (a >= 1f) drawContent()
         else if (a > 0f) drawIntoCanvas { canvas ->
             val native = canvas.nativeCanvas

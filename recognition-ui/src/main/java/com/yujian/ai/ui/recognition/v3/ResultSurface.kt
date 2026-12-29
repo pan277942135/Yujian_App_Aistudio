@@ -19,14 +19,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -37,8 +39,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -70,7 +73,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -82,7 +84,6 @@ import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.TextFieldValue
@@ -213,6 +214,8 @@ fun ResultSurface(
     pond:PondSession?=null,
     visual: FlowR2VisualFrame? = null,
     onVisualField: ((FlowR2VisualField) -> Unit)? = null,
+    speciesName: String = "",
+    selectionTitle: (() -> androidx.compose.ui.layout.LayoutCoordinates?)? = null,
 ) {
     val ink = Color(0xFF064950)
     val labelInk = Color(0xFF375D61)
@@ -221,17 +224,21 @@ fun ResultSurface(
     val focus = LocalFocusManager.current
     val lengthFocus = remember { FocusRequester() }
     val weightFocus = remember { FocusRequester() }
-    val lengthBringIntoView = remember { BringIntoViewRequester() }
-    val weightBringIntoView = remember { BringIntoViewRequester() }
     val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
+    var editor by remember(fields.photoIdentity) { mutableStateOf<ResultEditor?>(null) }
+    var anchor by remember { mutableStateOf(0) }
+    fun edit(target: ResultEditor) {
+        if (editor != target) anchor = scroll.value
+        editor = target
+    }
     val layout = remember(fields.photoIdentity, fields.photoVersion, visual?.epoch) { FlowR2VisualLayout() }
     val frame = visual?.takeIf { it.matches(fields, LocalDensity.current.density) }
     val readOnly = actions == null && pending == null && hero == null
     val enabled = actions != null && !verifyOnly && frame?.overlayOwnsInk != true
     @Composable
     fun Modifier.field(id: String, track: Pair<Float, Float>? = null) =
-        visualField(id, h, track, layout, frame, onVisualField)
+        visualField(id, h, track, layout, frame, onVisualField,
+            if (id == "metrics") selectionTitle else null)
     val t = FishScanHandoffTrack
 
     BoxWithConstraints(Modifier.fillMaxSize()
@@ -241,24 +248,25 @@ fun ResultSurface(
         val density = LocalDensity.current
         val u = (maxWidth.value / 420f).coerceIn(0.75f, 1.4f)
         val stableWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
-        val imeBottomPx = WindowInsets.ime.getBottom(density)
-        val navBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
-        var lockedStableHeightPx by remember(stableWidthPx) {
-            mutableFloatStateOf(constraints.maxHeight.toFloat().coerceAtLeast(1f))
+        val ime = WindowInsets.ime
+        val navigation = WindowInsets.navigationBars
+        val statusTop = WindowInsets.statusBars.getTop(density)
+        val currentHeight = constraints.maxHeight
+        val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+        var stable by remember(stableWidthPx, configuration.orientation, density.density) {
+            mutableStateOf(currentHeight)
         }
-        val currentHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-        if (imeBottomPx <= 0) {
-            lockedStableHeightPx = currentHeightPx
+        val imeBottom = ime.getBottom(density)
+        LaunchedEffect(imeBottom == 0, currentHeight, scroll) {
+            if (imeBottom == 0) {
+                stable = currentHeight
+                // A later keyboard opening (including on the same field) uses the new scroll anchor.
+                androidx.compose.runtime.snapshotFlow { scroll.value }.collect { anchor = it }
+            }
         }
-        var lockedBaselineFormHeightPx by remember(
-            stableWidthPx,
-            density.density,
-            density.fontScale,
-            fields.alias.isNotBlank(),
-            fields.fromGallery,
-            locationPrompt != null,
-            navBottomPx,
-        ) { mutableStateOf<Float?>(null) }
+        val stableHeight = if (imeBottom == 0) currentHeight else maxOf(stable, currentHeight)
+        val nameWidth = maxWidth * (if (speciesName.codePointCount(0, speciesName.length) <= 2) .33f else .58f)
+        val nameHeight = (maxWidth * .166f * density.fontScale.coerceIn(1f, 1.14f)).coerceIn(50.dp, 84.dp)
         val measureHolder = remember { object { var latestPlan: PhotoDisplayPlan? = null } }
         var lastReportedPlanId by remember { mutableStateOf<String?>(null) }
 
@@ -276,7 +284,7 @@ fun ResultSurface(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .imePadding()
+                .clipToBounds()
                 .verticalScroll(scroll, enabled = frame?.overlayOwnsInk != true && (actions != null || pending != null)),
         ) {
             SubcomposeLayout(modifier = Modifier.fillMaxWidth().onGloballyPositioned {
@@ -299,6 +307,10 @@ fun ResultSurface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .field("form")
+                            .drawBehind {
+                                drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0x38D6FCF7), Color(0x12CFFFF7))),
+                                    alpha = FishScanHandoffTrack.ease(t.location, h))
+                            }
                             .padding(horizontal = 24.dp)
                             .navigationBarsPadding(),
                     ) {
@@ -313,7 +325,7 @@ fun ResultSurface(
                                 modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
-                                val slot = Modifier.widthIn(max = 180.dp).height(48.dp)
+                                val slot = Modifier.widthIn(max = nameWidth).height(nameHeight)
                                     .onGloballyPositioned { layout.title = it }
                                     .field("title")
                                 name?.invoke(if (frame?.overlayOwnsInk == true) slot.drawWithContent { } else slot)
@@ -329,7 +341,15 @@ fun ResultSurface(
                                 contentAlignment = Alignment.CenterEnd,
                             ) {
                                 Text(
-                                    text = "修改鱼种 ›",
+                                    text = "修改鱼种",
+                                    modifier = Modifier.drawBehind {
+                                        val x = 8.dp.toPx()
+                                        val y = size.height / 2
+                                        val r = 5.dp.toPx()
+                                        val stroke = 1.5.dp.toPx()
+                                        drawLine(ink, Offset(x-r, y+r), Offset(x+r, y-r), stroke * 2)
+                                        drawLine(ink, Offset(x-r-stroke, y+r+stroke), Offset(x+r, y+r+stroke), stroke)
+                                    }.padding(start = 20.dp),
                                     color = ink,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -353,7 +373,13 @@ fun ResultSurface(
 
                         // Equal 2-column metrics row (length | weight) with hairline center divider.
                         Row(
-                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).track(t.metrics, 2),
+                            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+                                .editorBounds(ResultEditor.METRICS)
+                                .track(t.metrics, 2).field("metrics", t.metrics)
+                                .drawBehind {
+                                    drawLine(line, Offset(0f, size.height - .5.dp.toPx()),
+                                        Offset(size.width, size.height - .5.dp.toPx()), 1.dp.toPx())
+                                }.padding(bottom = 1.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             @Composable
@@ -372,12 +398,11 @@ fun ResultSurface(
                                 }
                                 val displayedValue = textState.text
                                 val request = if (first) lengthFocus else weightFocus
-                                val bringRequester = if (first) lengthBringIntoView else weightBringIntoView
                                 val title = if (first) "长度" else "重量"
                                 val failed = fields.error?.contains(title) == true
-                            LaunchedEffect(failed,enabled) {
-                                if (failed && enabled) request.requestFocus()
-                            }
+                                LaunchedEffect(failed, enabled) {
+                                    if (failed && enabled) request.requestFocus()
+                                }
                                 val lanePx = (stableWidthPx - 49 * density.density) / 2 - 16 * density.density
                                 val measure = androidx.compose.ui.text.rememberTextMeasurer()
                                 val unit = if (first) "cm" else "kg"
@@ -394,14 +419,17 @@ fun ResultSurface(
                                     measure.measure(text, style, softWrap = false).size.width.toFloat()
                                 val unitSize = 14f * FlowR2VisualClearance.fit(
                                     lanePx / 3, width(unit, TextStyle(fontSize = 14.sp)))
-                                val room = lanePx - width(unit, TextStyle(fontSize = unitSize.sp))
+                                val room = (lanePx - width(unit, TextStyle(fontSize = unitSize.sp)) - 6 * density.density).coerceAtLeast(1f)
                                 fun fitted(text: String, sp: Float) =
                                     (sp * FlowR2VisualClearance.fit(room, width(text, base.copy(fontSize = sp.sp)))).sp
                                 val style = base.copy(fontSize = fitted(displayedValue, nominal))
                                 val placeholderSize = fitted(ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY, 18f)
+                                val numberWidth = if (displayedValue.isEmpty())
+                                    width(ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY, base.copy(fontSize = placeholderSize))
+                                else width(displayedValue, style)
+                                val inputWidth = with(density) { (numberWidth + 4.dp.toPx()).coerceAtMost(room).toDp() }
                                 Column(
                                     modifier = modifier
-                                        .bringIntoViewRequester(bringRequester)
                                         .heightIn(min = 72.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .tap("输入鱼体$title") { request.requestFocus() }
@@ -412,65 +440,51 @@ fun ResultSurface(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.Bottom,
                                     ) {
-                                        Box(
-                                            modifier = Modifier.weight(1f),
-                                            contentAlignment = Alignment.CenterStart,
-                                        ) {
-                                            BasicTextField(
-                                                value = textState,
-                                                onValueChange = { updated ->
-                                                    textState = updated
-                                                    if (updated.text != value) {
-                                                        if (first) actions?.length?.invoke(updated.text)
-                                                        else actions?.weight?.invoke(updated.text)
-                                                    }
-                                                },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .then(if (displayedValue.isBlank()) Modifier else
-                                                        Modifier.field(if (first) "length" else "weight", t.metrics))
-                                                    .focusRequester(request)
-                                                    .onFocusChanged { state ->
-                                                        if (state.isFocused) {
-                                                            scope.launch { bringRequester.bringIntoView() }
-                                                        }
-                                                    }
-                                                    .testTag(if (first) "result-length" else "result-weight"),
-                                                enabled = enabled,
-                                                singleLine = true,
-                                                textStyle = style,
-                                                keyboardOptions = KeyboardOptions(
-                                                    keyboardType = KeyboardType.Decimal,
-                                                    imeAction = if (first) ImeAction.Next else ImeAction.Done,
-                                                ),
-                                                keyboardActions = KeyboardActions(
-                                                    onNext = { weightFocus.requestFocus() },
-                                                    onDone = { focus.clearFocus() },
-                                                ),
-                                                decorationBox = { input ->
-                                                    if (displayedValue.isEmpty()) {
-                                                        Text(
-                                                            modifier = Modifier.field(
-                                                                if (first) "length-empty" else "weight-empty", t.metrics),
-                                                            text = ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
-                                                            style = style.copy(color = mutedInk, fontSize = placeholderSize),
-                                                            maxLines = 1,
-                                                        )
-                                                    }
-                                                    input()
-                                                },
-                                            )
-                                        }
+                                        BasicTextField(
+                                            value = textState,
+                                            onValueChange = { updated ->
+                                                textState = updated
+                                                if (updated.text != value) {
+                                                    if (first) actions?.length?.invoke(updated.text)
+                                                    else actions?.weight?.invoke(updated.text)
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .width(inputWidth).alignByBaseline()
+                                                .focusRequester(request)
+                                                .onFocusChanged { if (it.isFocused) edit(ResultEditor.METRICS) }
+                                                .testTag(if (first) "result-length" else "result-weight"),
+                                            enabled = enabled,
+                                            singleLine = true,
+                                            textStyle = style,
+                                            keyboardOptions = KeyboardOptions(
+                                                keyboardType = KeyboardType.Decimal,
+                                                imeAction = if (first) ImeAction.Next else ImeAction.Done,
+                                            ),
+                                            keyboardActions = KeyboardActions(
+                                                onNext = { weightFocus.requestFocus() },
+                                                onDone = { focus.clearFocus() },
+                                            ),
+                                            decorationBox = { input ->
+                                                if (displayedValue.isEmpty()) {
+                                                    Text(
+                                                        text = ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
+                                                        style = style.copy(color = mutedInk, fontSize = placeholderSize),
+                                                        maxLines = 1,
+                                                    )
+                                                }
+                                                input()
+                                            },
+                                        )
                                         Text(
                                             text = unit,
                                             color = labelInk,
                                             fontSize = unitSize.sp,
-                                            modifier = Modifier.padding(start = 4.dp, bottom = 3.dp).field(if (first) "cm" else "kg", t.metrics),
+                                            modifier = Modifier.alignByBaseline().padding(start = 4.dp),
                                         )
                                     }
                                     Text(
-                                        modifier = Modifier.field(if (first) "length-label" else "weight-label", t.metrics),
-                                    text = if (first) ResultSurfaceInfoPolicy.LABEL_LENGTH else ResultSurfaceInfoPolicy.LABEL_WEIGHT,
+                                        text = if (first) ResultSurfaceInfoPolicy.LABEL_LENGTH else ResultSurfaceInfoPolicy.LABEL_WEIGHT,
                                         color = labelInk,
                                         fontSize = 12.sp,
                                         maxLines = 1,
@@ -483,11 +497,9 @@ fun ResultSurface(
                             metricCell(false, Modifier.weight(1f).padding(start = 12.dp))
                         }
 
-                        Box(Modifier.fillMaxWidth().height(1.dp).track(t.metrics, 2).background(line))
-
                         // R25.2-02: unified info grammar — value on top, label below (matching length/weight).
                         val hasPlace = fields.place.isNotBlank()
-                        val locationValue = ResultSurfaceInfoPolicy.locationDisplay(fields.place)
+                        val locationValue = ResultGeometry.placeLabel(fields.place)
                         val showTime = ResultSurfaceInfoPolicy.showsResultTimeField(fields.fromGallery)
                         Row(
                             modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).track(t.location, 3),
@@ -507,16 +519,16 @@ fun ResultSurface(
                             ) {
                                 Text(
                                     modifier = Modifier.field("place", t.location),
-                                text = locationValue,
+                                    text = locationValue,
                                     color = if (hasPlace) ink else mutedInk,
                                     fontSize = 14.sp,
                                     fontWeight = if (hasPlace) FontWeight.SemiBold else FontWeight.Medium,
-                                    maxLines = 2,
+                                    minLines = 2, maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     modifier = Modifier.field("place-label", t.location),
-                                text = ResultSurfaceInfoPolicy.LABEL_LOCATION,
+                                    text = ResultSurfaceInfoPolicy.LABEL_LOCATION,
                                     color = labelInk,
                                     fontSize = 12.sp,
                                     maxLines = 1,
@@ -569,9 +581,12 @@ fun ResultSurface(
                         ) {
                             Text(
                                 text = "鱼获手记",
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).drawBehind {
+                                    drawLine(Color(0xD5C9994D), Offset(0f, size.height),
+                                        Offset(minOf(size.width, 50.dp.toPx()), size.height), 1.5.dp.toPx())
+                                }.padding(bottom = 3.dp),
                                 color = ink,
-                                fontSize = 15.sp,
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Box(
@@ -583,24 +598,37 @@ fun ResultSurface(
                                     .padding(horizontal = 6.dp),
                                 contentAlignment = Alignment.CenterEnd,
                             ) {
-                                Text("语音录入", color = labelInk, fontSize = 13.sp, maxLines = 1)
+                                Text("语音录入  ›", color = labelInk, fontSize = 13.sp, maxLines = 1)
                             }
                         }
 
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 84.dp)
+                                .editorBounds(ResultEditor.NOTE)
+                                // Keep the four-line form reservation when only a smaller editor fits.
+                                .heightIn(min = maxOf(84.dp, with(density) { 20.sp.toDp() * 4 + 24.dp }))
                                 .track(t.note, 5).field("note", t.note)
-                                .background(Color(0x76FFFFFF), RoundedCornerShape(14.dp))
+                                .background(Color(0x66FFFFFF), RoundedCornerShape(14.dp))
+                                .border(1.dp, Color(0xAFFFFFFF), RoundedCornerShape(14.dp))
                                 .padding(horizontal = 12.dp, vertical = 12.dp),
                             contentAlignment = Alignment.TopStart,
                         ) {
                             BasicTextField(
                                 value = fields.story,
                                 onValueChange = { actions?.story?.invoke(it) },
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth()
+                                    .layout { measurable, bounds ->
+                                        val visible = currentHeight - ResultGeometry.overlap(
+                                            stableHeight, currentHeight, ime.getBottom(this))
+                                        val cap = ResultGeometry.noteViewport(visible, statusTop, 8.dp.roundToPx(), 12.dp.roundToPx())
+                                        val field = measurable.measure(bounds.copy(
+                                            maxHeight = cap.coerceIn(bounds.minHeight, bounds.maxHeight)))
+                                        layout(field.width, field.height) { field.place(0, 0) }
+                                    }
+                                    .onFocusChanged { if (it.isFocused) edit(ResultEditor.NOTE) },
                                 enabled = enabled,
+                                minLines = 4,
                                 textStyle = TextStyle(color = ink, fontSize = 14.sp, lineHeight = 20.sp),
                                 maxLines = 4,
                                 decorationBox = { input ->
@@ -640,7 +668,8 @@ fun ResultSurface(
                                         .field(if (home) "save" else "save-more", t.buttons)
                                     .savePress(isSaving)
                                         .clip(shape)
-                                        .background(if (home) Color(0xFFFFECBD) else Color(0xCAE6FFFF))
+                                        .background(if (home) Color(0xF7FFECBD) else Color(0xACE6FFFF))
+                                        .border(1.dp, Color(0xDCFFFFFF), shape)
                                         .tap(label) {
                                             focus.clearFocus()
                                             actions?.save?.invoke(home)
@@ -663,21 +692,8 @@ fun ResultSurface(
                 }.map { it.measure(formConstraints) }
 
                 val measuredFormHeightPx = formPlaceables.maxOfOrNull { it.height } ?: 0
-                val baselineFormHeightPx = lockedBaselineFormHeightPx
-                    ?: if (imeBottomPx <= 0 && fields.error == null && fields.story.isEmpty() && measuredFormHeightPx > 0) {
-                        measuredFormHeightPx.toFloat().also { lockedBaselineFormHeightPx = it }
-                    } else {
-                        ResultFormBudgetSpec.estimateResultFormHeightPx(
-                            density = density.density,
-                            fontScale = density.fontScale,
-                            hasAlias = fields.alias.isNotBlank(),
-                            fromGallery = fields.fromGallery,
-                            navigationBarBottomPx = navBottomPx,
-                        )
-                    }
                 val minHeroPx = ResultFormBudgetSpec.MIN_HERO_HEIGHT_DP * density.density
-                val maxHeroPx = if (fixedPhoto) (lockedStableHeightPx * (370f/872f)).coerceAtLeast(minHeroPx)
-                    else (lockedStableHeightPx - baselineFormHeightPx).coerceAtLeast(minHeroPx)
+                val maxHeroPx = ResultGeometry.heroLimit(stableHeight.toFloat(), measuredFormHeightPx, minHeroPx, fixedPhoto)
                 val subject = fields.protectedSubject ?: ProtectedSubjectGeometry(
                     normalizedEnvelope = fields.protectedBoundsNorm,
                     source = fields.protectedSource,
@@ -694,6 +710,7 @@ fun ResultSurface(
                         maxAvailableHeightPx = maxHeroPx,
                         minHeroHeightPx = if (fixedPhoto) maxHeroPx else minHeroPx,
                         protectedSubject = subject,
+                        resultHeaderPx = statusTop + 56.dp.toPx(),
                     ),
                 )
                 measureHolder.latestPlan = heroPlan
@@ -715,9 +732,21 @@ fun ResultSurface(
                 }.map { it.measure(Constraints.fixed(subConstraints.maxWidth, heroHeightPx)) }
 
                 val totalHeightPx = heroHeightPx + measuredFormHeightPx
-                layout(subConstraints.maxWidth, totalHeightPx) {
-                    heroPlaceables.forEach { it.placeRelative(0, 0) }
-                    formPlaceables.forEach { it.placeRelative(0, heroHeightPx) }
+                // Read insets in measure, in the same frame as the keyboard. The system can
+                // resize the window or overlay it. Navigation padding is already in the form.
+                val overlap = ResultGeometry.overlap(stableHeight, currentHeight, ime.getBottom(this))
+                val target = editor
+                val form = formPlaceables.firstOrNull()
+                val lift = if (ime.getBottom(this) > 0 && target != null && form != null &&
+                    form[target.top] != AlignmentLine.Unspecified && form[target.bottom] != AlignmentLine.Unspecified
+                ) ResultGeometry.lift(
+                    heroHeightPx + form[target.top] - anchor, heroHeightPx + form[target.bottom] - anchor,
+                    currentHeight - overlap, statusTop, 8.dp.roundToPx(),
+                ) else 0
+                val extra = (overlap - navigation.getBottom(this)).coerceAtLeast(0)
+                layout(subConstraints.maxWidth, (totalHeightPx + extra - lift).coerceAtLeast(0)) {
+                    heroPlaceables.forEach { it.placeRelative(0, -lift) }
+                    formPlaceables.forEach { it.placeRelative(0, heroHeightPx - lift) }
                 }
             }
         }
@@ -733,27 +762,25 @@ fun resultInkWidth(aspect: Float, slotWidth: Float, slotHeight: Float): Float =
         minOf(slotWidth, slotHeight * aspect) else 0f
 
 @Composable
-fun ResultInkTitle(text: String, ink: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, onInkDraw: (() -> Unit)?=null) {
+fun ResultInkTitle(text: String, ink: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, geometry: ResultInkGeometry? = null, onInkDraw: (() -> Unit)?=null) {
     val bitmap = remember(ink) { ink?.let { runCatching { it.asAndroidBitmap() }.getOrNull() } }
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         if (bitmap != null && !bitmap.isRecycled) {
             val paint = remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) }
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize().semantics { contentDescription = text }) {
-                val aspect = bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)
-                val width = resultInkWidth(aspect, size.width, size.height)
-                val height = width / aspect
-                val top = (size.height - height) / 2f
+                val spec = geometry ?: ResultInkGeometry(bitmap.width, bitmap.height, Rect.Zero, 0f)
+                val dst = spec.destination(Rect(Offset.Zero, size))
                 if (!bitmap.isRecycled) {
                     drawContext.canvas.nativeCanvas.drawBitmap(
-                        bitmap, null, android.graphics.RectF(0f, top, width, top + height), paint,
+                        bitmap, null, android.graphics.RectF(dst.left, dst.top, dst.right, dst.bottom), paint,
                     )
-                    if(width>0f && height>0f) onInkDraw?.invoke()
+                    if(!dst.isEmpty) onInkDraw?.invoke()
 
                 }
             }
         } else {
             InkSpeciesTitle(
-                text = text, height = 40.dp, maxWidthDp = maxWidth.value,
+                text = text, height = maxHeight, maxWidthDp = maxWidth.value,
                 modifier = Modifier,
             )
         }
@@ -792,7 +819,7 @@ internal fun ResultHeader(fixedPhoto:Boolean, scrim:androidx.compose.ui.unit.Dp,
             .background(
                 Brush.verticalGradient(
                     if (fixedPhoto) listOf(Color(0x8C022129), Color(0x5203262B), Color(0x0000222D))
-                else listOf(Color(0x99052938), Color.Transparent),
+                else listOf(Color(0xAB052938), Color(0x60052938), Color.Transparent),
                 ),
             ),
     )
@@ -816,10 +843,12 @@ internal fun ResultHeader(fixedPhoto:Boolean, scrim:androidx.compose.ui.unit.Dp,
                 .semantics { contentDescription = "返回" },
             contentAlignment = Alignment.Center,
         ) {
-            Text("‹", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Medium)
+            Text("‹", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Medium,
+                style = TextStyle(shadow = Shadow(Color(0x99052830), Offset(0f, 2f), 5f)))
         }
         Text(
             text = "识别结果",
+            style = TextStyle(shadow = Shadow(Color(0x99052830), Offset(0f, 2f), 5f)),
             modifier = Modifier.weight(1f).padding(end = 48.dp),
             color = Color.White,
             fontSize = 19.sp,

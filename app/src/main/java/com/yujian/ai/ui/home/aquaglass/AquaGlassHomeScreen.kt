@@ -90,6 +90,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.min
 
 /**
@@ -340,8 +341,23 @@ internal fun AquaGlassHomeContent(
         val width = (layout.avatar.left - left - 8f).coerceAtLeast(1f)
         val noticeSlot = Modifier.offset(left.dp, maxOf(layout.safeTopDp, layout.avatar.centerY - 26f).dp)
             .width(width.dp).zIndex(8f)
+        val resultLanding = LocalResultLanding.current
         if (syncSummary != null) {
             com.yujian.ai.ui.home.CatchSyncStatusBar(syncSummary, onRetryUnconfirmed, noticeSlot)
+        } else if (resultLanding.showSaved && !firstSavePromptVisible) {
+            androidx.compose.material3.Text(
+                "鱼获已保存", color = Color.White, maxLines = 1, fontSize = 14.sp,
+                modifier = Modifier.zIndex(8f).layout { measurable, limits ->
+                    val chip = measurable.measure(limits.copy(minWidth = 0, minHeight = 0))
+                    layout(limits.maxWidth, limits.maxHeight) {
+                        val box = layout.savedNoticeBox(chip.width / density.density, chip.height / density.density,
+                            scrollState.value / density.density, recentCatches.size > 1)
+                        if (box != null) chip.place((box.left * density.density).roundToInt(),
+                            (box.top * density.density).roundToInt())
+                    }
+                }.background(Color(0xDA064950), androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+            )
         } else if (onFirstSaveDismiss != null) {
             com.yujian.ai.ui.home.FirstSavePromptBanner(
                 visible = firstSavePromptVisible,
@@ -355,7 +371,7 @@ internal fun AquaGlassHomeContent(
         // VisualDiagnostics: debug/internal-only bottom-end export entry. Overlay only; the
         // 96dp bottom clearance keeps it clear of the central capture orb.
         val diagActivity = if (com.yujian.ai.BuildConfig.DEBUG) LocalContext.current.findActivity() else null
-        if (diagActivity?.intent?.getBooleanExtra("yujian_visual_diagnostics", false) == true) {
+        if (resultLanding.interactive && diagActivity?.intent?.getBooleanExtra("yujian_visual_diagnostics", false) == true) {
             VisualDiagnosticsFab(
                 activity = diagActivity,
                 modifier = Modifier
