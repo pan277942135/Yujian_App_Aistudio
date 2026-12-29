@@ -33,7 +33,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -121,10 +121,7 @@ fun FishScanRevealScene(
     var drawFrameSeq by remember(scanKey) { mutableStateOf(-1L) }
     var targetCropRect by remember(scanKey) { mutableStateOf<Rect?>(null) }
     var resolvedProtectedSubject by remember(scanKey) { mutableStateOf(ProtectedSubjectGeometry()) }
-    var titleSlot by remember(scanKey) { mutableStateOf<Rect?>(null) }
-    val measuredTitleWidth = titleSlot?.let { slot ->
-        resultInkWidth(inkAsset?.aspect ?: 2f, slot.width, slot.height).takeIf { it > 0f }
-    }
+    var viewportOrigin by remember(scanKey) { mutableStateOf(Offset.Zero) }
     var resultHeroPlan by remember(scanKey) { mutableStateOf<PhotoDisplayPlan?>(null) }
 
     val timeline = remember(scanKey) { GalleryLight.claim(scanKey) }
@@ -181,7 +178,8 @@ fun FishScanRevealScene(
         derivedStateOf { scanWait(waitMs.longValue, !waiting, cancelled) }
     }
     val bridge=LocalFlowTransfer.current
-    BoxWithConstraints(modifier = Modifier.fillMaxSize().drawWithContent {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()
+        .onGloballyPositioned { viewportOrigin = it.positionInWindow() }.drawWithContent {
         if(bridge!=null && scanKey!=null && frame.transition>=1f) {
             bridge.layer.record { this@drawWithContent.drawContent() }
             drawLayer(bridge.layer)
@@ -299,6 +297,11 @@ fun FishScanRevealScene(
         val finalDraw=remember(measures) { CompletableDeferred<Long>() }
         val latestForm by rememberUpdatedState(formDraw)
         val latestFinal by rememberUpdatedState(finalDraw)
+        var titleSlot by remember(measures) { mutableStateOf<Rect?>(null) }
+        val inkTarget = inkAsset?.let { ink ->
+            titleSlot?.let { ink.geometry().destination(it.translate(-viewportOrigin)) }
+        }
+        val currentInkTarget by rememberUpdatedState(inkTarget)
         val water=remember(measures,resultHeroPlan?.heroRect) {
             resultHeroPlan?.let { com.yujian.ai.ui.screens.FlowR2VisualWater(it.heroRect.bottom) }
         }
@@ -1025,7 +1028,7 @@ fun FishScanRevealScene(
                     mask = assets === prepared,
                     // Wave is published only after prepareLayer returns, including safe static decisions.
                     tailResolved = noContour || prepared!=null && assets===prepared,
-                    name = inkAsset === r4Ink && titleSlot?.isEmpty == false,
+                    name = inkAsset === r4Ink && currentInkTarget?.isEmpty == false,
                     form = target != null && target.photoIdentity == selected.imageId &&
                         target.photoVersion == (selected.photoIdentity?.photoContentVersion ?: 0L) &&
                         kotlin.math.abs(target.viewportWidthPx - currentView.width) < 1f,
@@ -1318,6 +1321,7 @@ fun FishScanRevealScene(
                         photoSha = selected.photoSha256,
                         version = selected.photoIdentity?.photoContentVersion ?: 0L,
                         ink = r4Ink.inkImage,
+                        inkGeometry = r4Ink.geometry(),
                         soft = handoffAssets?.flatBackground,
                         realm = (realm?.back?.image ?: realm?.image)?.takeIf { detached },
                         master = wave?.master?.takeIf { detached },
@@ -1437,10 +1441,8 @@ fun FishScanRevealScene(
                 wave = wave, noContour=noContour, water=water,
                 celebrationTier = celebrationTier,
                 resultHeroRect = activeTargetPlan?.heroRect ?: heroPlacement.heroRectPx,
-                resultTitleCenter = titleSlot?.let { slot ->
-                    Offset(slot.left + (measuredTitleWidth ?: heroPlacement.titleWidthPx) * 0.5f, slot.center.y)
-                } ?: heroPlacement.titleCenterPx,
-                resultTitleWidthPx = measuredTitleWidth ?: heroPlacement.titleWidthPx,
+                resultTitleCenter = inkTarget?.center ?: heroPlacement.titleCenterPx,
+                resultTitleWidthPx = inkTarget?.width ?: heroPlacement.titleWidthPx,
                 targetCropRect = activeTargetPlan?.sourceCropRect ?: targetCropRect,
                 targetPhotoPlan = activeTargetPlan,
                 drawReceiptCollector = drawReceiptCollector,
@@ -1503,12 +1505,11 @@ fun FishScanRevealScene(
                 }
                 val visibleForm = handoff > 0f
                 val visual=inkAsset?.let { ink ->
-                    val slot=titleSlot ?: return@let null
-                    val width=measuredTitleWidth ?: return@let null
-                    val destination=inkDestination(view.unit,ink.aspect,view.shutter,
-                        Offset(slot.left+width*.5f,slot.center.y),width,handoff*520f/440f)
-                    val safe=Rect(view.safeLeft,view.safeTop,vpW-view.safeRight,
-                        vpH-safeInsets.getBottom(density))
+                    val target = inkTarget ?: return@let null
+                    val destination = inkDestination(visible?.stage?.unit ?: view.unit, ink.aspect, visible?.stage?.viewport?.shutter ?: view.shutter,
+                        target.center, target.width, handoff * 520f / 440f).translate(viewportOrigin)
+                    val safe = Rect(view.safeLeft, view.safeTop, vpW - view.safeRight,
+                        vpH - safeInsets.getBottom(density)).translate(viewportOrigin)
                     FlowR2VisualFrame(selected.imageId,selected.photoIdentity?.photoContentVersion ?: 0L,
                         measures.epoch,Rect.Zero,0f,safe,density.density,true).project(
                             Rect(0f,0f,ink.width.toFloat(),ink.height.toFloat()),ink.alphaBounds,ink.baseline,destination)
@@ -1525,6 +1526,7 @@ fun FishScanRevealScene(
                 }) {
                     ResultSurface(
                         fields = fields,
+                        speciesName = speciesName.orEmpty(),
                         actions = null,
                         h = handoff,
                         visual=visual,
@@ -1533,7 +1535,8 @@ fun FishScanRevealScene(
                         // Measure only. The reveal overlay paints the sole visible inscription.
                         name = { slot ->
                             androidx.compose.foundation.layout.Box(slot.fillMaxSize().onGloballyPositioned {
-                                titleSlot = it.boundsInRoot()
+                                val start = it.positionInWindow()
+                                titleSlot = Rect(start, start + Offset(it.size.width.toFloat(), it.size.height.toFloat()))
                             })
                         },
                         locationPrompt = null,
@@ -1733,3 +1736,5 @@ internal suspend fun resolveRevealRecognitionAndMask(
 
 /** Diagnostic rounding: keeps receipts readable without locale-dependent formatting. */
 private fun round3(value: Float): Float = kotlin.math.round(value * 1000f) / 1000f
+
+private fun InkRankAsset.geometry() = ResultInkGeometry(width, height, alphaBounds, baseline)

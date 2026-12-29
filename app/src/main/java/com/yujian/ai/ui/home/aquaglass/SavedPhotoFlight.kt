@@ -219,14 +219,23 @@ data class FlowR2VisualFlightEvent(
 
 class SavedPhotoFlight(
     val key: SaveDestinationKey,
-    val source: PhotoEndpoint,
+    source: PhotoEndpoint,
     val bitmap: Bitmap,
     val announce: Boolean,
     val isFirstCatch: Boolean = false,
     val master: RealmMaster? = null,
     val transaction: FlowR2VisualSave? = null,
     val onVisual: ((FlowR2VisualFlightEvent) -> Unit)? = null,
+    private val sourceAtDraw: (() -> PhotoEndpoint?)? = null,
 ) {
+    var source: PhotoEndpoint = source
+        private set
+
+    internal fun recordSource() {
+        if (!departing) sourceAtDraw?.invoke()?.let { source = it }
+        sourceReady.complete(Unit)
+    }
+
     private var finished = false
     private fun report(stage: FlowR2VisualStage) {
         if (finished) return
@@ -362,7 +371,7 @@ fun Modifier.freezeDeparture(flight: SavedPhotoFlight?, layer: GraphicsLayer): M
         layer.alpha = 1f
         layer.record { this@drawWithContent.drawContent() }
         drawLayer(layer)
-        flight.sourceReady.complete(Unit)
+        flight.recordSource()
     }
 }
 

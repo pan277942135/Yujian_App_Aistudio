@@ -70,7 +70,9 @@ fun ResultHeroABFace(
     onRootLayoutBounds: ((Rect) -> Unit)? = null,
 ) {
     val platesVersion by AquaWater.platesVersionFlow.collectAsState()
-    val inheritedPlan = displayPlan ?: LocalPhotoDisplayPlan.current
+    val inheritedPlan = LocalPhotoDisplayPlan.current ?: displayPlan
+    // The pending face and contour fallback supply their own mask. Never stack two fades.
+    val pageTransfer = PageMatte.enabled && !choiceEdge && !enableForegroundWaterMembrane && handoff?.master != null
     Canvas(modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
         .onGloballyPositioned {
             val rootPos = it.positionInRoot()
@@ -94,7 +96,8 @@ fun ResultHeroABFace(
         }
         .clipToBounds()
         .pondUnderlay(pond)
-        .pageMatte(handoff?.master, viewportWidthPx, viewportHeightPx, { state.displayPlan }, { state.turn.value * 620f }, pond)
+        .then(if (pageTransfer) Modifier.pageMatte(handoff?.master, viewportWidthPx, viewportHeightPx,
+            { state.displayPlan }, { state.turn.value * 620f }, pond) else Modifier)
         .then(
             if (PageMatte.enabled && onTurn != null && onTapOriginal != null) {
                 Modifier.realmGestures(true, state.turn.value == 1f, onTurn, onTapOriginal, pond)
@@ -194,7 +197,7 @@ fun ResultHeroABFace(
         } else {
             activeFace = if (tNorm > 0.001f) WaterFace.TURNING else WaterFace.FRONT
             val drawRect = resolvedPlan.imageDrawRect
-            if ((choiceEdge || !PageMatte.enabled) && activeFace == WaterFace.FRONT && !enableForegroundWaterMembrane) {
+            if (!pageTransfer && activeFace == WaterFace.FRONT && !enableForegroundWaterMembrane) {
                 val protection = com.yujian.ai.ui.recognition.v3.HeroSubjectProtection.resolve(
                     heroWidthPx = w,
                     heroHeightPx = h,
@@ -205,12 +208,14 @@ fun ResultHeroABFace(
                     protectedSubject = fallbackSubject,
                     exifOrientation = handoff?.exifOrientation ?: ExifInterface.ORIENTATION_NORMAL,
                 )
+                val mask = if (protection is com.yujian.ai.ui.recognition.v3.HeroSubjectProtection.TrustedBBoxes)
+                    com.yujian.ai.ui.recognition.v3.HeroSubjectProtection.None else protection
                 val blendBand = com.yujian.ai.ui.recognition.v3.HeroEdgeBlendBand.resolve(
                     heroWidthPx = w,
                     heroHeightPx = h,
                     viewportWidthPx = viewportWidthPx,
                     viewportHeightPx = viewportHeightPx,
-                    hasTrustedProtection = protection.hasTrustedProtection,
+                    hasTrustedProtection = mask.hasTrustedProtection,
                 )
                 val androidBmp = photo.asAndroidBitmap()
                 val dstRectF = android.graphics.RectF(drawRect.left, drawRect.top, drawRect.right, drawRect.bottom)
@@ -219,8 +224,8 @@ fun ResultHeroABFace(
                     canvas = drawContext.canvas.nativeCanvas,
                     width = w,
                     height = h,
-                    band = blendBand,
-                    protection = protection,
+                    band = blendBand.copy(pageEdge = true),
+                    protection = mask,
                     choiceEdge = choiceEdge,
                 ) { nc ->
                     nc.drawBitmap(androidBmp, null, dstRectF, paint)

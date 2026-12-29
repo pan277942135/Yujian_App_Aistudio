@@ -28,7 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -97,13 +96,14 @@ internal fun AquaGlassHeroCard(
     onFirstPhotoDrawn: ((String) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
+    val dawn = com.yujian.ai.ui.welcome.LocalDawn.current
     val cardW = layout.heroWidthDp
     val hasWeight = item.catch.weightKg?.let { it.isFinite() && it > 0f } == true
     val hasLength = item.catch.lengthCm?.let { it.isFinite() && it > 0f } == true
     val cardH = layout.heroHeightDp - if (!hasWeight && !hasLength) cardW * 18f / 278f else 0f
     val cardScale = (cardW / (AquaGlassReference.HERO_W_PX / AquaGlassReference.PX_PER_DP)).coerceIn(0.84f, 1.30f)
-    val titleStyle = AquaGlassType.heroTitle.copy(fontSize = (18 * cardW / 270).sp)
-    val dateStyle = AquaGlassType.heroLocation.copy(fontSize = (11 * cardW / 270).sp)
+    val titleStyle = AquaGlassType.heroTitle.copy(color = androidx.compose.ui.graphics.Color(0xFF00363D), fontSize = (18 * cardW / 270).sp)
+    val dateStyle = AquaGlassType.heroLocation.copy(color = androidx.compose.ui.graphics.Color(0xFF093B42), fontSize = (11 * cardW / 270).sp)
     val metricStyle = AquaGlassType.heroMetric.copy(fontSize = (13 * cardW / 270).sp)
     val unitStyle = AquaGlassType.heroUnit.copy(fontSize = (13 * cardW / 270).sp)
     val catch = item.catch
@@ -186,7 +186,8 @@ internal fun AquaGlassHeroCard(
     val flash = landing?.takeIf { centered && it.matches(owner, catch.id, catch.imageUrl, true, stamp, cardInstanceId = cardInstanceId) }
     val incoming = LocalSaveFlight.current
     val trip = incoming?.takeIf { it.key.home && it.key.owner == owner &&
-        it.key.record == catch.id && it.key.version == catch.imageUrl && !it.bitmap.isRecycled }
+        it.key.record == catch.id && (it.key.client == null || it.key.client == catch.clientRecordId) &&
+        it.key.version == catch.imageUrl && !it.bitmap.isRecycled }
     val inFlight by remember(centered, trip) {
         androidx.compose.runtime.derivedStateOf { centered && trip != null && SaveMotion.position(trip.progress.value) < 1f }
     }
@@ -196,15 +197,15 @@ internal fun AquaGlassHeroCard(
     var retainedKey by remember(goldPage,accessToken) { mutableStateOf<SaveDestinationKey?>(null) }
     val local = trip?.bitmap ?: retained?.takeUnless { it.isRecycled }
     if (trip != null && retained !== trip.bitmap) SideEffect { retained = trip.bitmap; retainedKey = trip.key }
-    var photoReady by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf(false) }
-    var firstDrawnNotified by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf(false) }
-    var intrinsic by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf<Pair<Int, Int>?>(null) }
+    var photoReady by remember(goldPage, accessToken) { mutableStateOf(false) }
+    var firstDrawnNotified by remember(goldPage, accessToken) { mutableStateOf(false) }
+    var intrinsic by remember(goldPage, accessToken) { mutableStateOf<Pair<Int, Int>?>(null) }
     val sourceSize = remember(local, intrinsic) { local?.let { it.width to it.height } ?: intrinsic }
     var decodedSource by remember(goldPage,accessToken) { mutableStateOf<Bitmap?>(null) }
     var decodedDigest by remember(goldPage,accessToken) { mutableStateOf<String?>(null) }
     val planBitmap = local ?: decodedSource
-    var c0Bitmap by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf<Bitmap?>(null) }
-    var c0BitmapKey by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf<String?>(null) }
+    var c0Bitmap by remember(goldPage, accessToken) { mutableStateOf<Bitmap?>(null) }
+    var c0BitmapKey by remember(goldPage, accessToken) { mutableStateOf<String?>(null) }
     val underLayer: GraphicsLayer = rememberGraphicsLayer()
 
     val compositionHint = catch.compositionHint
@@ -235,20 +236,15 @@ internal fun AquaGlassHeroCard(
     }
     val fills = decision?.fillsCard == true
     val renderPlan = decision?.renderPlan
-    var planDecodeFailed by remember(owner, item.recordId, catch.imageUrl, accessToken, renderPlan?.planHash) {
+    var planDecodeFailed by remember(owner, item.recordId, catch.imageUrl, accessToken) {
         mutableStateOf(false)
     }
 
     // R2-06B: decode the source once at the plan's media-viewport pixel size and draw it through
     // the immutable plan. The planner is never invoked a second time in production.
-    LaunchedEffect(local, goldPage, renderPlan!=null, accessToken, density.density, layout.heroWidthDp, layout.heroHeightDp) {
+    LaunchedEffect(local, goldPage, accessToken, density.density, layout.heroWidthDp, layout.heroHeightDp) {
         if (local != null) return@LaunchedEffect
-        val plan = renderPlan
         val url = resolveImageUrl(catch.imageUrl)
-        if (plan == null) {
-            decodedSource = null
-            return@LaunchedEffect
-        }
         val tw = with(density) { layout.heroWidthDp.dp.toPx() }.toInt().coerceAtLeast(1)
         val th = with(density) { layout.heroHeightDp.dp.toPx() }.toInt().coerceAtLeast(1)
         // F01: request-level arbitration for the decoded source Bitmap. A slow decode for an old
@@ -275,9 +271,18 @@ internal fun AquaGlassHeroCard(
             return@LaunchedEffect
         }
         planDecodeFailed = decoded == null
-        decodedDigest = digest
-        decodedSource = decoded
         if (decoded != null) {
+            decodedDigest = digest
+            intrinsic = decoded.width to decoded.height
+            decodedSource = decoded
+        }
+    }
+
+    LaunchedEffect(planBitmap, renderPlan) {
+        val plan = renderPlan
+        val decoded = planBitmap
+        if (plan != null && decoded != null && com.yujian.ai.BuildConfig.DEBUG) {
+            android.util.Log.i("HomeFocus", "slot=" + homePhotoSlot(plan, decoded.width, decoded.height, density.density)?.dst)
             val mapping = aquaGlassSourceMapping(
                 plan.sourceWidthPx, plan.sourceHeightPx, decoded.width, decoded.height,
             )
@@ -294,14 +299,14 @@ internal fun AquaGlassHeroCard(
     }
 
     val materialKey = remember(
-        accessToken, item.recordId, catch.imageUrl, renderPlan?.planHash,
+        accessToken, planBitmap, item.recordId, catch.imageUrl, renderPlan?.planHash,
         geometry, catch.weightKg, catch.lengthCm, item.title, item.dateText,
     ) {
-        listOf(accessToken.hashCode(), item.recordId, catch.imageUrl, renderPlan?.planHash,
+        listOf(accessToken.hashCode(), planBitmap?.generationId, item.recordId, catch.imageUrl, renderPlan?.planHash,
             geometry, catch.weightKg, catch.lengthCm, item.title, item.dateText,
             AquaGlassResourceGeneration.current()).joinToString("|")
     }
-    val finalPhotoReceipt = remember(owner, item.recordId, catch.imageUrl) {
+    val finalPhotoReceipt = remember(goldPage, accessToken) {
         java.util.concurrent.atomic.AtomicReference<AquaGlassPhotoReceipt?>(null)
     }
     val sourceStamp = remember(planBitmap,renderPlan,stamp,decodedDigest,verifiedGeometry,flightKey,matched) {
@@ -329,7 +334,7 @@ internal fun AquaGlassHeroCard(
     LaunchedEffect(photoReady, underLayer, planBitmap, materialKey, deferReadback) {
         val source = planBitmap
         val planHash = renderPlan?.planHash
-        if (!photoReady || source == null || planHash == null) {
+        if (!photoReady || source == null || renderPlan == null || planHash == null) {
             c0Bitmap = null
             c0BitmapKey = null
             return@LaunchedEffect
@@ -345,7 +350,15 @@ internal fun AquaGlassHeroCard(
             withFrameNanos { }
             val receipt = finalPhotoReceipt.get()
             if (receipt?.matches(item.recordId, planHash, source, geometryVersion) != true) return@repeat
-            val snapshot = runCatching { underLayer.toImageBitmap().asAndroidBitmap() }.getOrNull()
+            // Replay the receipted plan off the render thread, without a GPU readback.
+            val dimensions = underLayer.size
+            val snapshot = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching {
+                    val image = Bitmap.createBitmap(dimensions.width, dimensions.height, Bitmap.Config.ARGB_8888)
+                    val outcome = drawAquaGlassPlan(android.graphics.Canvas(image), source, renderPlan, density.density)
+                    image.takeIf { outcome is AquaGlassPlanDrawResult.Success }
+                }.getOrNull()
+            }
             currentCoroutineContext().ensureActive()
             if (snapshot != null && !snapshot.isRecycled && !token.isStale &&
                 AquaGlassRequestArbiter.tryCommit(token, "material:${item.recordId}")) {
@@ -389,7 +402,9 @@ internal fun AquaGlassHeroCard(
     }
 
     Box(
-        modifier = modifier
+        modifier = modifier.graphicsLayer {
+            translationY = dawn?.let { (17 * size.width / 289 * (1 - com.yujian.ai.ui.welcome.sm(1070.0,1380.0,it.dawnTime))).toFloat() } ?: 0f
+        }
             .size(cardW.dp, cardH.dp)
             // The glass catches the moving waterline. Only the incoming photograph
             // remains suppressed until the shared layer reaches its measured slot.
@@ -436,9 +451,9 @@ internal fun AquaGlassHeroCard(
                         native.clipPath(silhouette, android.graphics.Region.Op.DIFFERENCE)
                     }
                     if (android.os.Build.VERSION.SDK_INT >= 28) {
-                        shadow.setShadowLayer(light.ambientBlur, light.ambientDx, light.ambientDy, 0x24002B2C)
+                        shadow.setShadowLayer(light.ambientBlur, light.ambientDx, light.ambientDy, 0x4C00191D)
                         native.drawPath(silhouette, shadow)
-                        shadow.setShadowLayer(light.contactBlur, light.contactDx, light.contactDy, 0x40052925)
+                        shadow.setShadowLayer(light.contactBlur, light.contactDx, light.contactDy, 0x76001417)
                         native.drawPath(silhouette, shadow)
                     } else {
                         // Older hardware canvases cannot blur a path shadow. Two
@@ -461,7 +476,7 @@ internal fun AquaGlassHeroCard(
                 .fillMaxSize()
                 .clip(RoundedCornerShape((geometry.radius / density.density).dp)),
         ) {
-            var lastSlotRect by remember(owner, item.recordId, catch.imageUrl) { mutableStateOf<Rect?>(null) }
+            var lastSlotRect by remember(goldPage, accessToken) { mutableStateOf<Rect?>(null) }
             LaunchedEffect(incoming, centered, physicalPage, renderPlan, lastSlotRect, planBitmap) {
                 if (incoming != null && incoming.key.record == catch.id) {
                     val placed = lastSlotRect != null && renderPlan != null
@@ -472,9 +487,13 @@ internal fun AquaGlassHeroCard(
                         "live=${!incoming.bitmap.isRecycled} drawnSource=${planBitmap === incoming.bitmap}")
                 }
             }
-            LaunchedEffect(trip, centered, stamp, renderPlan?.planHash, lastSlotRect, cornerPx) {
+            // A bounds-only provisional crop can change even for a full-bleed portrait.
+            // Keep the original overlay until verification has produced a result. OFF
+            // is a settled result too: only an authenticated contour may affect the crop.
+            val endpointReady = trip != null && verifiedGeometry != null && planBitmap === trip.bitmap
+            LaunchedEffect(trip, centered, stamp, renderPlan?.planHash, lastSlotRect, cornerPx, endpointReady) {
                 val box = lastSlotRect ?: return@LaunchedEffect
-                if (trip != null && renderPlan != null && centered) {
+                if (trip != null && renderPlan != null && centered && endpointReady) {
                     trip.measured(trip.key.copy(owner=owner,record=catch.id,version=catch.imageUrl,home=true),
                         PhotoEndpoint.home(box,cornerPx,renderPlan),true,physicalPage,layout.geometryEvidence?.geometryVersion ?: "no-geometry")
                 }
@@ -515,6 +534,8 @@ internal fun AquaGlassHeroCard(
                                     gold.cancel("DRAW_REJECTED")
                                 else -> {
                                     val pose=gold.frame(change,sourceStamp,clock.sceneTimeNanos,glint?.stamp==sourceStamp,glint?.preparedNs ?: 0L)
+                                    if (com.yujian.ai.BuildConfig.DEBUG) android.util.Log.i("HomeGold",
+                                        "page=$physicalPage seq=${change.serial} ns=${clock.sceneTimeNanos} ms=${gold.elapsed} phase=${gold.reason} layer=${pose != null && glint != null}")
                                     if(pose!=null && glint!=null) {
                                         try {
                                             glint.draw(drawContext.canvas.nativeCanvas,pose)
@@ -577,7 +598,7 @@ internal fun AquaGlassHeroCard(
                                     onFirstPhotoDrawn?.invoke(item.recordId)
                                 }
                                 onReturnDraw?.invoke(physicalPage, geometryNow)
-                                if (trip != null) lastSlotRect?.let { box ->
+                                if (trip != null && endpointReady) lastSlotRect?.let { box ->
                                     trip.drawn(
                                         trip.key.copy(owner = owner, record = catch.id, version = catch.imageUrl, home = true),
                                         PhotoEndpoint.home(box, cornerPx, planNow), true, planBitmapNow,
@@ -595,40 +616,25 @@ internal fun AquaGlassHeroCard(
                     }
                     SideEffect { photoReady = true }
                 } else {
-                    // RemoteImage supplies intrinsic size before the planned bitmap arrives.
-                    // Keep it composed but never flash the bare Fit image through the bands.
-                    // An invalid plan or failed decode exposes the existing preview immediately.
-                    // A stalled second load must not leave a usable first decode hidden forever.
-                    var previewTimedOut by remember(owner, item.recordId, catch.imageUrl, accessToken) {
-                        mutableStateOf(false)
+                    // One oriented, digested source drives both sizing and the first real
+                    // paint. A failed replacement never clears the last valid same-key image.
+                    if (planDecodeFailed || (intrinsic != null && planNow == null)) {
+                        RemoteImage(
+                            url = resolveImageUrl(catch.imageUrl),
+                            modifier = Modifier.fillMaxSize().testTag("aqua-home-hero-photo"),
+                            contentDescription = catch.speciesName,
+                            contentScale = ContentScale.Fit,
+                            preservePortraitWithFitBackdrop = false,
+                            authToken = accessToken,
+                            cacheIdentity = catch.id,
+                            onLoadResult = { photoReady = it },
+                        )
+                    } else {
+                        androidx.compose.material3.Text(
+                            "照片加载中…", modifier = Modifier.align(Alignment.Center),
+                            color = androidx.compose.ui.graphics.Color(0xFF195156),
+                        )
                     }
-                    LaunchedEffect(owner, item.recordId, catch.imageUrl, accessToken, intrinsic) {
-                        if (intrinsic != null) {
-                            kotlinx.coroutines.delay(900L)
-                            previewTimedOut = true
-                        }
-                    }
-                    val noPlan = intrinsic != null && planNow == null
-                    RemoteImage(
-                        url = resolveImageUrl(catch.imageUrl),
-                        modifier = Modifier.fillMaxSize().testTag("aqua-home-hero-photo")
-                            .drawWithContent {
-                                if (fills || noPlan || planDecodeFailed || previewTimedOut) drawContent()
-                            },
-                        contentDescription = catch.speciesName,
-                        contentScale = if (fills) ContentScale.Crop else ContentScale.Fit,
-                        preservePortraitWithFitBackdrop = false,
-                        authToken = accessToken,
-                        cacheIdentity = catch.id,
-                        smartFishPhoto = fills && planBitmapNow == null,
-                        fishBoundingBox = if (fills) bbox else null,
-                        fishSubjectAmbiguous = ambiguous,
-                        fishPhotoSourceVersion = catch.imageUrl,
-                        onLoadResult = { loaded ->
-                            photoReady = loaded
-                        },
-                        onIntrinsicSize = { w, h -> intrinsic = w to h },
-                    )
                 }
             }
 
@@ -674,8 +680,8 @@ private fun AquaGlassPanelText(
     val w = layout.heroWidthDp
     val refS = w / AquaGlassReference.HERO_W_PX
     val cardScale = (w / (AquaGlassReference.HERO_W_PX / AquaGlassReference.PX_PER_DP)).coerceIn(0.84f, 1.30f)
-    val titleStyle = AquaGlassType.heroTitle.copy(fontSize = (18 * w / 270).sp)
-    val dateStyle = AquaGlassType.heroLocation.copy(fontSize = (11 * w / 270).sp)
+    val titleStyle = AquaGlassType.heroTitle.copy(color = androidx.compose.ui.graphics.Color(0xFF00363D), fontSize = (18 * w / 270).sp)
+    val dateStyle = AquaGlassType.heroLocation.copy(color = androidx.compose.ui.graphics.Color(0xFF093B42), fontSize = (11 * w / 270).sp)
     val metricBaseStyle = AquaGlassType.heroMetric.copy(fontSize = (13 * w / 270).sp)
     val unitBaseStyle = AquaGlassType.heroUnit.copy(fontSize = (13 * w / 270).sp)
     val density = LocalDensity.current

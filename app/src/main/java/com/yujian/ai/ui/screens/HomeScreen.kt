@@ -66,7 +66,8 @@ internal fun HomeScreen(
     val view = LocalView.current
     val homeMotionState = motionStateOverride ?: rememberHomeMotionState()
 
-    DisposableEffect(view) {
+    val dawn = com.yujian.ai.ui.welcome.LocalDawn.current
+    DisposableEffect(view, dawn) {
         val activity = view.context as? Activity
         activity?.window?.let { window ->
             WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -79,7 +80,7 @@ internal fun HomeScreen(
                 window.isNavigationBarContrastEnforced = false
             }
             WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = true
+                isAppearanceLightStatusBars = dawn == null || dawn.dawnTime >= 480
                 isAppearanceLightNavigationBars = false
             }
         }

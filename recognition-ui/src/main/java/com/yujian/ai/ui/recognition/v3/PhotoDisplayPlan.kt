@@ -89,6 +89,7 @@ data class PhotoDisplayRequest(
     val minHeroHeightPx: Float = 0f,
     val protectedSubject: ProtectedSubjectGeometry = ProtectedSubjectGeometry(),
     val cornerRadiusPx: Float = 0f,
+    val resultHeaderPx: Float = 0f,
 )
 
 /**
@@ -295,7 +296,7 @@ object PhotoDisplayPlanner {
             heroHeight = max(hMax, hMin)
             val scale = w / pw
             val cropH = (heroHeight / scale).coerceIn(1f, ph)
-            val cropTop = solveBestVerticalWindowTop(
+            val bestTop = solveBestVerticalWindowTop(
                 photoWidth = pw,
                 photoHeight = ph,
                 cropHeight = cropH,
@@ -303,6 +304,22 @@ object PhotoDisplayPlanner {
                 subject = request.protectedSubject,
                 exifEnum = exifEnum,
             )
+            // Shift only inside the interval retaining the entire trusted envelope.
+            // Never substitute a guessed eye coordinate or trade away a weighted mask optimum.
+            val cropTop = if (request.stage == PhotoDisplayStage.RESULT_A && request.resultHeaderPx > 0f &&
+                request.protectedSubject.isTrusted && envelope.height <= cropH
+            ) {
+                val first = max(0f, envelope.bottom - cropH)
+                val last = min(ph - cropH, envelope.top)
+                val above = (request.resultHeaderPx / scale).coerceAtMost(cropH * .4f)
+                val below = cropH * .18f
+                val spare = (cropH - envelope.height).coerceAtLeast(0f)
+                val fraction = min(1f, spare / (above + below))
+                val low = max(first, envelope.bottom + fraction * below - cropH)
+                val high = min(last, envelope.top - fraction * above)
+                if (first <= last) bestTop.coerceIn(min(low, high), max(low, high)).coerceIn(first, last)
+                else bestTop
+            } else bestTop
             sourceCrop = Rect(0f, cropTop, pw, (cropTop + cropH).coerceAtMost(ph))
             drawRect = Rect(0f, -cropTop * scale, w, (ph - cropTop) * scale)
             mode = PhotoFramingMode.FULL_WIDTH_SUBJECT_CROP

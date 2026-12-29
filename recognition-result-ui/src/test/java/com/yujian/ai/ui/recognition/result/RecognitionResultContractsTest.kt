@@ -4,6 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.yujian.ai.ui.screens.appendResultSpeech
+import com.yujian.ai.ui.screens.resultRealmReady
+import com.yujian.ai.ui.recognition.v3.ScanOwner
 import androidx.compose.ui.text.TextRange
 import com.yujian.ai.knowledge.FishGuideItem
 import androidx.compose.ui.unit.dp
@@ -21,6 +24,23 @@ import com.yujian.ai.ui.screens.confirmedResult
 import kotlin.math.roundToInt
 
 class RecognitionResultContractsTest {
+    @Test fun voiceKeepsExistingNoteAndRespectsCodePointLimit() {
+        val note = "鱼".repeat(299)
+        assertEquals(note, appendResultSpeech(note, null))
+        assertEquals(note, appendResultSpeech(note, "  "))
+        assertEquals(note + "🐟", appendResultSpeech(note, "🐟尾"))
+    }
+
+    @Test fun lateRealmRequiresBothResourcesAndTheExactAttempt() {
+        val key = ScanOwner("session", "attempt", "image", "digest", 9L)
+        assertFalse(resultRealmReady(true, true, null, key))
+        assertFalse(resultRealmReady(true, false, key, key))
+        assertFalse(resultRealmReady(false, true, key, key))
+        assertFalse(resultRealmReady(true, true, key.copy(attempt = "old"), key))
+        assertFalse(resultRealmReady(true, true, key.copy(version = 8L), key))
+        assertTrue(resultRealmReady(true, true, key, key))
+    }
+
     @Test
     fun numericEditorPrefillsExistingValueAndPlacesCaretAtTheEnd() {
         val initial = resultNumericEditorInitialValue("28 cm")
@@ -185,9 +205,9 @@ class RecognitionResultContractsTest {
     fun competingSavesConsumeOnlyTheFirstIntent() {
         for (dest in RecognitionSaveDestination.values()) {
             val q = com.yujian.ai.ui.screens.SaveQueue()
-            q.offer(dest)
-            q.offer(RecognitionSaveDestination.HOME)
-            q.offer(RecognitionSaveDestination.MEMORY)
+            assertTrue(q.offer(dest))
+            assertFalse(q.offer(RecognitionSaveDestination.HOME))
+            assertFalse(q.offer(RecognitionSaveDestination.MEMORY))
             assertEquals(dest,q.consume())
             assertEquals(null,q.consume())
             q.offer(dest)

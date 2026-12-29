@@ -1,0 +1,77 @@
+round,case_id,status,issue,reason,observation
+1,I01,BLOCKED,,各新增一条且飞行一次，精确提示起止受首存掉帧影响,r1/双 intro · 各新增一条且飞行一次，精确提示起止受首存掉帧影响
+1,I02,FAIL,FLIGHT,,r1/双 saveB saveD pair · B 和 D 均居中且点开正确，低版 D 在 144ms 取消
+1,I03,FAIL,FLIGHT,,r1/36 saveD saveC saveE saveF saveG saveH saveI · 第七笔 G 在 174ms 中止飞行，九笔均只增一条，第八九笔 H 和 I 对，窗口 IHGFECDB
+1,I04,PASS,,,r1/双 archive.csv flight.csv list9 list2 · 跨样本同日同种、复用照片仍各有独立记录，原图摘要与条数核对
+1,I05,BLOCKED,,后台打断后检查条数与手势，未精确命中全部等待和减动相位,r1/双 window.16 window.88 · 后台打断后检查条数与手势，未精确命中全部等待和减动相位
+1,I06,BLOCKED,,首页和记忆出口分开，提示自然消失与手动关闭不可在同一次首存同时取证,r1/双 intro memoryFlow · 首页和记忆出口分开，提示自然消失与手动关闭不可在同一次首存同时取证
+1,I07,PASS,,,r1/36 routes · D 系统返回 D，A 页内返回 A，页点与记录对应
+1,I08,PASS,,,r1/36 routes · B 经列表进入 D 连退回 B，直进 D 返回 D
+1,I09,BLOCKED,,统计和日历返回已走，预测返回取消阶段缺系统回调确证,r1/双 routes entries · 统计和日历返回已走，预测返回取消阶段缺系统回调确证
+1,I10,BLOCKED,,编辑后按记录复核，游客删除入口未开放，重排和移除仅生产状态机,r1/双 memoryEntry · 编辑后按记录复核，游客删除入口未开放，重排和移除仅生产状态机
+1,I11,PASS,,,r1/双 one · 每机左右各三次横拖零误入，轻抖一次进入并返回
+1,I12,BLOCKED,,斜向竖向长按及轻抖已测，合并末点与多指取消缺设备全轨迹,r1/双 one · 斜向竖向长按及轻抖已测，合并末点与多指取消缺设备全轨迹
+1,I13,PASS,,,r1/双 pair routes motion · 双卡边界保持，侧卡居中，中卡打开，主机多卡越界循环
+1,I14,BLOCKED,,生产边界两向有测试，实际手势未穷尽等号附近速度分箱,r1/双 motion fast · 生产边界两向有测试，实际手势未穷尽等号附近速度分箱
+1,I15,FAIL,COLD,,r1/双 restart · 强停后读入最旧记录，主机窗口从 I 回到 A
+1,I16,FAIL,FLIGHT,,r1/双 saveG saveD saveX · 横照保留 80% 原规则，但未核验计划被后续轮廓替换，且 X 无鱼未进入首页
+1,C03,FAIL,EDGE,,r1/双 homeD-glass · 侧边及下角偏细，缺折射体积
+1,C04,FAIL,PANE,,r1/双 homeD-glass · 主机暗照低频透色仍有重复痕迹，日期邻域未达 4.5
+1,C05,FAIL,SHADOW,,r1/双 homeD-glass · 两层衰减过浅，下沿不够悬浮
+1,C06,BLOCKED,,有局部角度及峰值，浅角和反向连续光心不全,r1/双 motion-optical · 有局部角度及峰值，浅角和反向连续光心不全
+1,C08,FAIL,EDGE SHADOW,,r1/双 homeD-glass motion · 实际 AGSL 和低版 Canvas 均见薄边和投影不足
+1,G01,BLOCKED,,左右各三次切换，提交链可查，同一次完整相位缺呈现证据,r1/双 motion · 左右各三次切换，提交链可查，同一次完整相位缺呈现证据
+1,G02,BLOCKED,,反拖与连续手势已跑，80ms 段显示不足,r1/双 motion fast · 反拖与连续手势已跑，80ms 段显示不足
+1,G03,BLOCKED,,771 点函数误差在界内，实屏跨帧无法证明全部阶段,r1/双 motion.csv · 771 点函数误差在界内，实屏跨帧无法证明全部阶段
+1,G04,BLOCKED,,横竖样本及低覆盖对照，眼睛局部与极小目标缺连续证据,r1/双 motion saveL · 横竖样本及低覆盖对照，眼睛局部与极小目标缺连续证据
+1,G05,BLOCKED,,撤销和减动已走，下一显示帧与所有相位未逐项确证,r1/双 fast reduced · 撤销和减动已走，下一显示帧与所有相位未逐项确证
+1,G06,BLOCKED,,单测与日志可查，普通入口不能构造全部错误归属和迟到组合,r1/双 motion · 单测与日志可查，普通入口不能构造全部错误归属和迟到组合
+1,P01,FAIL,STALL,,r1/双 pf · 连续换卡有可见停顿和长呈现间隔
+1,P02,FAIL,STALL,,r1/36 pf · 四组 C/D 各 30 次，开关录屏均有长帧
+1,P03,BLOCKED,,热回和内存通知可继续，未证实真实缓存驱逐与长期上限,r1/双 interrupts pf · 热回和内存通知可继续，未证实真实缓存驱逐与长期上限
+1,R01,BLOCKED,,空态有数据和相机入口可见，双波相位稀疏,r1/双 intro camera · 空态有数据和相机入口可见，双波相位稀疏
+1,R02,BLOCKED,,权限拒绝和重试，三次中断命令偏移不等于命中实帧,r1/双 interrupts intro · 权限拒绝和重试，三次中断命令偏移不等于命中实帧
+1,R03,FAIL,FLIGHT,,r1/双 memoryFlow memoryEntry saveG saveD · 识别与编辑保存取消已走，保存飞行中途截断
+1,R04,BLOCKED,,离线入口可检查，游客有效删除至空不可达,r1/双 entries · 离线入口可检查，游客有效删除至空不可达
+1,R05,PASS,,,r1/双 intro motion · 主光、气泡及水色保留，未见背景拼接突变
+1,R06,BLOCKED,,变更尺寸及减动，无法证明各档所有热区安全和交互,r1/矩阵 matrix horiz reduced · 变更尺寸及减动，无法证明各档所有热区安全和交互
+1,R07,FAIL,COLD,,r1/双 archive.csv restart list9 list2 · 原记录未损，但冷启窗口不符合新至旧顺序
+1,R08,BLOCKED,,额外 X 无鱼未能复核首页极端方向；主机 L 成功,r1/双 saveL saveX · 额外 X 无鱼未能复核首页极端方向；主机 L 成功
+2,I01,BLOCKED,,两机均居中且完成首飞，主机本轮手动关闭，未取得精确四秒自然消失边界,r2/双 intro · 两机均居中且完成首飞，主机本轮手动关闭，未取得精确四秒自然消失边界
+2,I02,PASS,,,r2/双 saveB saveD pair · 两机追加后中心记录及照片匹配，真实交接未取消，轻点进入刚保存的详情
+2,I03,PASS,,,r2/36 saveD saveC saveE saveF saveG saveH saveI · 第 3 至 9 笔均完成交接，连点未重复，H 和 I 居中，全部 9 笔，窗口 IHGFECDB
+2,I04,PASS,,,r2/双 archive.csv flight.csv list9 list2 · 跨样本同日同种、复用照片仍各有独立记录，原图摘要与条数核对
+2,I05,BLOCKED,,后台打断后检查条数与手势，未精确命中全部等待和减动相位,r2/双 window.16 window.88 · 后台打断后检查条数与手势，未精确命中全部等待和减动相位
+2,I06,BLOCKED,,主机手动关闭提示后仍在 A，低版自然消失，低版手动关闭和生命周期计时证据不全,r2/双 intro memoryFlow · 主机手动关闭提示后仍在 A，低版自然消失，低版手动关闭和生命周期计时证据不全
+2,I07,PASS,,,r2/36 routes · D 系统返回 D，A 页内返回 A，页点与记录对应
+2,I08,PASS,,,r2/36 routes · B 经列表进入 D 连退回 B，直进 D 返回 D
+2,I09,BLOCKED,,统计和日历返回已走，预测返回取消阶段缺系统回调确证,r2/双 routes entries · 统计和日历返回已走，预测返回取消阶段缺系统回调确证
+2,I10,BLOCKED,,编辑后按记录复核，游客删除入口未开放，重排和移除仅生产状态机,r2/双 memoryEntry · 编辑后按记录复核，游客删除入口未开放，重排和移除仅生产状态机
+2,I11,PASS,,,r2/双 one · 每机左右各三次横拖零误入，轻抖一次进入并返回
+2,I12,BLOCKED,,斜向竖向长按及轻抖已测，合并末点与多指取消缺设备全轨迹,r2/双 one · 斜向竖向长按及轻抖已测，合并末点与多指取消缺设备全轨迹
+2,I13,PASS,,,r2/双 pair routes motion · 双卡边界保持，侧卡居中，中卡打开，主机多卡越界循环
+2,I14,BLOCKED,,生产边界两向有测试，实际手势未穷尽等号附近速度分箱,r2/双 motion fast · 生产边界两向有测试，实际手势未穷尽等号附近速度分箱
+2,I15,PASS,,,r2/双 restart interrupts · 36 与 30 在 restart #65 和 #28 首次可见 I 和 D，提示后未退空。相机与前后台仍在原卡
+2,I16,BLOCKED,,临时计划取消已排除，横照裁切规则未动，X 无鱼，未取得该卡像素级复验,r2/双 saveG saveD saveX · 临时计划取消已排除，横照裁切规则未动，X 无鱼，未取得该卡像素级复验
+2,C03,FAIL,EDGE,,r2/双 homeD-glass · 下沿有暗槽，但右上暖峰与冷色折射层仍偏窄，亮底仍见细硬线
+2,C04,FAIL,PANE,,r2/双 homeD-glass · D 的亮度与文字改善，暗 A 仍有局部黄纹，名称邻域最差 4.465
+2,C05,BLOCKED,,左和下方近远差大幅接近参考，缺同相位单独关层对照，保留首败,r2/双 homeD-glass · 左和下方近远差大幅接近参考，缺同相位单独关层对照，保留首败
+2,C06,BLOCKED,,有局部角度及峰值，浅角和反向连续光心不全,r2/双 motion-optical · 有局部角度及峰值，浅角和反向连续光心不全
+2,C08,FAIL,EDGE,,r2/双 homeD-glass motion · AGSL 与兼容 Canvas 成图均有边光和投影，暖光厚边与参考不符
+2,G01,BLOCKED,,左右各三次切换，提交链可查，同一次完整相位缺呈现证据,r2/双 motion · 左右各三次切换，提交链可查，同一次完整相位缺呈现证据
+2,G02,BLOCKED,,反拖与连续手势已跑，80ms 段显示不足,r2/双 motion fast · 反拖与连续手势已跑，80ms 段显示不足
+2,G03,BLOCKED,,771 点函数误差在界内，实屏跨帧无法证明全部阶段,r2/双 motion.csv · 771 点函数误差在界内，实屏跨帧无法证明全部阶段
+2,G04,BLOCKED,,横竖样本及低覆盖对照，眼睛局部与极小目标缺连续证据,r2/双 motion saveL · 横竖样本及低覆盖对照，眼睛局部与极小目标缺连续证据
+2,G05,BLOCKED,,撤销和减动已走，下一显示帧与所有相位未逐项确证,r2/双 fast reduced · 撤销和减动已走，下一显示帧与所有相位未逐项确证
+2,G06,BLOCKED,,单测与日志可查，普通入口不能构造全部错误归属和迟到组合,r2/双 motion · 单测与日志可查，普通入口不能构造全部错误归属和迟到组合
+2,P01,FAIL,STALL,,r2/双 pf · 每机至少 30 次均正常换页，主机无录屏 P95 561 至 566ms，低版 P95 292ms，仍有明显停顿
+2,P02,FAIL,STALL,,r2/36 pf · 四组 C/D 各 30 次，关录屏 P95 561/566ms，开录屏 570/564ms，停顿持续
+2,P03,BLOCKED,,热回和内存通知可继续，未证实真实缓存驱逐与长期上限,r2/双 interrupts pf · 热回和内存通知可继续，未证实真实缓存驱逐与长期上限
+2,R01,BLOCKED,,空态有数据和相机入口可见，双波相位稀疏,r2/双 intro camera · 空态有数据和相机入口可见，双波相位稀疏
+2,R02,BLOCKED,,权限拒绝和重试，三次中断命令偏移不等于命中实帧,r2/双 interrupts intro · 权限拒绝和重试，三次中断命令偏移不等于命中实帧
+2,R03,BLOCKED,,主机鱼境翻面和编辑保存取消有实录，低版 C 未取得同一条鱼境翻面证据，不能覆盖详情原未决项,r2/双 memoryFlow memoryEntry saveG saveD · 主机鱼境翻面和编辑保存取消有实录，低版 C 未取得同一条鱼境翻面证据，不能覆盖详情原未决项
+2,R04,BLOCKED,,离线入口可检查，游客有效删除至空不可达,r2/双 entries · 离线入口可检查，游客有效删除至空不可达
+2,R05,PASS,,,r2/双 intro motion · 主光、气泡及水色保留，未见背景拼接突变
+2,R06,BLOCKED,,变更尺寸及减动，无法证明各档所有热区安全和交互,r2/矩阵 matrix horiz reduced · 变更尺寸及减动，无法证明各档所有热区安全和交互
+2,R07,PASS,,,r2/双 archive.csv restart list9 list2 · 主机 9 条及兼容机 2 条逐一打开，强停后窗口 IHGFECDB 对应 I、DC 对应 D，照片摘要与原记录相符
+2,R08,BLOCKED,,额外 X 无鱼未能复核首页极端方向；主机 L 成功,r2/双 saveL saveX · 额外 X 无鱼未能复核首页极端方向；主机 L 成功

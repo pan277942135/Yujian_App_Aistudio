@@ -556,7 +556,7 @@ internal fun FishScanRevealOverlay(
         val inkAspect = inkAsset?.aspect ?: 2f
         val baseInkW = min(249f * unit, 117f * unit * inkAspect)
         val baseInkH = (baseInkW / inkAspect.coerceAtLeast(0.1f)).coerceAtLeast(1f)
-        val endWidth = resultTitleWidthPx ?: (w * 0.24f)
+        val endWidth = resultTitleWidthPx ?: min(w * .33f, w * .166f * inkAspect)
         val endCenter = resultTitleCenter ?: Offset(w * 0.072f + endWidth * 0.5f, h * 0.421f)
         val inkRect=inkDestination(unit,inkAspect,opticalCenter,endCenter,endWidth,realH)
         val inkDrawW=inkRect.width

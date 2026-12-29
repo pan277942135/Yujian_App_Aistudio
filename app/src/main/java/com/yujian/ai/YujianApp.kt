@@ -1,4 +1,6 @@
 package com.yujian.ai
+
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.yujian.ai.ui.feedback.*
 import androidx.compose.foundation.layout.statusBarsPadding
 import com.yujian.ai.catches.GuestSyncResult
@@ -66,7 +68,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.isSpecified
+import com.yujian.ai.ui.home.aquaglass.LocalResultLanding
+import com.yujian.ai.ui.home.aquaglass.ResultLandingUi
+import com.yujian.ai.ui.home.aquaglass.homeControlsReady
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavType
@@ -231,7 +235,7 @@ import java.util.concurrent.atomic.AtomicLong
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Suppress("UnusedMaterial3ScaffoldPaddingParameter")
 @Composable
-fun YujianApp(productionAutoPlayback: Boolean = true) {
+internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yujian.ai.ui.welcome.Welcome? = null) {
     val activityContext = LocalContext.current
     val context = LocalContext.current.applicationContext
     val revealSessionStore: RecognitionRevealSessionStore = viewModel()
@@ -955,9 +959,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
     var pendingRecognitionLoginReturn by remember { mutableStateOf(false) }
     var navigatingFromResult by remember { mutableStateOf(false) }
     var pendingSavedAttemptId by remember { mutableStateOf<String?>(null) }
-    var pendingSavedRecordId by remember { mutableStateOf<String?>(null) }
     var flight by remember { mutableStateOf<SavedPhotoFlight?>(null) }
-    var collectionNotice by remember { mutableStateOf<String?>(null) }
+    var collectionNotice by remember { mutableStateOf<SaveDestinationKey?>(null) }
     var collectionNoticeIsFirst by remember { mutableStateOf(false) }
     val flightOwner = session?.userId?.let { "auth:$it" } ?: "guest:$guestId"
     // Only IDs survive activity recreation. No credentials or raw photo references in routes.
@@ -1129,8 +1132,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         }
     }
 
-    LaunchedEffect(currentRoute, collectionNotice) {
-        if (collectionNotice != null && currentRoute == "home") kotlinx.coroutines.delay(1350)
+    val homeResumed = currentRoute == "home" &&
+        backStackEntry?.lifecycle?.currentStateFlow?.collectAsState()?.value == androidx.lifecycle.Lifecycle.State.RESUMED
+    LaunchedEffect(currentRoute, collectionNotice, homeResumed, flightOwner) {
+        val notice = collectionNotice ?: return@LaunchedEffect
+        if (currentRoute == "home" && notice.owner == flightOwner) {
+            if (!homeResumed) return@LaunchedEffect
+            kotlinx.coroutines.delay(1350)
+        }
         collectionNotice = null
         collectionNoticeIsFirst = false
     }
@@ -1796,7 +1805,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         val attempt = pendingSavedAttemptId ?: return@LaunchedEffect
         if (flight == null && currentRoute != null && currentRoute != "result") {
             Log.w("YujianR4Event","PHOTO_SOURCE_UNAVAILABLE token=$attempt")
-            pendingSavedRecordId = null
             pendingSavedAttemptId = null
             if (activeRecognitionAttemptId == attempt) clearRecognitionSession(completionReason = "SAVED")
         }
@@ -1842,9 +1850,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             trip.observe("afterLand", "ok=$handedOff ms=${SystemClock.uptimeMillis() - landingStart}")
             if (handedOff) trip.mark(if (key.home) "HOME_FIRST_CARD_DRAWN" else "DETAIL_FIRST_PHOTO_DRAWN")
             if (handedOff && key.home && flight === trip) {
-                catchDetailTransition.focusSaved(key.record)
                 if (trip.announce) {
-                    collectionNotice = key.token
+                    collectionNotice = key
                     collectionNoticeIsFirst = trip.isFirstCatch
                 }
                 if (!isReduceMotion) catchDetailTransition.landing = Landing(key,trip.stamp,trip.changes)
@@ -1854,7 +1861,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
         }
         if (flight === trip) {
             flight = null
-            pendingSavedRecordId = null
             if (pendingSavedAttemptId != null && activeRecognitionAttemptId == pendingSavedAttemptId) {
                 clearRecognitionSession(completionReason = "SAVED")
             }
@@ -1872,6 +1878,16 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             val resultTransfer=com.yujian.ai.ui.recognition.v3.rememberFlowTransfer(flightOwner,recognitionSessionId)
             val resultCover=resultTransfer.cover(activeRecognitionAttemptId,currentRoute=="result")
             val activeFlight = flight?.takeIf { it.key.owner == flightOwner }
+            val dawn = welcome?.entry == com.yujian.ai.ui.welcome.Entry.DAWN
+            val anchor = remember(flightOwner, dawn) { com.yujian.ai.ui.welcome.Shutter() }
+            val interactiveHome = !dawn && homeControlsReady(
+                homeResumed, flight != null || pendingSavedAttemptId != null,
+                catchDetailTransition.phase != CatchDetailTransitionPhase.HOME,
+                CaptureNavigationTransition.active.value,
+            )
+            val showSaved = interactiveHome && collectionNotice?.owner == flightOwner &&
+                syncReport == null && catchesState.error == null && migrationToken == null &&
+                !correctionPromptVisible && comingSoon == null && !(collectionNoticeIsFirst && session == null)
             // Keep the water plate below both destinations during a camera or save handoff.
             if (CaptureNavigationTransition.active.value || activeFlight != null) {
                 com.yujian.ai.ui.screens.CaptureFrostedBackground()
@@ -1883,11 +1899,15 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             androidx.compose.runtime.CompositionLocalProvider(
                 com.yujian.ai.ui.recognition.v3.LocalFlowTransfer provides resultTransfer,
                 com.yujian.ai.ui.auth.LocalGuestPreview provides guestPreview,
+                com.yujian.ai.ui.welcome.LocalDemoCapture provides welcome?.takeIf { interactiveHome && it.camera },
+                com.yujian.ai.ui.welcome.LocalDawn provides welcome?.takeIf { dawn },
+                com.yujian.ai.ui.welcome.LocalShutter provides (if (dawn) anchor.report else null),
+                LocalResultLanding provides ResultLandingUi(interactiveHome, showSaved),
                 LocalSaveFlight provides activeFlight, LocalLanding provides landing?.takeIf { it.key.owner==flightOwner }) {
             JournalTransitionHost(flightOwner) { journalHost ->
             com.yujian.ai.ui.designsystem.components.WaterSheetHost {
             SharedTransitionLayout(Modifier.fillMaxSize()) {
-            NavHost(nav, startDestination = "home", modifier = resultCover.freezeDeparture(activeFlight, frozenLayer)) {
+            NavHost(nav, startDestination = "home", modifier = resultCover.freezeDeparture(activeFlight, frozenLayer).then(if (dawn) Modifier.clearAndSetSemantics {} else Modifier)) {
                 composable("login") {
                     LaunchedEffect(Unit) {
                         nav.navigate("auth/login") {
@@ -2112,7 +2132,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     // loading, and server statistics never select Empty/Normal.
                     val resolvedHomeState = resolveHomeState(catchesState.catches, catchesState.resolved)
                     val showEmpty = resolvedHomeState == HomeState.EMPTY
-                    LaunchedEffect(resolvedHomeState, catchesState.error, syncReport) {
+                    LaunchedEffect(resolvedHomeState, catchesState.error, syncReport, dawn, interactiveHome) {
+                        if (dawn) return@LaunchedEffect
                         if (resolvedHomeState != null || catchesState.error != null || syncReport != null) {
                             withFrameNanos { }
                             (activityContext as? MainActivity)?.homeInteractive()
@@ -2126,7 +2147,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         resumed = true
                         onPauseOrDispose { resumed = false }
                     }
-                    val promptReady = promptTarget != null && currentRoute == "home" &&
+                    val promptReady = !dawn && promptTarget != null && currentRoute == "home" &&
                         catchesState.error == null && migrationToken == null && syncReport == null &&
                         FirstSavePromptCoordinator.evaluate(
                             FirstSavePromptRequest(
@@ -2234,7 +2255,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         onProfileClick = ::openProfile,
                         onCatchClick = { catchId -> nav.navigate("catch/" + Uri.encode(catchId)) },
                         transitionController = catchDetailTransition,
-                        initialSelectedCatchId = pendingSavedRecordId,
+                        initialSelectedCatchId = null,
                         ownerScope = active?.userId?.let { "auth:$it" } ?: "guest:$guestId",
                         onCatchOpen = { source ->
                             catchDetailTransition.beginOpen(
@@ -2324,7 +2345,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         if (direct != null && measured != null && !direct.bitmap.isRecycled && flight == null) {
                             val back = SavedPhotoFlight(direct.key.copy(token=UUID.randomUUID().toString(),home=true),measured,direct.bitmap,false)
                             flight = back
-                            pendingSavedRecordId = catchId
                             scope.launch {
                                 withTimeoutOrNull(600) { back.sourceReady.await() }
                                 if (flight === back) {
@@ -3396,7 +3416,10 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                             navigatingFromResult = true
                                             catchSaving = false
                                             val startRect = faceState.bounds
-                                            val resolvedPlan = faceState.displayPlan
+                                            val resolvedPlan = faceState.displayPlan?.takeIf {
+                                                it.photoIdentity == selected.imageId &&
+                                                    it.photoVersion == (selected.photoIdentity?.photoContentVersion ?: 0L)
+                                            }
                                             // R25.2-01: persist the exact approved Result composition so Detail /
                                             // reopened records can never pick a different crop window.
                                             resolvedPlan?.let {
@@ -3428,6 +3451,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                     announce = home,
                                                     isFirstCatch = isFirstCatchSave,
                                                     master = master,
+                                                    sourceAtDraw = {
+                                                        val latest = faceState.displayPlan
+                                                        faceState.bounds?.takeIf { bounds ->
+                                                            bounds.isFinite && !bounds.isEmpty && latest?.planId == resolvedPlan?.planId
+                                                        }?.let { bounds ->
+                                                            resolvedPlan?.let { PhotoEndpoint.fromPlan(bounds, bounds.width * 24 / 364, it) }
+                                                        }
+                                                    },
                                                 ).also {
                                                     it.mark("PHOTO_COMMIT_CONFIRMED", committedAt)
                                                     if (home) it.changes = changes
@@ -3438,10 +3469,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                 trip.observe("awaitSource", "already=${trip.sourceReady.isCompleted}")
                                                 withTimeoutOrNull(600) { trip.sourceReady.await() }
                                                 trip.observe("afterSource", "got=${trip.sourceReady.isCompleted}")
-                                                if (!stillCurrent() || flight !== trip) return@launch
+                                                if (!stillCurrent() || flight !== trip) {
+                                                    trip.cancelVisual()
+                                                    if (flight === trip) flight = null
+                                                    return@launch
+                                                }
                                                 trip.departing = true
                                             }
-                                            pendingSavedRecordId = createdRecord.id
+                                            catchDetailTransition.homeAnchor.save(saveAttemptId, createdRecord.id)
                                             pendingSavedAttemptId = saveAttemptId
                                             if (destination == RecognitionSaveDestination.MEMORY) {
                                                 nav.navigate(savedDetailRoute(Uri.encode(createdRecord.id))) {
@@ -3450,7 +3485,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                                                 }
                                             } else {
                                                 if (trip == null && !isReduceMotion) {
-                                                    catchDetailTransition.focusSaved(createdRecord.id)
                                                     catchDetailTransition.landing = Landing(
                                                         com.yujian.ai.ui.home.aquaglass.SaveDestinationKey(
                                                             token = saveAttemptId,
@@ -3864,22 +3898,6 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             }
             CatchSharedPhotoOverlay(controller = catchDetailTransition)
             if (activeFlight != null) SavedPhotoOverlay(activeFlight, frozenLayer)
-            if (collectionNotice != null && currentRoute == "home" && syncReport == null && catchesState.error == null && !(collectionNoticeIsFirst && session == null)) {
-                androidx.compose.material3.Text(
-                    "鱼获已保存",
-                    color = Color.White,
-                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)
-                        .padding(bottom = with(androidx.compose.ui.platform.LocalDensity.current) {
-                            val anchor = CaptureNavigationTransition.homeCenter
-                            if (anchor.isSpecified && anchor.y.isFinite()) {
-                                val screen = androidx.compose.ui.platform.LocalView.current.height.toDp()
-                                (screen - anchor.y.toDp() + (CaptureNavigationTransition.homeDiameterDp/2 + 8).dp)
-                                    .coerceAtLeast(126.dp)
-                            } else 156.dp
-                        })
-                        .background(Color(0xDA064950),androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
-                        .padding(horizontal=21.dp,vertical=11.dp))
-            }
             CaptureEntryButtonHandoff()
             if (correctionPromptVisible) {
                 CorrectionConsentPromptSheet(
@@ -3937,8 +3955,18 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                             .padding(horizontal = 18.dp, vertical = 10.dp))
                 }
             }
-            if (BuildConfig.V101_QA) V101Panel(currentRoute == "home")
-            else if (BuildConfig.DEBUG) V131Panel(currentRoute == "home",session?.userId ?: guestId)
+            // Keep the owner-level effect alive while removing all button semantics and input.
+            val allowPanel = interactiveHome && !showSaved && promptRecordId == null
+            if (BuildConfig.V101_QA) V101Panel(allowPanel)
+            else if (BuildConfig.DEBUG) V131Panel(allowPanel, session?.userId ?: guestId)
+            if (dawn && welcome != null) {
+                val matching = catchesState.matches(session?.userId ?: "guest:$guestId", accountGeneration)
+                val target = resolveHomeState(catchesState.catches,
+                    matching && catchesState.resolved && !catchesState.dataPartial && migrationToken == null)
+                com.yujian.ai.ui.welcome.Dawn(welcome, anchor, target,
+                    currentRoute != null && currentRoute != "home" || syncReport != null ||
+                        catchesState.error != null || catchesState.dataPartial || correctionPromptVisible)
+            }
         }
     }
 }
