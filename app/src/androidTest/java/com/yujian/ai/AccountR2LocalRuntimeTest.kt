@@ -113,15 +113,19 @@ class AccountR2LocalRuntimeTest {
         rule.onNodeWithText("账号与安全").assertIsDisplayed()
         rule.onNodeWithText("当前登录账号").assertIsDisplayed()
         rule.onNodeWithText(profile.username).assertIsDisplayed()
-        row("修改密码")
-        row("数据与隐私")
-        row("退出当前账号")
+        // Security uses a vertically scrolling Column, not the lazy account menu.
+        fun securityRow(label: String) {
+            rule.onNode(hasText(label) and hasClickAction()).performScrollTo().tap()
+        }
+        securityRow("修改密码")
+        securityRow("数据与隐私")
+        securityRow("退出当前账号")
         rule.onNodeWithText("退出当前账号？").assertIsDisplayed()
         rule.onNodeWithText("登录后可再看账号里的鱼获。本机游客记录会保留。").assertIsDisplayed()
         rule.onNodeWithText("取消").tap()
         rule.onNodeWithText("退出当前账号？").assertDoesNotExist()
         expect("password", "privacy")
-        row("退出当前账号")
+        securityRow("退出当前账号")
         rule.onNodeWithText("退出账号").tap()
         rule.onNodeWithText("退出当前账号？").assertDoesNotExist()
         expect("password", "privacy", "logout")

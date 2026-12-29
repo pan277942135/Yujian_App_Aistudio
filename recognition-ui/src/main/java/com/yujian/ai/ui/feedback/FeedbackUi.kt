@@ -123,6 +123,9 @@ fun RfConfirm(
                         contentPadding=PaddingValues(6.dp)) {
                         Text(if(danger) destructive else safe,fontSize=15.sp,textAlign=TextAlign.Center)
                     }
+                    // BoxWithConstraints subcomposes its children during measurement.
+                    // Request only once the safe button's own composition is attached.
+                    if (!danger) LaunchedEffect(focus, risk) { focus.requestFocus() }
                 }
                 if (vertical) {
                     action(true,Modifier.fillMaxWidth())
@@ -135,7 +138,6 @@ fun RfConfirm(
             }
         }
         LaunchedEffect(risk) {
-            focus.requestFocus()
             opacity.animateTo(1f,tween(if(reduced) 0 else 180,easing=LinearOutSlowInEasing))
         }
     }

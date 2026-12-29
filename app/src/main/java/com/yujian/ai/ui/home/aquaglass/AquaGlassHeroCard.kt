@@ -30,9 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -207,7 +204,7 @@ internal fun AquaGlassHeroCard(
     val planBitmap = local ?: decodedSource
     var c0Bitmap by remember(goldPage, accessToken) { mutableStateOf<Bitmap?>(null) }
     var c0BitmapKey by remember(goldPage, accessToken) { mutableStateOf<String?>(null) }
-    val underLayer: GraphicsLayer = rememberGraphicsLayer()
+    val drawnSize = remember { java.util.concurrent.atomic.AtomicReference(androidx.compose.ui.unit.IntSize.Zero) }
 
     val compositionHint = catch.compositionHint
     val bbox = remember(compositionHint) { compositionHint?.toFishPhotoBoundingBox() }
@@ -332,7 +329,7 @@ internal fun AquaGlassHeroCard(
     // A GPU readback can stall the RenderThread even for a hidden pager neighbour.
     // Keep a matching material, but leave fresh captures off the shared-photo path.
     val deferReadback = incoming?.departing == true || landing != null || suppressPhoto
-    LaunchedEffect(photoReady, underLayer, planBitmap, materialKey, deferReadback, c0Frames) {
+    LaunchedEffect(photoReady, drawnSize, planBitmap, materialKey, deferReadback, c0Frames) {
         val source = planBitmap
         val planHash = renderPlan?.planHash
         if (!photoReady || source == null || renderPlan == null || planHash == null) {
@@ -352,7 +349,7 @@ internal fun AquaGlassHeroCard(
             val receipt = finalPhotoReceipt.get()
             if (receipt?.matches(item.recordId, planHash, source, geometryVersion) != true) return@repeat
             // Replay the receipted plan off the render thread, without a GPU readback.
-            val dimensions = underLayer.size
+            val dimensions = drawnSize.get()
             // A fresh receipt is mandatory even on a hit. A flight bitmap has no decoded-byte identity.
             val cacheKey = decodedDigest?.takeIf {
                 local == null && source === decodedSource && it.length == 64 && !token.isStale
@@ -465,9 +462,9 @@ internal fun AquaGlassHeroCard(
                     }
                     if (android.os.Build.VERSION.SDK_INT >= 28) {
                         shadow.setShadowLayer(light.ambientBlur, light.ambientDx, light.ambientDy, 0x4C00191D)
-                        native.drawPath(silhouette, shadow)
+                        native.drawRoundRect(0f, 0f, geometry.width.toFloat(), geometry.height.toFloat(), cornerPx, cornerPx, shadow)
                         shadow.setShadowLayer(light.contactBlur, light.contactDx, light.contactDy, 0x76001417)
-                        native.drawPath(silhouette, shadow)
+                        native.drawRoundRect(0f, 0f, geometry.width.toFloat(), geometry.height.toFloat(), cornerPx, cornerPx, shadow)
                     } else {
                         // Older hardware canvases cannot blur a path shadow. Two
                         // restrained, offset silhouettes keep the direction readable.
@@ -529,8 +526,10 @@ internal fun AquaGlassHeroCard(
                     }
                     .drawWithContent {
                         finalPhotoReceipt.set(null)
-                        underLayer.record { this@drawWithContent.drawContent() }
-                        drawLayer(underLayer)
+                        // C0 replays the plan on a worker. Keep only the physical dimensions
+                        // of this receipted draw, without recording a second display list.
+                        drawnSize.set(androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()))
+                        drawContent()
                         // Never bake the fish layer into the optical material or shared photo.
                         val change=gold.ticket
                         if(change!=null && change.page==goldPage) {

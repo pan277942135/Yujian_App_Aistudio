@@ -194,7 +194,9 @@ class HomeGoldTest {
         assertTrue(pager.contains("gold.settled(change") && pager.contains("gold = gold,"))
         assertTrue(pager.contains("bitmap = slot.fourth") && pager.contains("renderPlanHash = slot.third?.planHash"))
         assertFalse(listOf("FishFilmMotion.drag(","FishFilmMotion.tail(","glintGain(","tailProgressMs").any { it in pager })
-        assertTrue(hero.indexOf("glint.draw(")>hero.indexOf("drawLayer(underLayer)"))
+        val photoDraw = hero.indexOf("drawContent()", hero.indexOf("finalPhotoReceipt.set(null)", hero.indexOf(".drawWithContent {")))
+        assertTrue(photoDraw >= 0 && hero.indexOf("glint.draw(") > photoDraw)
+        assertFalse(hero.contains("underLayer.record"))
         assertTrue(hero.contains("proof?.matches(") && hero.contains("Gold") && !hero.contains("drawFallbackFilm("))
     }
 }
