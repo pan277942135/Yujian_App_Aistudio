@@ -6,11 +6,22 @@ import androidx.compose.ui.geometry.isSpecified
 
 /** M0 only. The capture mode never grants permission to publish a back face. */
 internal enum class LightSource { TAIL, BBOX, NONE }
-internal enum class CaptureMotion { SWIM, DRIFT, STILL, PHOTO }
+internal enum class CaptureMotion { SWIM, IN_PLACE, DRIFT, PHOTO_FLEX, STILL, PHOTO }
 
 internal class FlowR2MainLight(
-    internal val outline: FloatArray, val tip: Offset?, val heading: Offset?
+    outline: FloatArray, val tip: Offset?, val heading: Offset?
 ) {
+    internal var outline=outline
+        private set
+    fun adoptContour(finalOutline:FloatArray?,tailVerified:Boolean) {
+        if (locked!=null) return
+        if (finalOutline!=null) outline=finalOutline
+        source=when {
+            outline.size<6 -> LightSource.NONE
+            tailVerified && tip!=null -> LightSource.TAIL
+            else -> LightSource.BBOX
+        }
+    }
     private var lostAt = Float.NaN
     private var lastTail: Offset? = null
     private var missingSince = Float.NaN
@@ -24,8 +35,10 @@ internal class FlowR2MainLight(
     }
         private set
 
-    fun motion(detached:Boolean, route:String?) = when {
-        !detached || source==LightSource.NONE -> CaptureMotion.PHOTO
+    fun motion(detached:Boolean, route:String?, flex:Boolean=false) = when {
+        !detached && flex -> CaptureMotion.PHOTO_FLEX
+        detached && route=="IN_PLACE" -> CaptureMotion.IN_PLACE
+        !detached -> CaptureMotion.PHOTO
         route==null -> CaptureMotion.STILL
         route=="DRIFT" -> CaptureMotion.DRIFT
         else -> CaptureMotion.SWIM
@@ -46,6 +59,23 @@ internal class FlowR2MainLight(
             valid++
         }
         return if(valid>=3 && r>l && b>t) Offset((l+r)*.5f,(t+b)*.5f) else null
+    }
+
+    // The flight already holds a normalized beam. Preserve its single source through
+    // a viewport-only rebuild, even when the new outline has lost the tip.
+    fun inheritLock(previous: FlowR2MainLight, old: ScanViewport, view: ScanViewport) {
+        if (locked!=null || old.width<=0f || old.height<=0f) return
+        val point=previous.lockedPoint()
+        if (point==null) {
+            lastTail=previous.lastTail?.let { Offset(it.x/old.width*view.width,it.y/old.height*view.height) }
+            missingSince=previous.missingSince
+            lostAt=previous.lostAt
+            if (previous.source==LightSource.BBOX && previous.lostAt.isFinite()) source=LightSource.BBOX
+            return
+        }
+        locked=Offset(point.x/old.width*view.width,point.y/old.height*view.height)
+        source=previous.source
+        locks=previous.locks
     }
 
     fun lockedPoint()=locked
@@ -102,6 +132,12 @@ internal class FlowR2MainLight(
                     for(j in p.low[a]..p.high[a]) {
                         val k=p.index(a,j)
                         if(pixels[k] ushr 24<200) continue
+                        // Require an opaque neighbour on this section and real support
+                        // on two inward sections. An isolated spur is not a fin.
+                        if ((max(0,j-1)..min(p.cross-1,j+1)).count {
+                                pixels[p.index(a,it)] ushr 24>=200 }<2) continue
+                        if ((max(0,j-3)..min(p.cross-1,j+3)).count {
+                                pixels[p.index(at(i+2),it)] ushr 24>=200 }<2) continue
                         // Reject disconnected, single-pixel spurs.
                         if ((max(0,j-2)..min(p.cross-1,j+2)).count {
                                 pixels[p.index(at(i+1),it)] ushr 24>=200 }<2) continue
@@ -112,15 +148,23 @@ internal class FlowR2MainLight(
             }
             val start=endpoint(false)
             val end=endpoint(true)
-            val axis=SwimEvidence.inspect(p,pixels).axis
+            // This strict call is the bottom of the no-eye review. Never call
+            // inspect(review=true) here, since that path uses this fan as a witness.
+            val vote=SwimEvidence.inspect(p,pixels)
+            val axis=vote.axis
             val direction=axis?.let { if(p.vertical) it.y else it.x }
             val tail=when {
+                vote.conflict -> null
                 direction!=null && direction>.6f -> start
                 direction!=null && direction<-.6f -> end
                 start!=null && end==null -> start
                 end!=null && start==null -> end
                 else -> null
             }
+            return FlowR2MainLight(boundaryOf(pixels,w,h),tail,axis)
+        }
+
+        fun boundaryOf(pixels:IntArray,w:Int,h:Int):FloatArray {
             fun boundary(i:Int)=pixels[i]<0 && (i%w==0 || i%w==w-1 || i<w || i>=pixels.size-w ||
                 pixels[i-1]>=0 || pixels[i+1]>=0 || pixels[i-w]>=0 || pixels[i+w]>=0)
             val points=FloatArray(2*pixels.indices.count(::boundary))
@@ -129,7 +173,7 @@ internal class FlowR2MainLight(
                 points[j++]=(i%w+.5f)/w
                 points[j++]=(i/w+.5f)/h
             }
-            return FlowR2MainLight(points,tail,axis)
+            return points
         }
     }
 }
@@ -140,11 +184,11 @@ internal class FlowR2MainFlight {
     private var normalized:Beam?=null
     var launches=0
         private set
-    fun sample(t:Float,w:Float,h:Float,make:()->Beam?):Beam? {
+    fun sample(t:Float,w:Float,h:Float,goal:Offset?=null,make:()->Beam?):Beam? {
         if(w<=0 || h<=0) return null
         normalized?.let { b ->
             fun map(p:Offset)=Offset(p.x*w,p.y*h)
-            return Beam(map(b.origin),map(b.goal),b.bend*w)
+            return Beam(map(b.origin),goal ?: map(b.goal),b.bend*w)
         }
         val ray=make() ?: return null
         if(t>=3448f) {

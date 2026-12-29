@@ -8,10 +8,16 @@ import kotlin.math.*
  * transverse axis. The same pose is used for the subject, material and shadow. */
 internal class Swim private constructor(
     private val source: Rect, private val axis: Offset, private val ratio: Float,
-    val route: String, val handoff: Float, private val path: Array<Pose>, private val cruise:Cruise?=null, private val drift:Float=0f
+    val route: String, val handoff: Float, private val path: Array<Pose>, private val cruise:Cruise?=null, private val drift:Float=0f,
+    private val driftDecorated:Boolean=true
 ) {
-    private data class Cruise(val turn:Float,val lane:Float,val travel:Float,val sign:Float,val amplitude:Float)
+    private data class Cruise(val turn:Float,val lane:Float,val travel:Float,val sign:Float,val amplitude:Float,
+                              val start:Offset, val visible:Rect, val inner:Rect, val decorated:Boolean)
     val turnDurationMs = turnDuration(cruise?.turn ?: 0f)
+    val stationary get()=route=="IN_PLACE" || route=="DRIFT"
+    val holdBend get()=min(.038f*length,.22f*min(source.width,source.height))
+    private val unsigned get()=route=="IN_PLACE"
+    val decorationAllowed get() = cruise?.decorated ?: driftDecorated
     private data class Pose(val center: Offset, val angle: Float)
     private val normal = Offset(-axis.y,axis.x)
     private val length = abs(axis.x)*source.width + abs(axis.y)*source.height
@@ -22,6 +28,7 @@ internal class Swim private constructor(
         val center: Offset, val scale: Float, val angle: Float,
         val wave: Float, val phase: Float
     ) {
+        fun amplitude(factor:Float) = Frame(center,scale,angle,wave*factor,phase)
         val c = cos(angle)
         val s = sin(angle)
     }
@@ -38,7 +45,9 @@ internal class Swim private constructor(
             progress=((time-3860f)/(handoff-3860f)).coerceIn(0f,1f)
             val t=smooth((time-TURN_END)/(handoff-TURN_END))
             val bend=cruise.lane*.055f
-            pos=source.center+Offset(cruise.sign*t,bend*t*t*(1-t)*(1-t))*cruise.travel
+            val shrink=smooth((time-3860f)/(TURN_BEGIN-3860f))
+            val along=if (route=="STRAIGHT") axis*t else Offset(cruise.sign*t,bend*t*t*(1-t)*(1-t))
+            pos=source.center+(cruise.start-source.center)*shrink+along*cruise.travel
             val tangent=atan(2*bend*t*(1-t)*(1-2*t))
             angle=cruise.turn*smooth((time-TURN_BEGIN)/TURN_SPAN)+tangent*cruise.sign
         } else {
@@ -54,6 +63,11 @@ internal class Swim private constructor(
         val depth=1f+(ratio-1f)*smooth((time-3860f)/if(cruise!=null) TURN_BEGIN-3860f else 620f)
         val home=smooth(register/220f)
         val gain=if(cruise!=null) smooth((time-3860f)/220f)*cruise.amplitude else 1f
+        if (unsigned) {
+            val envelope=smooth((time-3860f)/220f)
+            return Frame(pos+(base.center-pos)*home,depth+(base.width/source.width-depth)*home,0f,
+                cruise!!.amplitude*envelope*(1-home),(time-3860f)/183f)
+        }
         return Frame(pos+(base.center-pos)*home,depth+(base.width/source.width-depth)*home,
             angle*(1-home),.033f*length*sin(PI.toFloat()*progress).coerceAtLeast(0f)*gain*(1-home),
             (time-3860f)/165f+smooth(progress)*3f)
@@ -71,9 +85,11 @@ internal class Swim private constructor(
                 val u=((.5f-(x*axis.x+y*axis.y)/length-.11f)/.89f).coerceIn(0f,1f)
                 coefficients[n++]=x
                 coefficients[n++]=y
-                val weight=if(drift>0f) u.pow(2.6f) else u*u
-                coefficients[n++]=weight*cos(6.535f*u)
-                coefficients[n++]=weight*sin(6.535f*u)
+                val station=(2f*(x*axis.x+y*axis.y)/length).coerceIn(-1f,1f)
+                val weight=when { unsigned -> station*station; drift>0f -> u.pow(2.6f); else -> u*u }
+                val lag=if (unsigned) 2.3f*station else 6.535f*u
+                coefficients[n++]=weight*cos(lag)
+                coefficients[n++]=weight*sin(lag)
             }
         }
         fun write(frame: Frame, dst: FloatArray) {
@@ -94,11 +110,16 @@ internal class Swim private constructor(
     }
 
     // Transverse displacement in the unscaled frame at the tail station.
-    fun safeMesh(v:FloatArray,width:Float,top:Float):Boolean {
+    fun safeMesh(v:FloatArray,width:Float,top:Float,time:Float=TURN_BEGIN):Boolean {
+        val area=cruise?.let { if (time<TURN_BEGIN) it.visible else it.inner }
+        val left=area?.left ?: (width*.01f)
+        val right=area?.right ?: (width*.99f)
+        val upper=area?.top ?: (width*.08f)
+        val lower=area?.bottom ?: (top-width*.04f)
         val stride=(columns+1)*2
         for (j in 0..rows) for(i in 0..columns) {
             val k=j*stride+i*2
-            if (v[k] !in width*.01f..width*.99f || v[k+1] !in width*.08f..top-width*.04f) return false
+            if (v[k] !in (left-.0005f)..(right+.0005f) || v[k+1] !in (upper-.0005f)..(lower+.0005f)) return false
             if (i<columns && j<rows) {
                 fun cross(a:Int,b:Int,c:Int)=(v[b]-v[a])*(v[c+1]-v[a+1])-(v[c]-v[a])*(v[b+1]-v[a+1])
                 if (cross(k,k+2,k+stride)<=0f || cross(k+stride+2,k+stride,k+2)<=0f) return false
@@ -107,7 +128,20 @@ internal class Swim private constructor(
         return true
     }
 
-    fun tailResidual(frame: Frame) = frame.wave*sin(frame.phase-6.535f)
+    /** Physical displacement at an actual occupied M0 station on the mesh
+     * just drawn. Subtract the full rigid transform before measuring the bend. */
+    fun measuredBend(frame:Frame,vertices:FloatArray,body:VisibleSupport):Float? {
+        val a=body.first ?: return null
+        val b=body.last ?: return null
+        val uv=if ((b.x-a.x)*source.width*axis.x+(b.y-a.y)*source.height*axis.y>0f) a else b
+        val x=(uv.x-.5f)*source.width
+        val y=(uv.y-.5f)*source.height
+        val rigid=frame.center+Offset(frame.c*x-frame.s*y,frame.s*x+frame.c*y)*frame.scale
+        val d=TailWater.project(vertices,columns,rows,uv)-rigid
+        return d.x*(frame.c*normal.x-frame.s*normal.y)+d.y*(frame.s*normal.x+frame.c*normal.y)
+    }
+
+    fun tailResidual(frame: Frame) = frame.wave*sin(frame.phase-if(unsigned) 2.3f else 6.535f)
 
     fun point(uv: Offset, base: Rect, time: Float, register: Float) =
         if (register >= 220f) base.topLeft+Offset(uv.x*base.width,uv.y*base.height)
@@ -117,7 +151,9 @@ internal class Swim private constructor(
         val x = (uv.x-.5f)*source.width
         val y = (uv.y-.5f)*source.height
         val u = ((.5f-(x*axis.x+y*axis.y)/length-.11f)/.89f).coerceIn(0f,1f)
-        val wave = frame.wave*(if(drift>0f) u.pow(2.6f) else u*u)*sin(frame.phase-6.535f*u)
+        val station=(2f*(x*axis.x+y*axis.y)/length).coerceIn(-1f,1f)
+        val wave = if (unsigned) frame.wave*station*station*sin(frame.phase-2.3f*station)
+            else frame.wave*(if(drift>0f) u.pow(2.6f) else u*u)*sin(frame.phase-6.535f*u)
         val dx = x + normal.x*wave
         val dy = y + normal.y*wave
         return frame.center+Offset(frame.c*dx-frame.s*dy,frame.s*dx+frame.c*dy)*frame.scale
@@ -192,17 +228,19 @@ internal class Swim private constructor(
         fun forward(d:Offset, heading:Offset) = d.x*heading.x+d.y*heading.y > 0f
 
         fun originalPose(source:Rect,width:Float,top:Float,handoff:Float,axis:Offset,margin:Float): Pair<Swim?,String> {
-            val path = drift(source,width,top,handoff,axis,margin) ?: drift(source,width,top,handoff,axis,0f)
+            val path = drift(source,width,top,handoff,axis,margin)
+                ?: if (margin>0f) drift(source,width,top,handoff,axis,0f,decorated=false) else null
             return path to if(path==null) "STATIC_BOUNDS" else "DRIFT"
         }
 
-        fun drift(source:Rect,width:Float,top:Float,handoff:Float,axis:Offset,margin:Float):Swim? {
+        fun drift(source:Rect,width:Float,top:Float,handoff:Float,axis:Offset,margin:Float,
+                  decorated:Boolean=true):Swim? {
             if(!source.isFinite || source.isEmpty || abs(axis.getDistance()-1f)>.001f) return null
             val room=minOf(source.left-width*.01f,source.top-width*.08f,width*.99f-source.right,top-width*.04f-source.bottom)-margin
             val length=abs(axis.x)*source.width+abs(axis.y)*source.height
             val amplitude=minOf(14*width/694f,.04f*length,room*.9f)
             if(!amplitude.isFinite() || amplitude<1) return null
-            val path=Swim(source,axis,1f,"DRIFT",handoff,emptyArray(),drift=amplitude)
+            val path=Swim(source,axis,1f,"DRIFT",handoff,emptyArray(),drift=amplitude,driftDecorated=decorated)
             val grid=path.Grid(margin/source.width,margin/source.height)
             val mesh=FloatArray((path.rows+1)*(path.columns+1)*2)
             for(i in 0..32) {
@@ -212,8 +250,53 @@ internal class Swim private constructor(
             return path
         }
 
+        fun inPlace(source:Rect,width:Float,top:Float,handoff:Float,axis:Offset,visible:Rect):Swim? =
+            unturned(source,width,top,handoff,axis,visible,0f)
+
+        /** No dorsal vote is necessary for translation in a verified direction.
+         * Keep the original attitude and test full travel before the short tiers. */
+        fun straight(source:Rect,width:Float,top:Float,handoff:Float,heading:Offset,visible:Rect):Swim? {
+            for (factor in floatArrayOf(1f,.75f,.5f,.35f,.25f)) {
+                val plan=unturned(source,width,top,handoff,heading,visible,.22f*width*factor)
+                if (plan!=null) return plan
+            }
+            return null
+        }
+
+        private fun unturned(source:Rect,width:Float,top:Float,handoff:Float,axis:Offset,
+                             visible:Rect,travel:Float):Swim? {
+            if (!source.isFinite || source.isEmpty || !visible.isFinite || !axis.x.isFinite() ||
+                !axis.y.isFinite() || abs(axis.getDistance()-1f)>.001f || handoff<=TURN_END ||
+                source.left<visible.left-.001f || source.right>visible.right+.001f ||
+                source.top<visible.top-.001f || source.bottom>visible.bottom+.001f) return null
+            val area=visible.intersect(Rect(.01f*width,.08f*width,.99f*width,top-.04f*width))
+            if (area.isEmpty) return null
+            val move=axis*travel
+            val length=abs(axis.x)*source.width+abs(axis.y)*source.height
+            val hold=travel==0f
+            val amplitude=if (hold) min(.046f*length,.22f*min(source.width,source.height)) else .033f*length
+            val scale=minOf(1f,(area.width-abs(move.x)-1)/(source.width+2*amplitude),
+                (area.height-abs(move.y)-1)/(source.height+2*amplitude))
+            if (scale<=0f || !scale.isFinite() || !hold && amplitude*scale*2<max(3f,.015f*length*scale)) return null
+            val rx=scale*(source.width/2+amplitude)
+            val ry=scale*(source.height/2+amplitude)
+            val center=Offset(source.center.x.coerceIn(area.left+rx-min(0f,move.x),area.right-rx-max(0f,move.x)),
+                source.center.y.coerceIn(area.top+ry-min(0f,move.y),area.bottom-ry-max(0f,move.y)))
+            val trip=Cruise(0f,0f,travel,0f,if (hold) amplitude else 1f,center,visible,area,false)
+            val plan=Swim(source,axis,scale,if (hold) "IN_PLACE" else "STRAIGHT",handoff,emptyArray(),trip)
+            val grid=plan.Grid(0f,0f)
+            val v=FloatArray((plan.columns+1)*(plan.rows+1)*2)
+            for (ms in 3860..handoff.toInt() step 10) {
+                val s=ms.toFloat()
+                grid.write(plan.frame(source,s,0f),v)
+                if (!plan.safeMesh(v,width,top,s)) return null
+            }
+            return plan
+        }
+
         fun orient(source:Rect,width:Float,top:Float,route:String,handoff:Float,
                    axis:Offset,margin:Float,turn:Float,
+                   visible:Rect=Rect(0f,0f,width,top),
                    reject:(Float,Int,String)->Unit={_,_,_->}): Pair<Swim?,String> {
             if (!turn.isFinite() || abs(turn)>PI.toFloat()+.001f || handoff<5680f ||
                 !handoff.isFinite() || !axis.x.isFinite() || !axis.y.isFinite() ||
@@ -223,27 +306,59 @@ internal class Swim private constructor(
             if(abs(sin(heading))>.01f) return null to "DORSAL_CONFLICT"
             val sign=cos(heading).sign
             val lane=when(route) { "left" -> -1f; "center" -> 0f; "right" -> 1f; else -> return null to "ROUTE_UNKNOWN" }
-            for (factor in floatArrayOf(1f,.8f,.6f,.48f,.35f,.25f)) {
-                val scale=min(.92f,width*.37f/max(source.width,source.height))*max(.48f,factor)
-                val travel=(sign*(width*.5f-source.center.x)+width*.09f).coerceIn(width*.055f,width*.22f)*factor
-                val cruise=Cruise(turn,if(factor<.5f) 0f else lane,travel,sign,factor)
-                val plan=Swim(source,axis,scale,route,handoff,emptyArray(),cruise)
+            val inner=visible.intersect(Rect(.01f*width,.08f*width,.99f*width,top-.04f*width))
+            if (!visible.isFinite || inner.isEmpty || !margin.isFinite() ||
+                source.intersect(visible)!=source) return null to "START_OUTSIDE"
+            // First shrink the independent layer from the exact source pose. Reserve the
+            // swept radius of the padded grid before picking a start, not after moving the photo.
+            val baseScale=min(.92f,width*.37f/max(source.width,source.height))
+            val desired=(sign*(width*.5f-source.center.x)+width*.15f).coerceIn(width*.09f,width*.22f)
+            val length=abs(axis.x)*source.width+abs(axis.y)*source.height
+            val lanes=listOf(lane,0f,-1f,1f).distinct()
+            val pads=if (margin>0f) listOf(margin,0f) else listOf(0f)
+            var tooSmall=false
+            // For each travel tier, try the actual decoration first. A body-only plan
+            // disables that paint in the renderer too. Solve the turn disc analytically.
+            for (factor in floatArrayOf(1f,.75f,.5f,.35f,.25f))
+            for (pad in pads) for (laneChoice in lanes) for (gain in floatArrayOf(1f,.8f)) {
+                val travel=max(.055f*width,desired*factor)
+                val bend=abs(laneChoice)*.055f*travel/16f
+                val envelope=hypot(source.width*.5f+pad,source.height*.5f+pad)+.033f*length*gain
+                val room=min((inner.width-travel)*.5f,inner.height*.5f-bend)-1.01f
+                val scale=min(baseScale,room/envelope)
+                if (scale<=0f || scale<baseScale*.25f) continue
+                val radius=envelope*scale+1f
+                if (length*scale*.066f*gain < max(3f,.015f*length*scale)) {
+                    tooSmall=true
+                    continue
+                }
+                val lo=inner.left+radius+if (sign<0f) travel else 0f
+                val hi=inner.right-radius-if (sign>0f) travel else 0f
+                val departure=if (laneChoice==lane) source.center.x else inner.center.x+laneChoice*inner.width*.25f
+                val start=Offset(departure.coerceIn(lo,max(lo,hi)),
+                    source.center.y.coerceIn(inner.top+radius+bend,max(inner.top+radius+bend,inner.bottom-radius-bend)))
+                val cruise=Cruise(turn,laneChoice,travel,sign,gain,start,visible,inner,pad>0f || margin==0f)
+                val actual=when { laneChoice<0 -> "left"; laneChoice>0 -> "right"; else -> "center" }
+                val plan=Swim(source,axis,scale,actual,handoff,emptyArray(),cruise)
                 var previous=plan.frame(source,3860f,0f)
                 var safe=true
-                val grid=plan.Grid(margin/source.width,margin/source.height)
+                val grid=plan.Grid(pad/source.width,pad/source.height)
                 val vertices=FloatArray((plan.rows+1)*(plan.columns+1)*2)
+                val body=plan.Grid(0f,0f)
                 val end=handoff.toInt()+plan.turnDurationMs-TURN_SPAN.toInt()
                 for(ms in 3860..end+9 step 10) {
                     val t=logicalTime(min(ms,end).toFloat(),plan.turnDurationMs)
                     val frame=plan.frame(source,t,0f)
                     val drift=frame.center-previous.center
                     val direction=Offset(axis.x*frame.c-axis.y*frame.s,axis.x*frame.s+axis.y*frame.c)
-                    grid.write(frame,vertices)
+                    // Decorations that do not fit during entry are individually withheld
+                    // by the renderer. From the turn onwards require the padded envelope.
+                    if (t<TURN_BEGIN) body.write(frame,vertices) else grid.write(frame,vertices)
                     val reason=when {
-                        drift.getDistance()>.0001f && !forward(drift,direction) -> "BACKWARDS"
+                        t>TURN_END && drift.getDistance()>.0001f && !forward(drift,direction) -> "BACKWARDS"
                         abs(frame.angle-previous.angle)>ANGLE_STEP -> "TURN_RATE"
                         t>=TURN_END && abs(direction.y)>sin(PI/15) -> "PITCH"
-                        !plan.safeMesh(vertices,width,top) -> "MESH_BOUNDS"
+                        !plan.safeMesh(vertices,width,top,t) -> "MESH_BOUNDS"
                         else -> null
                     }
                     if(reason!=null) {
@@ -255,7 +370,7 @@ internal class Swim private constructor(
                 }
                 if (safe) return plan to "NONE"
             }
-            return null to "ROUTE_BOUNDS_OR_TURN"
+            return null to if (tooSmall) "MOTION_TOO_SMALL" else "ROUTE_BOUNDS_OR_TURN"
         }
 
         fun plan(source:Rect,width:Float,titleTop:Float,route:String,handoff:Float):Swim? =

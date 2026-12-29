@@ -12,6 +12,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.yujian.ai.model.SelectedImage
@@ -41,6 +43,7 @@ class CrystalTimeline(val origin: Long) {
     private var lastDraw: Long? = null
     private var submittedWater = 0
     private var submittedPhoto = false
+    private var lastPlan: PhotoPlane? = null
 
     internal fun submitted(view: android.view.View, photo: Boolean) {
         if (!BuildConfig.DEBUG) return
@@ -81,6 +84,17 @@ class CrystalTimeline(val origin: Long) {
         retained = java.lang.ref.WeakReference(plate)
     }
     @Synchronized fun projection(stage: ScanProjection, bounce: BounceLimit? = null) {
+        if (BuildConfig.DEBUG && lastPlan != stage.plane) {
+            val sameView = lastPlan?.viewport == stage.viewport
+            android.util.Log.d("FlowR27", "projection=${if (stage.fillsWindow) "FILL" else "FRAME"} " +
+                "sameView=$sameView area=${stage.viewport.protection} photo=${stage.photo} " +
+                "scale=${stage.sourceToWindow.scale} clipRadius=${stage.plane.clipRadius} track=${stage.radius}")
+            V131.note(stage.owner.attempt,"exposure" to stage.exposure,"sourceWindow" to stage.sourceWindow,
+                "coverage" to (stage.coverage ?: "UNKNOWN"),"protectedRetained" to
+                    (stage.protection?.let { stage.retains(it.union) } ?: "UNKNOWN"),
+                "fullRetained" to stage.retains(Rect(0f,0f,1f,1f)))
+            lastPlan=stage.plane
+        }
         events["fadeStartPx"] = stage.fadeStart.toLong()
         events["fadeEndPx"] = stage.fadeEnd.toLong()
         events["shutterDiameterPx"] = stage.viewport.diameter.toLong()
@@ -112,7 +126,7 @@ class CrystalTimeline(val origin: Long) {
         if (!BuildConfig.DEBUG) return
         val times = snapshot()
         android.util.Log.d("YJImport", "stage=$point origin=$origin " +
-            listOf("galleryCallback", "drawable", "firstWaterDraw", "secondWaterDraw",
+            listOf("galleryCallback","importStart","uprightReady","previewDraw", "drawable", "firstWaterDraw", "secondWaterDraw",
                 "firstPhotoDraw", "plateReady", "maxWaitFrameGap", "gapEndsAt",
                 "firstWaterCommit", "firstPhotoCommit")
                 .joinToString(" ") { "$it=${times[it] ?: -1L}" })
@@ -146,7 +160,9 @@ object GalleryLight {
         val clock = requireNotNull(current)
         val initial = viewport()
         val pending = UprightWork(this, initial)
+        clock.mark("importStart",SystemClock.uptimeMillis())
         val image = normalize { pixels ->
+            clock.mark("uprightReady",SystemClock.uptimeMillis())
             pending.start(pixels) { border ->
                 if (current === clock && initial == viewport()) display(GalleryPreview(clock, border))
             }
@@ -349,19 +365,18 @@ class GalleryPreview internal constructor(
         }
         val first = remember(border) { java.util.concurrent.atomic.AtomicBoolean(true) }
         Canvas(Modifier.fillMaxSize()) {
-            if (clock !== GalleryLight.current || border.source.isRecycled) return@Canvas
+            if (clock !== GalleryLight.current || !border.matches(border.source,plane)) return@Canvas
             drawIntoCanvas { canvas ->
                 val nc = canvas.nativeCanvas
-                val previewPlan = ScanProjection.flow(ScanOwner("","","","",0),view,border.source.width,border.source.height)
-            if (previewPlan.radius>0f) {
-                drawFlowFrame(nc,border.source,dst,previewPlan.radius,border.surround)
-                return@drawIntoCanvas
-            }
-            val hasEdges = border.edges.width > 1 && border.edges.height > 1 && !border.edges.isRecycled
+                if (plane.trackRadius>0f) {
+                    drawFlowFrame(nc,border.source,dst,plane.clipRadius,border.surround)
+                    return@drawIntoCanvas
+                }
+                val hasEdges = border.edges.width > 1 && border.edges.height > 1 && !border.edges.isRecycled
                 if (hasEdges) {
                     nc.drawBitmap(border.edges, null, window, paint)
                 }
-                val featherPx = if (hasEdges) (6f * plane.unit).coerceAtLeast(1f) else 0f
+                val featherPx = 0f // The lossless projection protects even the first and last row.
                 PhotoEdgeFeather.drawFeatheredPhoto(
                     canvas = nc,
                     bitmap = border.source,
@@ -375,8 +390,10 @@ class GalleryPreview internal constructor(
                     bottomAlphaStops = bottomStops,
                 )
             }
-            if (BuildConfig.DEBUG && first.getAndSet(false)) {
-                android.util.Log.d("YJImport", "stage=previewDraw at=${SystemClock.uptimeMillis()}")
+            val firstExposure=first.getAndSet(false)
+            if (firstExposure) clock.mark("previewDraw",SystemClock.uptimeMillis())
+            if (BuildConfig.DEBUG && firstExposure) {
+                android.util.Log.d("YJImport", "stage=previewDraw at=${SystemClock.uptimeMillis()} photo=${plane.photo} clipRadius=${plane.clipRadius} track=${plane.trackRadius}")
             }
         }
     }
@@ -389,13 +406,20 @@ internal fun SelectedImage.scanOwner(session: String, attempt: String) =
 
 internal fun SelectedImage.preparePlate(
     key: ScanOwner, view: ScanViewport, border: GalleryBorder? = null,
-): ScanPlate = ScanPlate.prepare(ScanProjection.flow(key,view,bitmap.width,bitmap.height),bitmap,border)
+): ScanPlate {
+    val preview = border?.takeIf { it.plane.viewport==view && it.matches(bitmap,it.plane) }
+    val stage = if (preview==null) ScanProjection.flow(key,view,bitmap.width,bitmap.height)
+        else ScanProjection.bind(key,bitmap.width,bitmap.height,preview.plane)
+    return ScanPlate.prepare(stage,bitmap,preview)
+}
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun scanViewport(width: Float, height: Float): ScanViewport {
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
-    val safe = WindowInsets.safeDrawing
+    // A transient bar animation must not resize the same exposure.
+    val safe = WindowInsets.safeDrawing.union(WindowInsets.systemBarsIgnoringVisibility)
     val known = SharedShutterAnchor.active
     val base = ScanViewport(width,height)
     return base.copy(
@@ -416,20 +440,15 @@ fun UprightStill(bitmap: Bitmap, still: PreparedStill, preview: Bitmap?, measure
     Canvas(Modifier.fillMaxSize()) {
         val stage = still.plate.stage
         val target = glow?.card ?: stage.photo
-        val start = target
-        val to = lerp(start, target, progress)
+        val to = target
         drawIntoCanvas { canvas ->
             val nc = canvas.nativeCanvas
             if (glow == null) still.plate.draw(nc, bitmap, to)
             else glow.drawPhoto(nc, still.plate, bitmap, to, 0f)
-            if (initialPhoto == target && progress < 1f && preview != null && measured != null && !preview.isRecycled) {
-                // The frozen preview and the saved file transform together over the common field of view.
-                val scale = to.width/start.width
-                val mapped = Rect(to.topLeft + (measured.topLeft-start.topLeft)*scale,
-                    to.topLeft + (measured.bottomRight-start.topLeft)*scale)
-                val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = ((1-progress)*255).toInt() }
-                nc.drawBitmap(preview,null,RectF(mapped.left,mapped.top,mapped.right,mapped.bottom),paint)
-            }
+            // A camera preview has no trusted optical crop here. Never superimpose
+            // it on the first upright pixels unless both planes are the very same image.
+            if (initialPhoto==target && measured==target && preview===bitmap && progress<1f)
+                still.time.mark("cameraAligned", SystemClock.uptimeMillis())
         }
         if (progress >= 1f) {
             still.time.mark("firstPhotoDraw", SystemClock.uptimeMillis())

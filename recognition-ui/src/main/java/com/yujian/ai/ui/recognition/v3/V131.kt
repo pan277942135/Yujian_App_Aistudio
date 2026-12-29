@@ -93,6 +93,7 @@ object V131 {
         note(key,"version" to r.config.token,"entry" to (event?.first ?: "retry"),
             "state" to if (r.config.enabled) "NOT_RUN" else "OFF",
             "upright" to "${photo.width}x${photo.height}", "EXIF" to exif,
+            "entryUptimeMs" to (event?.second ?: "UNKNOWN"),
             "auxiliary" to "SKIPPED_SERIAL_RUNTIME")
     }
     @Synchronized internal fun options(key:String) = run?.takeIf { !it.cancelled && it.key==key }?.config
@@ -111,6 +112,11 @@ object V131 {
         val r=run?.takeIf { it.key==key && !it.cancelled } ?: return
         if (production) return
         for ((k,v) in entries) if (v!=null) {
+            if (k=="state") {
+                // Keep the preceding stages after the terminal state replaces them.
+                val time=SystemClock.uptimeMillis()-r.start
+                r.facts.putIfAbsent("state.$v.firstMs",time.toString())
+            }
             if (k=="firstReject") r.facts.putIfAbsent(k,v.toString().take(600))
             else r.facts[k]=v.toString().take(600)
         }

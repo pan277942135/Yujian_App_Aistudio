@@ -57,12 +57,13 @@ class FlowR2MainCaptureTest {
         val cruise=requireNotNull(Swim.orient(base,694f,1120f,"center",7280f,axis,8f,0f).first)
         val drift=requireNotNull(Swim.drift(base,694f,1120f,7280f,axis,8f))
         assertNull(Swim.drift(base,694f,380f,7280f,axis,8f))
-        val motions=listOf("SWIM","STILL","DRIFT","PHOTO","SWIM","STILL","SWIM","PHOTO")
+        val hold=requireNotNull(Swim.inPlace(base,694f,1120f,7280f,axis,Rect(0f,0f,694f,1536f)))
+        val motions=listOf("SWIM","IN_PLACE","DRIFT","PHOTO_FLEX","SWIM","IN_PLACE","SWIM","PHOTO")
         for(water in RealmPairs.current) for((index,id) in ('A'..'H').withIndex()) {
-            val path=when(id) { 'A','E','G'->cruise; 'C'->drift; else->null }
+            val path=when(id) { 'A','E','G'->cruise; 'C'->drift; 'B','F'->hold; else->null }
             val light=FlowR2MainLight(if(id=='H') floatArrayOf() else outline,
-                tail.takeUnless { id in "EFH" },axis.takeIf { path!=null })
-            assertEquals(water.id,motions[index],light.motion(id !in "DH",path?.route).name)
+                tail.takeUnless { id in "BEFH" },axis.takeIf { path!=null && path!==hold })
+            assertEquals(water.id,motions[index],light.motion(id !in "DH",path?.route,id=='D').name)
             val flight=FlowR2MainFlight()
             var lock:Offset?=null
             val points=mutableListOf<Offset?>()
@@ -94,8 +95,8 @@ class FlowR2MainCaptureTest {
                 }
             }
             assertEquals(if(id=='H') 0 else 1,flight.launches)
-            if(id in "BDF") assertEquals(points[0],points[1])
-            if(id in "ACE") assertNotEquals(points[0],points[1])
+            if(id=='D') assertEquals(points[0],points[1])
+            if(id in "ABCEF") assertNotEquals(points[0],points[1])
         }
     }
 

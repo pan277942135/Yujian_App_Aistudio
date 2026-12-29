@@ -60,7 +60,11 @@ class FishScanRenderAssets(
     val edgeCut: Boolean = false,
     val edgeEvidence: String = "",
     val separated: Boolean = false,
+    val axialSupport: Boolean = false,
+    val uprightEvidence: String = "",
+    val archiveReviewReady:Boolean=true,
 ) {
+    val displayCut get() = edgeCut && !(axialSupport && separated)
     val aspect: Float get() = photoWidth.toFloat() / photoHeight.toFloat()
 }
 
@@ -106,7 +110,22 @@ object FishScanRenderAssetFactory {
             return reject("PNG_INVALID")
         } ?: return reject("PNG_DECODE")
 
+        var archiveReviewReady=true
+        fun <T> reviewPart(part:String, read:()->T):T? = try {
+            read()
+        } catch (cancel:kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (_:OutOfMemoryError) {
+            archiveReviewReady=false
+            diagnostic("A3 $part=RESOURCE_MEMORY")
+            null
+        } catch (_:Exception) {
+            archiveReviewReady=false
+            diagnostic("A3 $part=RESOURCE_ERROR")
+            null
+        }
         var review: EdgeReview? = null
+        var body: UprightBody? = null
         val shape: MaskForeground
         val cutout: Bitmap
         val crop: android.graphics.Rect
@@ -118,7 +137,25 @@ object FishScanRenderAssetFactory {
             shape = try {
                 mask.getPixels(pixels, 0, w, 0, 0, w, h)
                 val verified = MaskGuard.verify(pixels, w, h, canonicalMask, contour, diagnostic) ?: return null
-                if (V131.presentation || com.yujian.ai.recognition.ui.BuildConfig.R22) review = EdgeReview.inspect(verified,pixels)
+                if (V131.presentation || com.yujian.ai.recognition.ui.BuildConfig.R22) {
+                    fun sample(x:Int,y:Int):Int? = if (photo.isRecycled ||
+                        android.os.Build.VERSION.SDK_INT>=26 && photo.config==Bitmap.Config.HARDWARE) null
+                        else photo.getPixel(x,y)
+                    // Edge and upright reviews feed diagnostics and the old
+                    // archive policy. Failure cannot invalidate a verified M0.
+                    val edge=reviewPart("edgeReview") {
+                        EdgeReview.inspect(verified,pixels,photoW,photoH,::sample)
+                    }
+                    review=edge
+                    val b=verified.bounds
+                    if (verified.coverage<.26f || verified.edgeCut || b.left<=.012f ||
+                        b.top<=.012f || b.right>=.988f || b.bottom>=.988f)
+                        body=edge?.let { evidence ->
+                            reviewPart("uprightReview") {
+                                UprightBody.inspect(verified,pixels,photoW,photoH,::sample,evidence.nativeSides)
+                            }
+                        }
+                }
                 verified
             } finally {
                 pixels.fill(0)
@@ -141,18 +178,27 @@ object FishScanRenderAssetFactory {
                 despillMaskBorderPixels(cutPixels, box.width, box.height)
                 cutout.setPixels(cutPixels, 0, box.width, 0, 0, box.width, box.height)
             }
-            val sampler = resolveSampler(photo, samplerPath, samplerRotationDegrees)
             grains = try {
-                safeGrains(sampler, mask, contour)
-            } finally {
-                sampler.close()
+                val sampler = resolveSampler(photo, samplerPath, samplerRotationDegrees)
+                try { safeGrains(sampler, mask, contour) } finally { sampler.close() }
+            } catch (_:OutOfMemoryError) {
+                diagnostic("A3 grains=RESOURCE_MEMORY")
+                emptyList()
             }
         } finally {
             mask.recycle()
         }
 
-        val soft = downscale(photo, maxCacheDim)
-        val flat = downscale(photo, maxCacheDim / 6)
+        // Both backgrounds are optional and read-only. Never sacrifice the
+        // verified cutout for a redundant downsample of the same source.
+        fun background(size:Int,fallback:Bitmap)=try {
+            downscale(photo,size)
+        } catch (_:OutOfMemoryError) {
+            diagnostic("A3 background=RESOURCE_MEMORY")
+            fallback
+        }
+        val flat=background(maxCacheDim/6,photo)
+        val soft=background(maxCacheDim,flat)
         val elapsed = (System.nanoTime() - startedNs) / 1_000_000L
         return FishScanRenderAssets(
             photoWidth = photoW,
@@ -169,8 +215,11 @@ object FishScanRenderAssetFactory {
             maskCoverage = shape.coverage,
             prepareMs = elapsed,
             edgeCut = shape.edgeCut,
+            archiveReviewReady=archiveReviewReady,
             separated = review?.separated == true,
             edgeEvidence = review?.evidence.orEmpty(),
+            axialSupport = body?.supported==true,
+            uprightEvidence = body?.detail ?: "photoFraction=${shape.count.toDouble()/(w.toLong()*h)} bboxFraction=${shape.coverage}",
         )
     }
 

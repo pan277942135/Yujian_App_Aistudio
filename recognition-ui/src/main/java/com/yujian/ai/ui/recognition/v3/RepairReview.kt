@@ -6,7 +6,8 @@ import kotlin.math.*
 internal object RepairReview {
     data class Block(val id: String, val reason: String, val kept: Int, val reverted: Int)
     data class Report(val blocks: List<Block>, val texture: Int, val source: Int, val remaining: Int,
-                      val m1: Int, val unknown: Int, val overlay: IntArray?, val profile: BodyProfile? = null) {
+                      val m1: Int, val unknown: Int, val overlay: IntArray?, val profile: BodyProfile? = null,
+                      val structuralFailures: Int = 0) {
         val safe get() = remaining == 0
     }
 
@@ -121,11 +122,48 @@ internal object RepairReview {
         val within=if (review) BodyRepair.displayBudget(m1,unknown+replaced,texture+replaced,strong)
             else BodyRepair.withinBudget(m1,unknown+replaced,texture+replaced)
         if (texture+replaced>0 && !within) {
-            raw.copyInto(out)
-            return Report(blocks.map { it.copy(reason="GLOBAL_CAP",reverted=it.kept+it.reverted,kept=0) },
-                0,0,1,p.area,unknown,null)
+            if (!review) {
+                raw.copyInto(out)
+                return Report(blocks.map { it.copy(reason="GLOBAL_CAP",reverted=it.kept+it.reverted,kept=0) },
+                    0,0,1,p.area,unknown,null)
+            }
+            // Roll back the generated union, including its inward seam. Real source
+            // corrections have their own verdict and must not be called donor pixels.
+            for ((index,r) in changes.regions.withIndex()) {
+                val block=blocks[index]
+                if (r.donorShift==0 || block.kept==0) continue
+                val g=r.gap
+                val side=g.side
+                for (x in g.left+1 until g.right) {
+                    val edge=p.edge(side,x)
+                    val depth=(p.target(g,x)-edge)*side
+                    if (depth<=0) continue
+                    val fringe=min(BodyRepair.MAX_FRINGE,abs(edge-p.edge(-side,x)))
+                    for (j in -fringe..depth) {
+                        val i=p.index(x,edge+side*j)
+                        if (out[i]!=raw[i]) trace?.set(i,0xffff2020.toInt())
+                        out[i]=raw[i]
+                    }
+                }
+                blocks[index]=block.copy(reason="GLOBAL_CAP",reverted=block.kept,kept=0)
+                unresolved++
+            }
+            texture=0
+            replaced=0
+            m1=p.area
+            source=0
+            for (i in out.indices) if (out[i]!=raw[i]) {
+                if (raw[i]<0) {
+                    m1--
+                    if (out[i]<0) replaced++
+                } else if (out[i]<0 && out[i]==photo[i]) source++
+                else return Report(blocks,0,source,unresolved+1,m1,unknown,trace,structuralFailures=1)
+            }
+            m1+=source
+            if (replaced>0 || source!=blocks.sumOf { it.kept }) unresolved++
         }
-        val final = if(changed) BodyProfile(p.width,p.height,out,p,dirty) else p
+        val final = if(changed && !raw.contentEquals(out)) BodyProfile(p.width,p.height,out,p,dirty) else p
+        val editFailures=unresolved
         // A localized fix cannot stand in for missing anatomy or disconnected trunk.
         for (x in p.length/6 until p.length-p.length/6) {
             if (final.high[x]-final.low[x]<max(2,p.thickness/8) ||
@@ -138,7 +176,7 @@ internal object RepairReview {
             val y = p.edge(s,x)
             if (y in 0 until p.cross) trace[p.index(x,y)] = 0xff00ffff.toInt()
         }
-        if (changed && final.gaps().isNotEmpty()) unresolved++
-        return Report(blocks,texture,source,unresolved,m1,unknown+replaced,trace,final)
+        if (final!==p && final.gaps().isNotEmpty()) unresolved++
+        return Report(blocks,texture,source,unresolved,m1,unknown+replaced,trace,final,unresolved-editFailures)
     }
 }

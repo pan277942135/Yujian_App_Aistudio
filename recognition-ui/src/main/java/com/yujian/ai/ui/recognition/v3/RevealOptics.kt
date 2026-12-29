@@ -174,6 +174,8 @@ internal class ShutterCells {
 internal class TailLight {
     private val flight=FlowR2MainFlight()
     val launches get()=flight.launches
+    var arrivedAt:Float?=null
+        private set
     var lastRay:FlowR2MainFlight.Beam?=null
         private set
     var lastHead:Offset?=null
@@ -183,13 +185,14 @@ internal class TailLight {
              center:Offset,radius:Float,full:Boolean,light:FlowR2MainLight?,target:()->Offset?) = with(scope) {
         if (t <= 3375f || t >= 4090f) return@with
         val k=size.width/694
-        val ray=flight.sample(t,size.width,size.height) {
+        val goal=center-Offset(0f,.978f*radius)
+        val ray=flight.sample(t,size.width,size.height,goal) {
             val origin=target() ?: return@sample null
             if(origin.x !in 0f..size.width || origin.y !in 0f..size.height) return@sample null
-            val goal=center-Offset(0f,.978f*radius)
             FlowR2MainFlight.Beam(origin,goal,RevealOptics.bend(origin,goal,k,full,master?.headAtLock))
         } ?: return@with
-        val (origin,goal,bend)=ray
+        val origin=ray.origin
+        val bend=ray.bend
         val p = TailWater.progress(t)
         val gain = RevealOptics.opacity(t)
         val u=TailWater.travel(p)
@@ -227,6 +230,9 @@ internal class TailLight {
         drawCircle(Color(0xffffffe8),5.8f*k,head,gain)
         if (gain>.004f && head.x in 0f..size.width && head.y in 0f..size.height)
             master?.recordLead(elapsed)
+        if (arrivedAt==null && flight.launches==1 && p>=1f && gain>0f &&
+            (head-goal).getDistance()<=1f && head.x in 0f..size.width && head.y in 0f..size.height)
+            arrivedAt=elapsed
         lastRay=ray
         lastHead=head
     }

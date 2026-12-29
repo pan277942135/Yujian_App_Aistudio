@@ -155,7 +155,7 @@ object FishLeapR1 {
         inkWidthPx: Float,
         inkHeightPx: Float,
         targets: List<Triple<Float,Float,Float>>,
-        observed: ((Boolean) -> Unit)? = null,
+        observed: ((Boolean, Offset, Float, Float) -> Unit)? = null,
     ) {
         if (!isActive(formalMs) || shutterRadiusPx <= 1f) return
         val s = (scope.size.width / REF_WIDTH).coerceIn(0.6f, 2.2f)
@@ -343,7 +343,7 @@ object FishLeapR1 {
         fromMs: Float,
         toMs: Float,
         s: Float,
-        observed: ((Boolean) -> Unit)?,
+        observed: ((Boolean, Offset, Float, Float) -> Unit)?,
     ) {
         val hot = side > 0f
         val p = range(fromMs, toMs, formalMs)
@@ -487,7 +487,7 @@ object FishLeapR1 {
                     )
                 }
             }
-            if (at.x in 0f..scope.size.width && at.y in 0f..scope.size.height) observed?.invoke(hot)
+            if (at.x in 0f..scope.size.width && at.y in 0f..scope.size.height) observed?.invoke(hot,at,len,opacity)
         }
         drawStarFlare(
             scope = scope,

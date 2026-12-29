@@ -5,7 +5,14 @@ import kotlin.math.*
 
 /** All measurements are made on M0. PCA supplies an unsigned frame, never a heading. */
 internal object SwimEvidence {
-    data class Decision(val axis: Offset?, val reason: String, val detail: String)
+    data class Decision(val axis: Offset?, val reason: String, val detail: String) {
+        // These exits happen only after the native axial dimensions, trunk and
+        // peduncle tests. They convey no permission to choose a direction.
+        val bodySupported get()=axis!=null || reason=="TAIL_AMBIGUOUS" ||
+            reason=="EYE_CONFLICT_OR_MISSING" || conflict
+        val conflict get()=reason=="TAIL_CONFLICT" || reason=="EYE_CONFLICT"
+        val broken get()=reason=="BODY_DISCONTINUOUS" || reason=="BODY_NARROW_OR_BROKEN"
+    }
     private data class End(val head: Int, val neck: Int, val fan: Int, val eye: Boolean, val shape: Boolean)
 
     fun direction(p: BodyProfile, pixels: IntArray): Int {
@@ -15,7 +22,7 @@ internal object SwimEvidence {
 
     fun inspect(p: BodyProfile, pixels: IntArray, review: Boolean = false): Decision {
         val strict = if (review) inspect(p,pixels) else null
-        if (strict?.axis!=null || strict?.reason in setOf("BODY_DISCONTINUOUS","BODY_NARROW_OR_BROKEN","TAIL_CONFLICT","POSE_CURVED")) return requireNotNull(strict)
+        if (strict?.axis!=null || strict?.reason in setOf("TAIL_CONFLICT","EYE_CONFLICT","POSE_CURVED")) return requireNotNull(strict)
         fun reject(reason: String, detail: String = "") = Decision(null, reason, detail)
         if (if(review) p.area<96*10 || p.length<68 else p.area < 140 * 16 || p.length < 100) return reject("POSE_TOO_SMALL")
         var xx = 0.0
@@ -144,6 +151,25 @@ internal object SwimEvidence {
             }
             return true
         }
+        // Confirm apparent gaps in oblique bins against occupied native pixels.
+        // Every sample must be real, with a shared, solid local centreline. A
+        // one-pixel bridge through a damaged body is never sufficient evidence.
+        fun solidCore(i:Int):Boolean {
+            if (!review || count[i]==0 || width(i)<thick/2) return false
+            var previous=Int.MIN_VALUE
+            for (k in i-2..i+2) {
+                val mid=(hi[k]+lo[k])/2
+                if (width(k)<thick/2 || count[k]*10<width(k)*8 ||
+                    previous!=Int.MIN_VALUE && abs(mid-previous)>max(2,thick/18)) return false
+                for (v in mid-thick/5..mid+thick/5) {
+                    val x=Math.round((k-reach)*c-v*s)
+                    val y=Math.round((k-reach)*s+v*c)
+                    if (x !in 0 until widthPx || y !in 0 until heightPx || pixels[y*widthPx+x]>=0) return false
+                }
+                previous=mid
+            }
+            return true
+        }
         // Average adjacent oblique bins to avoid rasterisation holes. A disconnected
         // midsection or large lateral bend is not a reliable pose.
         for (i in first+length/6..last-length/6) {
@@ -154,7 +180,7 @@ internal object SwimEvidence {
                 extent += width(k)
             }
             val station = i-first
-            if (count[i]==0 || extent > mass*1.12f)
+            if (count[i]==0 || extent > mass*1.12f && !solidCore(i))
                 return reject("BODY_DISCONTINUOUS","$report station=$station mass=$mass extent=$extent")
             if (mass < 2.4f*thick) {
                 val side = when {
@@ -252,7 +278,8 @@ internal object SwimEvidence {
             if(tip!=null && (tip.x-.5f)*v.x+(tip.y-.5f)*v.y < -.25f)
                 return Decision(v,"MASS_AND_M0_FAN",detail)
         }
-        if (plus.eye==minus.eye || plus.eye!=plus.shape) return reject("EYE_CONFLICT_OR_MISSING",detail)
+        if (!plus.eye && !minus.eye) return reject("EYE_CONFLICT_OR_MISSING",detail)
+        if (plus.eye==minus.eye || plus.eye!=plus.shape) return reject("EYE_CONFLICT",detail)
         return Decision(Offset(c,s)*(if (plus.eye) 1f else -1f),"NONE",detail)
     }
 }

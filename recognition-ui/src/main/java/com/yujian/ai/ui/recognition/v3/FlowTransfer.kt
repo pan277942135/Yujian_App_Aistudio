@@ -16,6 +16,7 @@ class FlowTransfer internal constructor(internal val layer: GraphicsLayer) {
     private var frame by mutableStateOf<FishScanResultHandoff.Frame?>(null)
     private var window = IntSize.Zero
     private var inkFrame:FishScanResultHandoff.Frame?=null
+    private var lastArmed:ScanOwner?=null
     private var armedAt=0L
     private var armed=0
     private var claimed=0
@@ -34,7 +35,8 @@ class FlowTransfer internal constructor(internal val layer: GraphicsLayer) {
         if(lastClaim!==value) { claimed++; lastClaim=value }
     }
     fun field(value:FlowR2VisualField) {
-        if(value.epoch==frame?.visual?.epoch) fields[value.id]=value
+        if(value.epoch==frame?.visual?.epoch && value.bounds.isFinite &&
+            !value.bounds.isEmpty && value.alpha>0f) fields[value.id]=value
     }
     fun inkDrawn(value:FishScanResultHandoff.Frame) {
         if(value!==frame) return
@@ -49,13 +51,22 @@ class FlowTransfer internal constructor(internal val layer: GraphicsLayer) {
 
     internal fun arm(key:ScanOwner) {
         val next=FishScanResultHandoff.lookup(key.session,key.attempt,key.image,key.sha,key.version)
-        if(key!=captured || next==null || next===frame) { stale++; trace("REJECTED"); return }
+        if(key!=captured || next==null || next===frame || lastArmed==key ||
+            next.viewportHeightPx>0 && next.viewportHeightPx.toInt()!=window.height ||
+            next.displayPlan?.viewportWidthPx?.toInt()?.let { it!=window.width }==true ||
+            next.visual?.let { it.photoIdentity!=key.image || it.photoVersion!=key.version || it.overlayOwnsInk }==true) {
+            stale++
+            trace("REJECTED")
+            return
+        }
+        lastArmed=key
         armed++
         armedAt=android.os.SystemClock.uptimeMillis()
         fields.clear()
         lastClaim=null
         inkFrame=null
         frame=next
+        V131.note(key.attempt,"timer.transfer" to "armedUptimeMs=$armedAt limitMs=1500")
         trace("PUBLISHED")
     }
 
@@ -67,6 +78,18 @@ class FlowTransfer internal constructor(internal val layer: GraphicsLayer) {
         }
         if(window.width!=width || window.height!=height) { stale++; return }
         if(received.visual!=null && fields["title"]?.epoch!=received.visual.epoch) return
+        val prior=received.visual
+        val title=fields["title"]
+        if (prior!=null && (title==null || !prior.safe.overlaps(title.bounds) ||
+                !prior.ink.overlaps(title.bounds))) { stale++; return }
+        received.attemptId?.let { key ->
+            V131.mark(key,"resultCanvas")
+            V131.note(key,"transfer" to "RESULT_DRAWN","timer.transfer.end" to "ACK@${android.os.SystemClock.uptimeMillis()}",
+                "resultCanvas" to "epoch=${prior?.epoch} viewport=${width}x$height title=${title?.bounds} baseline=${title?.baseline}",
+                "expectedHero" to received.displayPlan?.heroRect,"expectedSeamPx" to received.water?.seamYPx,
+                "resultFields" to fields.values.joinToString { it.id+"="+it.bounds },
+                "firstScreen" to "UNKNOWN")
+        }
         confirmed++
         trace("RESULT_DRAWN")
         frame=null
@@ -85,6 +108,11 @@ class FlowTransfer internal constructor(internal val layer: GraphicsLayer) {
                     delay(NaturalCapture.transferRemaining(armedAt,android.os.SystemClock.uptimeMillis()))
                 }
                 if (held===frame) {
+                    held.attemptId?.let { key ->
+                        val reason=if (held.attemptId==attempt) "TIMEOUT" else "OWNER_CHANGED"
+                        V131.note(key,"transfer" to "NOT_CONFIRMED",
+                            "timer.transfer.end" to "$reason@${android.os.SystemClock.uptimeMillis()}")
+                    }
                     trace("NOT_CONFIRMED")
                     captured=null
                     inkFrame=null
@@ -95,6 +123,11 @@ class FlowTransfer internal constructor(internal val layer: GraphicsLayer) {
         }
         if(!result || held==null || held.attemptId!=attempt) return Modifier
         return Modifier.drawWithContent {
+            // A title/ink observation from a previous draw cannot confirm this frame.
+            if (frame===held) {
+                fields.clear()
+                inkFrame=null
+            }
             drawContent()
             if (frame===held && window.width==size.width.toInt() && window.height==size.height.toInt())
                 drawLayer(layer)

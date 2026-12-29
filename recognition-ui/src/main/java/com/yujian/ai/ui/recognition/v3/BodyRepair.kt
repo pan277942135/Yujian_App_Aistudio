@@ -240,7 +240,7 @@ internal object BodyRepair {
     }
 
     /** All sample reads come from photo and the original profile. No repaired pixel can seed another. */
-    fun correct(p: BodyProfile, photo: IntArray, display: IntArray, texture: Boolean, contact:Contact? = null, expired:()->Boolean = { false }, exterior: ((Int,Int)->Int?)? = null): Changes {
+    fun correct(p: BodyProfile, photo: IntArray, display: IntArray, texture: Boolean, contact:Contact? = null, expired:()->Boolean = { false }, snapshot:IntArray?=null, exterior: ((Int,Int)->Int?)? = null): Changes {
         require(photo.size == p.width*p.height && photo.size == display.size && display !== photo)
         val regions = p.gaps().mapTo(ArrayList()) { g ->
             val region=inspect(p,photo,g,exterior)
@@ -250,11 +250,27 @@ internal object BodyRepair {
                     t in 0 until p.cross && contact.mask[p.index(x,t)]
                 }) region.copy(action=Action.UNCERTAIN) else region
         }
-        val original=if(contact!=null) display.clone() else display
+        val original=if(contact!=null) snapshot?.also {
+            require(it!==display && it.size==display.size)
+        } ?: display.clone() else display
         fun searchable(visible:Int, unknown:Int, texture:Int) =
             if (contact==null) withinBudget(visible,unknown,texture) else displayBudget(visible,unknown,texture,true)
         val donorPixels=if(contact!=null) BooleanArray(display.size) else null
-        val unknown = regions.filter { it.action == Action.OCCLUSION }.sumOf { it.pixels }
+        val unknown = if (contact==null) regions.filter { it.action==Action.OCCLUSION }.sumOf { it.pixels }
+        else {
+            val union=java.util.BitSet(display.size)
+            for (region in regions) if (region.action==Action.OCCLUSION) {
+                val g=region.gap
+                for (x in g.left+1 until g.right) {
+                    val start=p.edge(g.side,x)
+                    for (j in 1..(p.target(g,x)-start)*g.side) {
+                        val i=p.index(x,start+j*g.side)
+                        if (original[i]>=0) union.set(i)
+                    }
+                }
+            }
+            union.cardinality()
+        }
         val donors = ArrayList<Pair<Int, Int>>()
         var restored = 0
         var removed = 0

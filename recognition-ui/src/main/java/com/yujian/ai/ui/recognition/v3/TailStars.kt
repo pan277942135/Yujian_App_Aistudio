@@ -13,6 +13,8 @@ internal class TailStars(
     private class Star(val x:Float,val y:Float,val nx:Float,val ny:Float,val d:Float,
         val tier:Int,val radius:Float,val phase:Float,val speed:Float,val amp:Float,val hero:Boolean)
     private val points=ArrayList<Star>(1136)
+    val receipts=StarReceipts()
+    val hasBothSides get()=points.count { it.hero }>=2
     private val dst=RectF()
     private val paint=Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
         xfermode=PorterDuffXfermode(PorterDuff.Mode.SCREEN)
@@ -147,8 +149,9 @@ internal class TailStars(
             val uv=Offset((x*unit-source.left)/source.width,(y*unit-source.top)/source.height)
             val start=position(uv)
             var at=start
+            val side=if(axis==null) { if (x*unit<source.center.x) -1 else 1 }
+                else if ((x*unit-source.center.x)*axis.y-(y*unit-source.center.y)*axis.x>0) 1 else -1
             if (tip!=null && k>0) {
-                val side=if(axis==null) { if(at.x<tip.x) -1 else 1 } else if ((x*unit-source.center.x)*axis.y-(y*unit-source.center.y)*axis.x>0) 1 else -1
                 val delta=tip-at
                 val arc=sin(k*PI.toFloat())*side
                 at+=delta*k+Offset(.096f*delta.y+sin(p.phase)*4*unit,-.106f*delta.x-cos(p.phase)*5*unit)*arc
@@ -158,7 +161,9 @@ internal class TailStars(
                 if (tip!=null && body?.motion!=null) tracked=true
                 if (tip!=null && (tip-at).getDistanceSquared()<(tip-start).getDistanceSquared() && (at-start).getDistanceSquared()>.01f) gathered=true
             }
-            stamp(c,p.tier,at,r,f*if(p.tier==0) 1.42f else 1.86f)
+            val alpha=(f*if(p.tier==0) 1.42f else 1.86f).coerceAtMost(1f)
+            stamp(c,p.tier,at,r,alpha)
+            if (p.hero) receipts.draw(i,s,side,at,tip,alpha,width,height)
         }
         body?.recordStars(s,tracked,gathered)
         val pulse=TailWater.pulse(s)

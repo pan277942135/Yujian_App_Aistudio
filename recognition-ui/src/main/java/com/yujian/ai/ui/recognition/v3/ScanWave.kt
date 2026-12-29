@@ -14,7 +14,7 @@ import kotlin.random.Random
 
 /** Prepared once per selected image on Default. No decoding or full-frame allocation in draw. */
 class ScanWave internal constructor(
-    edges: FishContourDistanceField,
+    edges: FishContourDistanceField?,
     stage: ScanProjection,
     frozen: Bitmap,
     realm: Bitmap,
@@ -27,19 +27,59 @@ class ScanWave internal constructor(
     val source: Rect,
     val localOnly: Boolean,
     private val lockTime: Float,
+    internal val motionInput:MotionInput?=null,
 ) {
-    val w = edges.width
-    val h = edges.height
+    val hasField=edges!=null
+    val w = edges?.width ?: 1
+    val h = edges?.height ?: 1
     private val n = w * h
     private val modern = master?.water!=null || localOnly
     val onPhoto get() = localOnly || master?.approved!=true
+    private val flex=motionInput?.let { optionalVisual(it.owner.attempt,"localMesh") { PhotoFlex.plan(it.support) } }
+    internal val localPrepared get()=flex!=null
+    private val owner=stage.owner
+    private val config=V131.options(owner.attempt)?.token
+    internal var presentationLocked=false
+        private set
+    private var localEnabled=false
+    internal fun lockPresentation(duration:Int,previous:ScanWave?=null) {
+        if (presentationLocked) return
+        presentationLocked=true
+        master?.lockPresentation(duration)
+        val input=motionInput ?: return
+        // Lock the prepared fallback at S0 too. A stale viewport must never
+        // revive an invalidated attempt, including when no master exists.
+        localEnabled=localPrepared && (previous==null ||
+            previous.localEnabled && previous.motionInput===input) &&
+            V131.enabled(owner.attempt) && V131.options(owner.attempt)?.token==config &&
+            input.matches(owner,input.raw,input.maskSha)
+    }
+    internal val action get()=optics.motion(!onPhoto,master?.actionRoute,localEnabled)
+    internal fun localReport()=when {
+        !onPhoto -> "INDEPENDENT"
+        !localPrepared -> "NO_SAFE_REGION"
+        !localEnabled -> "NOT_ADOPTED"
+        else -> flex?.report()
+    }
+    internal fun drawLocal(c:Canvas,s:Float) {
+        if (!onPhoto || !localEnabled || flex==null || motionInput==null) return
+        if (!motionInput.matches(owner,motionInput.raw,motionInput.maskSha)) { localEnabled=false; return }
+        flex.draw(c,motionInput.raw,source,s)
+    }
+    private fun localPoint(uv:Offset,s:Float):Offset {
+        if (localEnabled && flex!=null && s>3860f && s<7280f) {
+            flex.update(source,s)
+            return flex.project(uv)
+        }
+        return source.topLeft+Offset(uv.x*source.width,uv.y*source.height)
+    }
     internal fun target(plan:RealmPlan,s:Float):Offset? {
         if(!onPhoto) return master?.anchor(plan,s,optics)
-        fun point(uv:Offset)=source.topLeft+Offset(uv.x*source.width,uv.y*source.height)
+        fun point(uv:Offset)=localPoint(uv,min(s,lockTime))
         return optics.resolve(s,lockTime,viewportW,viewportH,optics.tip?.let(::point),::point)
     }
     internal fun position(plan:RealmPlan,uv:Offset,s:Float):Offset =
-        if(onPhoto || master==null) source.topLeft+Offset(uv.x*source.width,uv.y*source.height)
+        if(onPhoto || master==null) localPoint(uv,s)
         else master.surfacePoint(plan.map(source),uv,s)
     private val unit = if (modern) viewportW/420f else stage.unit
     private val dx = viewportW / unit / w
@@ -50,7 +90,7 @@ class ScanWave internal constructor(
     private val next = IntArray(n)
     // Gate synthetic pixels by the exact same per-cell retirement as the
     // original photo. This surface is allocated once, never read back.
-    private val retired = if(master?.derivedOnly==true) IntArray(n) else null
+    private val retired = if(hasField && master?.derivedOnly==true) IntArray(n) else null
     private val alphaMap = retired?.let { Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888) }
     private val keep = Paint(Paint.FILTER_BITMAP_FLAG).apply {
         xfermode=android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
@@ -74,50 +114,60 @@ class ScanWave internal constructor(
     private val light = FloatArray(n)
     private val diagonal = hypot(w * dx, h * dy)
     private val moon = master?.spec?.scene=="r262_moon"
-    private val inside = edges.inside
+    private val inside = edges?.inside ?: BooleanArray(0)
     private val stars: TailStars?
-    private val distance = FloatArray(n) { edges.distanceNorm[it] * diagonal }
+    private val minimal=StarReceipts()
+    private val starPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=0xffffedaf.toInt() }
+    val starMode get()=if (stars!=null) "FIELD" else if (optics.outline.size>=6) "PAIR" else "UNAVAILABLE"
+    fun gatherEvidence()=(stars?.receipts ?: minimal).summary()
+    private val distance = edges?.let { samples -> FloatArray(n) { samples.distanceNorm[it] * diagonal } } ?: FloatArray(0)
     private val flecks = ArrayList<WaveFleck>()
     val fleckCount get() = flecks.size
     private var extent = 0f
 
     init {
-        val canvas = Canvas(surface)
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-        canvas.drawBitmap(frozen,null,RectF(0f,0f,w.toFloat(),h.toFloat()),paint)
-        surface.getPixels(old, 0, w, 0, 0, w, h)
-        if (master != null) {
-            val p = master.world(w.toFloat())
-            master.backdrop(canvas,p,w.toFloat(),h.toFloat())
-            if (!modern) master.shadow(canvas,p)
-        } else canvas.drawBitmap(realm, android.graphics.Rect(crop.left.roundToInt(), crop.top.roundToInt(),
-            (crop.left + crop.width).roundToInt(), (crop.top + crop.height).roundToInt()), RectF(0f,0f,w.toFloat(),h.toFloat()), paint)
-        surface.getPixels(next, 0, w, 0, 0, w, h)
-        if (modern) {
-            // EDT stores distance divided by grid diagonal. Restore grid distance and
-            // convert its local gradient to the physical pitch on non-square samples.
-            val diag=hypot(w.toFloat(),h.toFloat())
-            for (i in distance.indices) {
-                if (inside[i]) continue
-                val normal=TailWater.normal(edges.distanceNorm,i,w,dx,dy)
-                nx[i]=normal.x
-                ny[i]=normal.y
-                val pitch=hypot(normal.x*dx,normal.y*dy)
-                val d=edges.distanceNorm[i]*diag*if(pitch>0f) pitch else diagonal/diag
-                distance[i]=d
-                field[i]=d
-                extent=max(extent,d)
-                val x=i%w*dx
-                val y=i/w*dy
-                val v=y*(4.25f-1.34f*(i/w)/h)
-                coverage[i]=.065f*x+.017f*v
-                light[i]=.027f*x-.053f*v
-            }
-            extent=min(1020f,extent)
-            stars=try { TailStars(w,h,dx,dy,distance,nx,ny,unit) } catch (_:OutOfMemoryError) { null }
-        } else {
+        if (edges==null) {
             stars=null
-            prepareLegacy()
+        } else {
+            val canvas = Canvas(surface)
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+            canvas.drawBitmap(frozen,null,RectF(0f,0f,w.toFloat(),h.toFloat()),paint)
+            surface.getPixels(old, 0, w, 0, 0, w, h)
+            if (master != null) {
+                val p = master.world(w.toFloat())
+                master.backdrop(canvas,p,w.toFloat(),h.toFloat())
+                if (!modern) master.shadow(canvas,p)
+            } else canvas.drawBitmap(realm, android.graphics.Rect(crop.left.roundToInt(), crop.top.roundToInt(),
+                (crop.left + crop.width).roundToInt(), (crop.top + crop.height).roundToInt()), RectF(0f,0f,w.toFloat(),h.toFloat()), paint)
+            surface.getPixels(next, 0, w, 0, 0, w, h)
+            if (modern) {
+                // EDT stores distance divided by grid diagonal. Restore grid distance and
+                // convert its local gradient to the physical pitch on non-square samples.
+                val diag=hypot(w.toFloat(),h.toFloat())
+                for (i in distance.indices) {
+                    if (inside[i]) continue
+                    val normal=TailWater.normal(edges.distanceNorm,i,w,dx,dy)
+                    nx[i]=normal.x
+                    ny[i]=normal.y
+                    val pitch=hypot(normal.x*dx,normal.y*dy)
+                    val d=edges.distanceNorm[i]*diag*if(pitch>0f) pitch else diagonal/diag
+                    distance[i]=d
+                    field[i]=d
+                    extent=max(extent,d)
+                    val x=i%w*dx
+                    val y=i/w*dy
+                    val v=y*(4.25f-1.34f*(i/w)/h)
+                    coverage[i]=.065f*x+.017f*v
+                    light[i]=.027f*x-.053f*v
+                }
+                extent=min(1020f,extent)
+                stars=optionalVisual(stage.owner.attempt,"starBuffer") {
+                    TailStars(w,h,dx,dy,distance,nx,ny,unit).takeIf { it.hasBothSides }
+                }
+            } else {
+                stars=null
+                prepareLegacy()
+            }
         }
     }
 
@@ -156,6 +206,7 @@ class ScanWave internal constructor(
     private fun sq(x: Float) = x*x
 
     fun draw(scope: DrawScope, s: Float) = with(scope) {
+        if (!hasField) return@with
         val p = ((s - 2300) / 1120f).coerceIn(0f, 1f)
         val front = if (modern && onPhoto) 144f*TailWater.front(s) else if (modern) (extent+59)*TailWater.front(s) else
             (extent + 142) * FishContourDistanceField.waveCurveQ(p)
@@ -212,11 +263,40 @@ class ScanWave internal constructor(
         }
     }
     internal fun glints(canvas: Canvas, plan: RealmPlan, s: Float) {
-        if (s in 2300f..5110f)
-            stars?.draw(canvas,source,s,(extent+59)*TailWater.front(s),moon,viewportW,viewportH,
-                target(plan,s),master?.visibleHeading ?: optics.heading,master?.takeUnless { onPhoto }) {
+        if (!modern || s !in 2300f..5110f) return
+        val goal=target(plan,s)
+        val available=stars
+        if (available!=null) {
+            available.draw(canvas,source,s,(extent+59)*TailWater.front(s),moon,viewportW,viewportH,
+                goal,if (onPhoto) optics.heading else master?.visibleHeading,master?.takeUnless { onPhoto }) {
                 position(plan,it,s)
             }
+            return
+        }
+        // No sprite cache. Anchor both lights on real opposite contour samples.
+        val rim=optics.outline
+        if (rim.size<6) return
+        val vertical=source.height>source.width
+        for (side in intArrayOf(-1,1)) {
+            var best=-Float.MAX_VALUE
+            var selected=0
+            for (i in rim.indices step 2) {
+                val score=side*(if (vertical) rim[i] else rim[i+1])
+                if (score>best) { best=score; selected=i }
+            }
+            val edge=position(plan,Offset(rim[selected],rim[selected+1]),s)
+            val off=side*unit*(7f+2f*sin(s/173f))
+            val start=edge+if (vertical) Offset(off,0f) else Offset(0f,off)
+            val t=if (goal!=null) TailWater.gather(selected,s) else 0f
+            val at=if (goal==null) start else start+(goal-start)*t
+            val alpha=TailWater.ease(2300f,2600f,s)*(1-TailWater.ease(4920f,5100f,s))
+            starPaint.alpha=(alpha*220).toInt()
+            canvas.drawCircle(at.x,at.y,unit*3f,starPaint)
+            starPaint.strokeWidth=unit
+            canvas.drawLine(at.x-unit*6,at.y,at.x+unit*6,at.y,starPaint)
+            canvas.drawLine(at.x,at.y-unit*6,at.x,at.y+unit*6,starPaint)
+            minimal.draw(selected,s,side,at,goal,alpha,viewportW,viewportH)
+        }
     }
 
     private fun peak(x:Float):Float = 1/sq(1+x*x)

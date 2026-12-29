@@ -34,7 +34,12 @@ class FlowR2MainMatrixTest {
         check(MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }==pin)
         val image=BitmapFactory.decodeByteArray(data,0,data.size)
         val grid=requireNotNull(FishWorkGrid.choose(image.width,image.height,0f))
-        val raw=FlowR2MainLight.from(grid.sample(image),grid.width,grid.height)
+        val mask=grid.sample(image)
+        val raw=FlowR2MainLight.from(mask,grid.width,grid.height)
+        val blocked=BooleanArray(mask.size) { it%grid.width in grid.width/3..grid.width/2 }
+        val fence=BooleanArray(mask.size)
+        val components=SupportRows.inspect(image,grid,fence)
+        val body=VisibleSupport.inspect(mask,grid.width,grid.height,blocked,fence,components)
         val tip=requireNotNull(raw.tip)
         val axis=Offset(0f,if(tip.y>.5f) -1f else 1f)
         val w=420
@@ -57,6 +62,7 @@ class FlowR2MainMatrixTest {
         val cruise=requireNotNull(Swim.orient(box,420f,715f,"center",7280f,axis,5f,
             if(axis.y<0f) 1.5707964f else -1.5707964f).first)
         val drift=requireNotNull(Swim.drift(box,420f,715f,7280f,axis,5f))
+        val hold=requireNotNull(Swim.inPlace(box,420f,715f,7280f,body.axis,frame.protection))
         val canvasBitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
         val canvas=Canvas(canvasBitmap)
         val brush=Paint(Paint.FILTER_BITMAP_FLAG)
@@ -89,19 +95,27 @@ class FlowR2MainMatrixTest {
                     'F' -> "F_LOCAL"
                     else -> "G_BBOX"
                 }
-                val path=when(c) { 'A','E','G'->cruise; 'C'->drift; else->null }
+                val flex=if (c=='D' || label=="F_LOCAL") requireNotNull(PhotoFlex.plan(body)) else null
+                val path=when(c) {
+                    'A','E','G'->cruise
+                    'C'->drift
+                    'B','F'->if (flex==null) hold else null
+                    else->null
+                }
+                var priorBody:IntArray?=null
                 val light=FlowR2MainLight(if(c=='H') FloatArray(0) else raw.outline,
-                    tip.takeUnless { mixed || c in "EFH" },axis.takeIf { path!=null })
-                val mode=light.motion(c !in "DH" && label!="F_LOCAL",path?.route)
+                    tip.takeUnless { mixed || c in "BEFH" },axis.takeIf { path!=null && path!==hold })
+                val mode=light.motion(c !in "DH" && label!="F_LOCAL",path?.route,flex!=null)
                 val optics=TailLight()
                 val mesh=path?.Grid(0f,0f)
                 val vertices=FloatArray(49*49*2)
                 for(time in listOf(4810,5048,5450,5613)) {
                     val s=time.toFloat()
                     val lost=c=='G' && s>5048
-                    if(mode==CaptureMotion.PHOTO) {
+                    if(mode==CaptureMotion.PHOTO || mode==CaptureMotion.PHOTO_FLEX) {
                         canvas.drawColor(0xff06373c.toInt())
                         plate.draw(canvas,inputs)
+                        flex?.draw(canvas,image,box,s)
                     } else {
                         canvas.drawBitmap(bg,null,dst,brush)
                         if(path==null) canvas.drawBitmap(image,null,target,brush)
@@ -110,10 +124,24 @@ class FlowR2MainMatrixTest {
                             canvas.drawBitmapMesh(image,path.columns,path.rows,vertices,0,null,0,brush)
                         }
                     }
-                    fun point(p:Offset)=if(path==null) box.topLeft+Offset(box.width*p.x,box.height*p.y)
+                    fun point(p:Offset)=if (flex!=null) flex.project(p) else if(path==null) box.topLeft+Offset(box.width*p.x,box.height*p.y)
                         else TailWater.project(vertices,path.columns,path.rows,p)
                     val source=if(lost) null else light.resolve(s,5048f,w.toFloat(),h.toFloat(),light.tip?.let(::point),::point)
                     canvasBitmap.getPixels(base,0,w,0,0,w,h)
+                    // Sample before any star, beam or ink can produce a false change.
+                    val bodyDelta=priorBody?.let { old -> base.indices.count { old[it]!=base[it] } }
+                    if (bodyDelta!=null && (flex!=null || path===hold)) check(bodyDelta>0)
+                    if (flex!=null) {
+                        // The excluded strip and everything outside the cutout stay fixed.
+                        priorBody?.let { old ->
+                            for (i in base.indices) {
+                                val u=(i%w+.5f-box.left)/box.width
+                                val v=(i/w+.5f-box.top)/box.height
+                                if (u !in 0f..1f || v !in 0f..1f || u in .35f.. .48f) check(old[i]==base[i])
+                            }
+                        }
+                    }
+                    priorBody=base.clone()
                     var pulse:Offset?=null
                     if(light.source==LightSource.NONE) {
                         edge?.drawOutside(canvas,FlowR2MainLight.edgeClock(s),FlowR2MainLight.edgeAlpha(s))
@@ -134,7 +162,7 @@ class FlowR2MainMatrixTest {
                         check(light.source==LightSource.BBOX)
                         check(mode==when(c) {
                             'C' -> CaptureMotion.DRIFT
-                            'F' -> CaptureMotion.PHOTO
+                            'F' -> CaptureMotion.PHOTO_FLEX
                             else -> CaptureMotion.SWIM
                         })
                         if (s>=5048) check(light.locks==1 && optics.launches==1)
@@ -142,12 +170,14 @@ class FlowR2MainMatrixTest {
                     val name="$label-$index-$time.png"
                     File(folder,name).outputStream().use { canvasBitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
                     val r=JSONObject().put("case",label).put("water",index).put("s",time)
+                        .put("beforeLightsChanged",bodyDelta ?: JSONObject.NULL)
+                        .put("localBend",flex?.relativePx ?: JSONObject.NULL)
                         .put("motion",mode.name).put("source",if(label=="G") "LOCKED_TAIL" else light.source.name)
                         .put("visible",visible).put("changed",changed).put("artifact",name)
                         .put("lost",lost).put("starTip",pair(pulse)).put("origin",pair(optics.lastRay?.origin))
                         .put("beam",pair(optics.lastHead)).put("end",pair(optics.lastRay?.goal))
                         .put("lockCount",light.locks).put("launchCount",optics.launches)
-                    if((mixed || c in "EF") && time<=5048) {
+                    if((mixed || c in "BEF") && time<=5048) {
                         val outline=JSONArray()
                         for(i in raw.outline.indices step 2) outline.put(pair(point(Offset(raw.outline[i],raw.outline[i+1]))))
                         r.put("outline",outline)

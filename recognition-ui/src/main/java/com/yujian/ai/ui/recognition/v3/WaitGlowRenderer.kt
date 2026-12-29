@@ -211,7 +211,7 @@ internal class WaitGlowRenderer(plate: ScanPlate, private val textures: () -> Gl
         // Cover the antialiased boundary samples as well as pixel centres.
         val pad=1.5f
         addRoundRect(card.left-pad,card.top-pad,card.right+pad,card.bottom+pad,
-            radius+pad,radius+pad,Path.Direction.CW)
+            stage.plane.clipRadius+pad,stage.plane.clipRadius+pad,Path.Direction.CW)
     }
 
     fun drawOutside(canvas:Canvas,elapsed:Long,alpha:Float) {
