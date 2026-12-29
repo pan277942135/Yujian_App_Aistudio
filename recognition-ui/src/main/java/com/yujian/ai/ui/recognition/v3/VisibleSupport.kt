@@ -1,6 +1,7 @@
 package com.yujian.ai.ui.recognition.v3
 
 import android.graphics.Bitmap
+import com.yujian.ai.recognition.ui.BuildConfig
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -133,6 +134,10 @@ internal class MotionInput private constructor(
     }
 
     fun localLight()=FlowR2MainLight(cleanContour ?: FloatArray(0),null,null)
+    internal fun waveExclusions(width:Int,height:Int,bounds:android.graphics.RectF):BooleanArray? =
+        WaveIsolation.project(forbidden,raw.width,raw.height,width,height,
+            bounds.left,bounds.top,bounds.right,bounds.bottom)
+
     private val generation=raw.generationId
     fun matches(key:ScanOwner,bitmap:Bitmap,sha:String)=owner==key && bitmap===raw &&
         !raw.isRecycled && raw.generationId==generation && sha==maskSha
@@ -166,6 +171,7 @@ internal class MotionInput private constructor(
             val grid=FishWorkGrid.choose(raw.width,raw.height,0f,forMotion=true) ?: return null
             val left=asset.cutoutSrcPx.left.toInt()
             val top=asset.cutoutSrcPx.top.toInt()
+            val started=System.nanoTime()
             val pixels=grid.sample(raw)
             val source=grid.sample(photo,left,top)
             val w=grid.width
@@ -189,6 +195,7 @@ internal class MotionInput private constructor(
                 outside
             }
             if (expired()) return null
+            val contacted=System.nanoTime()
             val unsafe=intrusions(contact.mask,pixels,w)
             val mismatch=BooleanArray(pixels.size)
             val localFence=BooleanArray(pixels.size)
@@ -196,18 +203,18 @@ internal class MotionInput private constructor(
                 it.confidence>=.35f && it.box.normalized()!=a
             }.map { it.box.normalized() }
             var foreign=false
+            val padX=grid.xPitch/photo.width
+            val padY=grid.yPitch/photo.height
+            val cols=FloatArray(w) { (left+grid.sourceX(it)+.5f)/photo.width }
+            val rows=FloatArray(h) { (top+grid.sourceY(it)+.5f)/photo.height }
             for (i in pixels.indices) {
-                val x=i%w
-                val y=i/w
-                val u=(left+grid.sourceX(x)+.5f)/photo.width
-                val v=(top+grid.sourceY(y)+.5f)/photo.height
-                val padX=grid.xPitch/photo.width
-                val padY=grid.yPitch/photo.height
+                val u=cols[i%w]
+                val v=rows[i/w]
                 localFence[i]=u-padX<a.x1 || u+padX>a.x2 || v-padY<a.y1 || v+padY>a.y2
                 if (pixels[i]>=0) continue
                 mismatch[i]=pixels[i] ushr 24==255 && BodyRepair.distance(pixels[i],source[i])>3
                 if (mismatch[i]) localFence[i]=true
-                if (competitors.any { u+padX>=it.x1 && u-padX<=it.x2 && v+padY>=it.y1 && v-padY<=it.y2 }) {
+                if (competitors.isNotEmpty() && competitors.any { u+padX>=it.x1 && u-padX<=it.x2 && v+padY>=it.y1 && v-padY<=it.y2 }) {
                     unsafe[i]=true
                     foreign=true
                 }
@@ -225,6 +232,7 @@ internal class MotionInput private constructor(
             if(top==0) sides=sides or MotionIsolation.TOP
             if(left+raw.width==photo.width) sides=sides or MotionIsolation.RIGHT
             if(top+raw.height==photo.height) sides=sides or MotionIsolation.BOTTOM
+            val inspected=System.nanoTime()
             val clean=MotionIsolation.select(pixels,source,w,h,unsafe,components,sides)
             if(expired()) return null
             val forbidden=BitSet()
@@ -251,6 +259,7 @@ internal class MotionInput private constructor(
                     out
                 }
             }
+            val isolatedAt=System.nanoTime()
             val p=if(isolated===raw) profile else BodyProfile(w,h,clean,robust=true)
             val support=VisibleSupport.inspect(clean,w,h,unsafe,localFence,if(isolated===raw) components else null)
             V131.note(owner.attempt,"isolatedPixels" to forbidden.cardinality(),"motionForeground" to p.area)
@@ -258,7 +267,7 @@ internal class MotionInput private constructor(
                 "nativeComponents" to components,"bodyAxis" to support.axis,"foreignBand" to foreign,"archiveInput" to decision.archiveAllowed)
             // Direction evidence is frozen before any donor or notch operation.
             val heading=if (support.independent) optionalVisual(owner.attempt,"rawDirection") {
-                SwimEvidence.inspect(p,clean,review=true)
+                MotionHeading.review(p,clean,support.axis,SwimEvidence.inspect(p,clean,review=true))
             } else null
             val trunk=if (heading!=null && !heading.conflict) optionalVisual(owner.attempt,"rawTrunk") {
                 TrunkEvidence.inspect(p,clean,heading)
@@ -278,6 +287,9 @@ internal class MotionInput private constructor(
                 for (i in clean.indices) if (unsafe[i] || localFence[i]) clean[i]=0
                 FlowR2MainLight.boundaryOf(clean,w,h)
             }
+            if (BuildConfig.DEBUG) android.util.Log.d("Natural27",
+                "contactNs=${contacted-started} fenceNs=${inspected-contacted} " +
+                "isolationNs=${isolatedAt-inspected} supportNs=${System.nanoTime()-isolatedAt}")
             return MotionInput(owner,raw,sha,support,foreign,decision.archiveAllowed,outline,direction,turn,isolated,forbidden)
         }
 

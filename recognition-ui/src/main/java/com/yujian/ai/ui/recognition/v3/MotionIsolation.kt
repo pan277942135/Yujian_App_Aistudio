@@ -128,6 +128,8 @@ internal object MotionIsolation {
         if(min(cols,rows)<16) return
         val smooth=BooleanArray(rows*cols)
         val warm=BooleanArray(smooth.size)
+        val mean=IntArray(smooth.size)
+        val uniform=BooleanArray(smooth.size)
         val area=raw.count { it<0 }
         val count=d*d
         for(i in smooth.indices) {
@@ -147,7 +149,10 @@ internal object MotionIsolation {
             }
             val sum=(r+g+b).toLong()
             if(covered*2<count || energy*count-sum*sum>=57L*57*count*count) continue
+            // Colour continuity is stricter than the broad contact seed.
+            uniform[i]=energy*count-sum*sum<=30L*30*count*count
             r/=count; g/=count; b/=count
+            mean[i]=(r shl 16) or (g shl 8) or b
             smooth[i]=r>=50 && r>=g && g-b>=-7 && r-b in 0..69 && (r-g)*2+4>=g-b
             warm[i]=r-g>=6 && r-b>=11
         }
@@ -165,9 +170,42 @@ internal object MotionIsolation {
                 if(i>=smooth.size-cols && sides and BOTTOM!=0) edges[3]++
             }
             if(chroma*2<n || edges.max()<min(cols,rows)/4) continue
+            // A warm gill or fin may touch the grip across a sharp colour or
+            // texture boundary. Require edge-connected, smoothly varying skin
+            // before growing the halo. Keep the broad mask on inconclusive
+            // segmentation. Never clear an existing hard exclusion.
+            val core=BooleanArray(smooth.size)
+            val member=BooleanArray(smooth.size)
+            val pending=IntArray(n)
+            var tail=0
+            for(k in 0 until n) {
+                val i=queue[k]
+                member[i]=true
+                if(i%cols==0 && sides and LEFT!=0 || i%cols==cols-1 && sides and RIGHT!=0 ||
+                    i<cols && sides and TOP!=0 || i>=smooth.size-cols && sides and BOTTOM!=0) {
+                    core[i]=true
+                    pending[tail++]=i
+                }
+            }
+            var front=0
+            while(front<tail) {
+                val i=pending[front++]
+                fun follow(j:Int) {
+                    if(!member[j] || core[j] || !uniform[j] ||
+                        BodyRepair.distance(mean[i],mean[j])>54) return
+                    core[j]=true
+                    pending[tail++]=j
+                }
+                if(i%cols>0) follow(i-1)
+                if(i%cols<cols-1) follow(i+1)
+                if(i>=cols) follow(i-cols)
+                if(i+cols<smooth.size) follow(i+cols)
+            }
+            val resolved=tail*4>=n*3
             // Include creases, low-chroma nail edges and gaps in the grip.
             val veto=BooleanArray(smooth.size)
             for(k in 0 until n) {
+                if(resolved && !core[queue[k]]) continue
                 val x=queue[k]%cols
                 val y=queue[k]/cols
                 for(v in max(y-5,0)..min(rows-1,y+5))

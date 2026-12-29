@@ -57,6 +57,7 @@ class RealmMaster private constructor(
         if (stageCandidate(ready,0L)) {
             foundation=ready
             V131.mark(spec.owner.attempt,"baseReady")
+            if(BuildConfig.DEBUG) Log.d("Natural27","motionBase=${path.route} direction=${axis?.reason} isolated=${input.isolated!==raw}")
         }
     }
 
@@ -74,6 +75,7 @@ class RealmMaster private constructor(
         return synchronized(this) {
             val accepted=window.stage(elapsed,!locked && !consumed && V131.enabled(key),priority) {
                 V131.note(key,"assetPriority" to priority)
+                if (BuildConfig.DEBUG) Log.d("Natural27","motionAsset=$priority repaired=${ready.layer.repaired} trim=${ready.material!=null} optics=${ready.optics!=null}")
                 trim=ready.material
                 swim=ready.plan
                 refusal=ready.reason
@@ -280,7 +282,7 @@ class RealmMaster private constructor(
         }
         val original=ready.layer.takeIf { it.animationReady } ?: return
         val layer=UnderwaterFinish.from(original.image,spec).let {
-            UnderwaterFinish(original.image,it.shadow,null,original.complete,original.review,original.direction,original.turn,it.workImage,original.support,original.originalSafe)
+            UnderwaterFinish(original.image,it.shadow,null,original.complete,original.review,original.direction,original.turn,it.workImage,original.support,original.originalSafe,original.repaired)
         }
         val changed=previous.workRaw.width!=workRaw.width || previous.workRaw.height!=workRaw.height
         val material=if(changed) optionalVisual(spec.owner.attempt,"resizeTrim") {
@@ -450,6 +452,24 @@ class RealmMaster private constructor(
         if (pad>0f && register==0f && !path.safeMesh(vertices,spec.width,ceiling,time)) return
         if (plan!=null) stars?.glints(c,plan,time)
         c.drawBitmapMesh(bitmap,path.columns,path.rows,vertices,0,null,0,pen(alpha))
+        if (BuildConfig.DEBUG && options!=null && pad==0f && register==0f &&
+            time>=4720f && time<handoffMs && time!=lastMesh) {
+            // Sample the submitted body mesh, never the bitmap or the decorative border.
+            val columns=path.columns
+            val rows=path.rows
+            val stepX=if (columns==48) 4 else 1
+            val stepY=if (rows==48) 4 else 1
+            val receipt=buildString(2400) {
+                append("meshS=").append(time).append(" grid=").append(columns/stepX)
+                    .append('x').append(rows/stepY).append(" xy10=")
+                for (y in 0..rows step stepY) for (x in 0..columns step stepX) {
+                    val i=2*(y*(columns+1)+x)
+                    append((vertices[i]*10).roundToInt()).append(',')
+                    append((vertices[i+1]*10).roundToInt()).append(' ')
+                }
+            }
+            Log.d("Natural27",receipt)
+        }
     }
 
     internal fun revealSubject(c: Canvas, plan: RealmPlan, time: Float, register: Float, stars: ScanWave?=null) {
@@ -583,7 +603,7 @@ class RealmMaster private constructor(
                 if (expired() || !input.matches(spec.owner,raw,spec.maskSha)) return
                 val asset=edited?.takeIf { it.animationReady } ?: safe
                 UnderwaterFinish(asset.image,asset.shadow,asset.glint,asset.complete,asset.review,
-                    safe.direction,safe.turn,asset.workImage,safe.support,safe.originalSafe)
+                    safe.direction,safe.turn,asset.workImage,safe.support,safe.originalSafe,asset.repaired)
             }
             if (options==null && (result.shadow.width != shade.width || result.shadow.height != shade.height)) {
                 outcome = "SHADOW_SIZE"
@@ -676,6 +696,7 @@ class RealmMaster private constructor(
             }
             outcome=reason
             if (reason!="NONE" && candidate?.plan==null) V131.note(spec.owner.attempt,"firstReject" to reason)
+            if (BuildConfig.DEBUG) Log.d("Natural27","enhanceNs=$ns state=$outcome")
             V131.mark(spec.owner.attempt,"bodyEnd")
             V131.note(spec.owner.attempt,"enhanceUs" to ns/1000,"outcome" to reason)
             V101Receipt.note(spec.owner.attempt,"T9us" to ns/1000,"就绪" to reason)

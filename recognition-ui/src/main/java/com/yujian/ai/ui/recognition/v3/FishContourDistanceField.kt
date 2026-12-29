@@ -40,6 +40,8 @@ class FishContourDistanceField(
     val angleRad: FloatArray,
     /** Stage rect in viewport-normalized coords where the contour was rasterized. */
     val stageNormRect: Rect,
+    /** Photo pixels denied independent movement. Null on legacy and untouched subjects. */
+    internal val photoOnlyCells: BooleanArray? = null,
 ) {
     /** Reusable pixel buffer for updating the alpha mask bitmap without per-frame allocations. */
     private val maskPixels = IntArray(width * height)
@@ -153,6 +155,7 @@ class FishContourDistanceField(
             stageNormRect: Rect,
             maxDim: Int = 160,
             compact:Boolean=false,
+            exclusions:((Int,Int,RectF)->BooleanArray?)?=null,
         ): FishContourDistanceField? {
             if (!assets.contour.isComplete() || viewportWidth <= 1f || viewportHeight <= 1f) return null
             val aspect = viewportWidth / viewportHeight
@@ -177,6 +180,8 @@ class FishContourDistanceField(
                 ox + crop.left * sx, oy + crop.top * sy,
                 ox + crop.right * sx, oy + crop.bottom * sy,
             )
+            val photoOnlyCells=exclusions?.invoke(fw,fh,target)
+            require(photoOnlyCells==null || photoOnlyCells.size==fw*fh)
             val px = IntArray(fw * fh)
             val bmp = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888)
             try {
@@ -192,7 +197,9 @@ class FishContourDistanceField(
             var sumY = 0f
             var count = 0
             for (i in 0 until n) {
-                val isIn = ((px[i] ushr 24) and 0xFF) > 96
+                // A retired cell reveals water beneath the isolated, full-resolution
+                // subject. Never protect raw M0 where the motion layer rejected it.
+                val isIn = ((px[i] ushr 24) and 0xFF) > 96 && photoOnlyCells?.get(i)!=true
                 inside[i] = isIn
                 if (isIn) {
                     sumX += (i % fw).toFloat()
@@ -226,6 +233,7 @@ class FishContourDistanceField(
                 maxDistNorm = maxD,
                 angleRad = angles,
                 stageNormRect = stageNormRect,
+                photoOnlyCells = photoOnlyCells,
             )
         }
 

@@ -227,7 +227,8 @@ internal fun IdentifyScreen(
     // Camera capture must not share this state: the PreviewView and controller
     // stay composed until CameraX delivers its terminal callback.
     var galleryBusy by remember { mutableStateOf(false) }
-    var activeCaptureRequestId by remember { mutableStateOf<String?>(null) }
+    var activeCapture by remember { mutableStateOf<CaptureRequest?>(null) }
+
     var error by remember { mutableStateOf<String?>(null) }
     var cameraBound by remember { mutableStateOf(false) }
     var imageCaptureReady by remember { mutableStateOf(false) }
@@ -449,13 +450,15 @@ internal fun IdentifyScreen(
         }
         onDispose {
             logCapture(
-                activeCaptureRequestId ?: "camera-controller",
+                activeCapture?.id ?: "camera-controller",
                 "camera_controller_dispose",
                 "camera_provider_bound=$cameraBound preview_attached=${previewView?.isAttachedToWindow == true} " +
                     "capture_state=${captureState.name} " +
-                    "active_capture_request_id=${diagnosticValue(activeCaptureRequestId)} " +
-                    "teardown_during_capture=${captureState == RecognitionCameraCaptureState.CAPTURING && activeCaptureRequestId != null}",
+                    "active_capture_request_id=${diagnosticValue(activeCapture?.id)} " +
+                    "teardown_during_capture=${captureState == RecognitionCameraCaptureState.CAPTURING && activeCapture != null}",
             )
+            activeCapture?.retire()
+            activeCapture = null
             binding?.close()
         }
     }
@@ -467,11 +470,11 @@ internal fun IdentifyScreen(
         } else {
             fun logSurfaceState(attached: Boolean) {
                 logCapture(
-                    activeCaptureRequestId ?: "camera-preview",
+                    activeCapture?.id ?: "camera-preview",
                     "capture_surface_state",
                     "preview_attached=$attached controller_attached=${currentPreview.controller === cameraController} " +
                         "capture_state=${captureState.name} " +
-                        "active_capture_request_id=${diagnosticValue(activeCaptureRequestId)} " +
+                        "active_capture_request_id=${diagnosticValue(activeCapture?.id)} " +
                         "lifecycle_state=${lifecycleOwner.lifecycle.currentState.name}",
                 )
             }
@@ -654,7 +657,31 @@ internal fun IdentifyScreen(
             return
         }
         val target = targetResult.getOrThrow()
-        activeCaptureRequestId = requestId
+        val request = CaptureRequest(requestId)
+        activeCapture = request
+        val deadline = scope.launch {
+            delay(CaptureRequest.CALLBACK_TIMEOUT_MS)
+            if (activeCapture !== request || !request.retire()) return@launch
+            activeCapture = null
+            frozenPreview = null
+            captureState = RecognitionCameraCaptureContract.completeError()
+            com.yujian.ai.ui.home.ShutterWaterWaveController.reset()
+            error = CameraCaptureFailureHint
+            logCapture(request.id, "terminal_callback", "result=timeout")
+            // Closing the stalled binding also asks CameraX to drop the old capture.
+            cameraRetry += 1
+        }
+        fun claimCallback(): Boolean {
+            deadline.cancel()
+            if (request.complete()) {
+                activeCapture = null
+                return true
+            }
+            // A late callback owns only its own temporary output. A duplicate after
+            // success must not delete a photo that decoding may still be reading.
+            if (request.retired) target.file.delete()
+            return false
+        }
         logCapture(
             requestId,
             "before_capture",
@@ -682,6 +709,7 @@ internal fun IdentifyScreen(
                 ContextCompat.getMainExecutor(context),
                 object : ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(result: ImageCapture.OutputFileResults) {
+                        if (!claimCallback()) return
                         val captureTimestampEpochMs = System.currentTimeMillis()
                         logCapture(
                             requestId,
@@ -693,7 +721,6 @@ internal fun IdentifyScreen(
                                 "preview_attached=${previewView?.isAttachedToWindow == true} " +
                                 "controller_attached=${previewView?.controller === cameraController}",
                         )
-                        activeCaptureRequestId = null
                         logCapture(
                             requestId,
                             "on_image_saved",
@@ -829,6 +856,7 @@ internal fun IdentifyScreen(
                     }
 
                     override fun onError(exception: ImageCaptureException) {
+                        if (!claimCallback()) return
                         val cause = exception.cause
                         logCapture(
                             requestId,
@@ -840,7 +868,6 @@ internal fun IdentifyScreen(
                                 "controller_attached=${previewView?.controller === cameraController} " +
                                 "lifecycle_state=${lifecycleOwner.lifecycle.currentState.name}",
                         )
-                        activeCaptureRequestId = null
                         val outputFileExists = target.file.exists()
                         val outputFileBytes = target.file.length()
                         val cleanupSucceeded = !target.file.exists() || target.file.delete()
@@ -870,6 +897,7 @@ internal fun IdentifyScreen(
                 },
             )
         } catch (captureError: Exception) {
+            if (!claimCallback()) return
             val cleanupSucceeded = !target.file.exists() || target.file.delete()
             logCapture(
                 requestId,
@@ -878,7 +906,6 @@ internal fun IdentifyScreen(
                     "preview_attached=${previewView?.isAttachedToWindow == true} " +
                     "controller_attached=${previewView?.controller === cameraController}",
             )
-            activeCaptureRequestId = null
             val cameraReadyForRetry = cameraCanCapture()
             captureState = RecognitionCameraCaptureContract.completeError()
             if (!cameraReadyForRetry) cameraRetry += 1

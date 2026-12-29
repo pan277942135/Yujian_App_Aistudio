@@ -811,16 +811,6 @@ fun FishScanRevealScene(
                 fun stale() = epoch != interruptions.get() || original !== plate || plate.stage.viewport != currentView ||
                     selected.bitmap.isRecycled || selected.bitmap.generationId != generation ||
                     !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                if (drive!=null && !reduceMotion) {
-                    // This child belongs to the attempt, never to the presentation deadline.
-                    attemptScope.launch(Dispatchers.Default) {
-                        val request=coroutineContext[Job]
-                        master.enhance(selected.bitmap,begin) {
-                            request?.isActive!=true || terminal.get() || stale()
-                        }
-                    }
-                    return !stale()
-                }
                 val outcome = timers.foregroundBudget("layer",::remaining) {
                     withContext(Dispatchers.Default) {
                         val request = coroutineContext[Job]
@@ -967,10 +957,29 @@ fun FishScanRevealScene(
                     nextFrame()
                     continue
                 }
+                val early = drive!=null && !currentReduce && reason=="PREPARING"
+                val waveEpoch = interruptions.get()
                 val candidate = timers.foregroundBudget("wave",::remaining) {
                     withContext(Dispatchers.Default) {
                         makeWave(plate,prepared,realm,subject.geometry?.maskSha256.orEmpty(),reason!="PREPARING",drive) {
-                            if (drive!=null && !currentReduce) it.prepareBase()
+                            if (early) {
+                                val master=it
+                                master.markEligibility("PREPARING")
+                                master.prepareBase()
+                                // Rasterizing the wave does not depend on repaired pixels.
+                                // Keep the original presentation deadline and never await enhancements.
+                                val begin = SystemClock.elapsedRealtimeNanos()
+                                attemptScope.launch(Dispatchers.Default) {
+                                    val request=coroutineContext[Job]
+                                    master.enhance(selected.bitmap,begin) {
+                                        request?.isActive!=true || terminal.get() ||
+                                            interruptions.get()!=waveEpoch || original!==plate ||
+                                            stage.viewport!=currentView || selected.bitmap.isRecycled ||
+                                            selected.bitmap.generationId!=generation ||
+                                            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -979,7 +988,7 @@ fun FishScanRevealScene(
                     candidate?.master?.retirePending()
                     continue
                 }
-                if (candidate?.master!=null && !prepareLayer(candidate.master,plate)) continue
+                if (!early && candidate?.master!=null && !prepareLayer(candidate.master,plate)) continue
                 val limit = stage.bounce(prepared.fishBounds,prepared.centroid)
                 safePeak = limit.peak
                 controller.setSafeScalePeak(safePeak)
@@ -1040,7 +1049,7 @@ fun FishScanRevealScene(
                     photo = photoDraw.isCompleted && original?.stage?.owner == scanKey &&
                         currentView == original?.stage?.viewport,
                     mask = assets === prepared,
-                    // Wave is published only after prepareLayer returns, including safe static decisions.
+                    // A staged base is sufficient. Optional work never blocks publication.
                     tailResolved = noContour || prepared!=null && assets===prepared,
                     name = inkAsset === r4Ink && currentInkTarget?.isEmpty == false,
                     form = target != null && target.photoIdentity == selected.imageId &&
@@ -1610,12 +1619,15 @@ internal fun makeWave(plate: ScanPlate, prepared: FishScanRenderAssets, realm: F
         FlowR2MainLight.from(grid.sample(input?.isolated ?: bitmap),grid.width,grid.height)
     } ?: FlowR2MainLight(FloatArray(0),null,null)
     master?.observeLight(light)
+    if (master!=null) ready?.invoke(master)
     V131.note(key,"bodyResource" to (master!=null),"lightInitial" to light.source)
     val crop=realm?.crop ?: com.yujian.ai.ui.recognition.realm.FishRealmCropRect(
         0f,0f,plate.frozen.width.toFloat(),plate.frozen.height.toFloat())
     for (size in intArrayOf(640,384,192)) {
         val edges=optionalVisual(key,"field$size") {
-            FishContourDistanceField.build(prepared,view.width,view.height,stage.normalizedPhoto,size,compact=size==192)
+            val isolation=input?.takeIf { master?.derivedOnly==true && it.support.independent }
+            FishContourDistanceField.build(prepared,view.width,view.height,stage.normalizedPhoto,size,
+                compact=size==192,exclusions=isolation?.let { it::waveExclusions })
         } ?: continue
         val wave=optionalVisual(key,"wave$size") {
             ScanWave(edges,stage,plate.frozen,realm?.image?.asAndroidBitmap() ?: plate.frozen,crop,
@@ -1624,7 +1636,6 @@ internal fun makeWave(plate: ScanPlate, prepared: FishScanRenderAssets, realm: F
                     stage.sourceToWindow.map(prepared.cutoutSrcPx.bottomRight)),master==null,
                 TailWater.lockAt((realm?.duration ?: 7800)-520f),input)
         } ?: continue
-        if (master!=null) ready?.invoke(master)
         V131.note(key,"fieldPx" to size,"stars" to wave.starMode,"localStaged" to wave.localPrepared)
         return wave
     }
@@ -1638,7 +1649,6 @@ internal fun makeWave(plate: ScanPlate, prepared: FishScanRenderAssets, realm: F
                 stage.sourceToWindow.map(prepared.cutoutSrcPx.bottomRight)),master==null,
             TailWater.lockAt((realm?.duration ?: 7800)-520f),input)
     }?.also {
-        if (master!=null) ready?.invoke(master)
         V131.note(key,"stars" to it.starMode,"localStaged" to it.localPrepared)
     }
 }

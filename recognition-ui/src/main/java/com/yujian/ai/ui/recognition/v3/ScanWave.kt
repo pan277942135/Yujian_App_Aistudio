@@ -115,6 +115,7 @@ class ScanWave internal constructor(
     private val diagonal = hypot(w * dx, h * dy)
     private val moon = master?.spec?.scene=="r262_moon"
     private val inside = edges?.inside ?: BooleanArray(0)
+    private val photoOnlyCells=edges?.photoOnlyCells
     private val stars: TailStars?
     private val minimal=StarReceipts()
     private val starPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=0xffffedaf.toInt() }
@@ -316,7 +317,7 @@ class ScanWave internal constructor(
             val laneX=322-115*near-14*ripple(py*.024f+t*1.7f)
             for (i in y*w until y*w+w) {
                 var q=front-field[i]
-                if (local && (inside[i] || distance[i]>85 || q < -38 || q>210)) { out[i]=0; continue }
+                if (local && (inside[i] || photoOnlyCells?.get(i)==true || distance[i]>85 || q < -38 || q>210)) { out[i]=0; continue }
                 if (inside[i] || q < -38) { retired?.set(i,0); out[i]=old[i]; continue }
                 if (q>210) { retired?.set(i,-1); out[i]=next[i]; continue }
                 val gain=env*ease(.3f,4f,distance[i])
@@ -351,8 +352,11 @@ class ScanWave internal constructor(
                     out[i]=(alpha shl 24) or (if(l>0) 0xE8FFF5 else 0x036377)
                     continue
                 }
-                out[i]=-0x1000000 or channel(old[k],next[k],16,mix,l) or
-                    channel(old[k],next[k],8,mix,l*.974f) or channel(old[k],next[k],0,mix,l*.867f)
+                // The water may refract. The retiring hand/line stays at its original
+                // coordinates and must not be sampled by a neighbouring output cell.
+                val photo=old[WaveIsolation.source(photoOnlyCells,i,k)]
+                out[i]=-0x1000000 or channel(photo,next[k],16,mix,l) or
+                    channel(photo,next[k],8,mix,l*.974f) or channel(photo,next[k],0,mix,l*.867f)
             }
         }
     }
