@@ -4,16 +4,16 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "132ac5a755180acc5853518e816b218390ef6a13",
+  "control_plane_revision": "bbee0241b9a2ac8e9fc52e15693f02e73e1c122d",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "NIGHT_1229_M4",
+  "stage": "NIGHT_1229_M5_ENTRY",
   "status": "VALIDATING",
-  "source_sha": "132ac5a755180acc5853518e816b218390ef6a13",
-  "checkpoint_updated_at": "2026-12-29T15:56:35Z",
-  "next_action": "Register scoped recovery on Main and verify motion and framing before device regression. Preserve all prior stops.",
+  "source_sha": "bbee0241b9a2ac8e9fc52e15693f02e73e1c122d",
+  "checkpoint_updated_at": "2026-12-29T15:56:56Z",
+  "next_action": "Verify isolation of fishing line and wrist, independent motion, and first photo framing before T1. No release.",
   "dependencies": [],
   "blockers": [
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -24,9 +24,9 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "132ac5a755180acc5853518e816b218390ef6a13",
+    "exact_head": "bbee0241b9a2ac8e9fc52e15693f02e73e1c122d",
     "status": "VALIDATING",
-    "stage": "NIGHT_1229_M4"
+    "stage": "NIGHT_1229_M5_ENTRY"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -5230,6 +5230,40 @@
       "tree": "230416969206a2b8326bd94bb96088aff60eef11",
       "runtime": "NOT_RUN",
       "known_issues_retained": true
+    },
+    "NIGHT_1229_M5_ENTRY": {
+      "source_sha": "bbee0241b9a2ac8e9fc52e15693f02e73e1c122d",
+      "release": false,
+      "prior": {
+        "sha": "782b8e9443ed34b88eb9d7a21baa2e1dfbc7f8335d7a025fdb68dd93de199e95",
+        "plan": "455be0e07c10d5ee78a841ec237e284faf93a1de56964d194369c6be457dbed6",
+        "stop": "HIGH_RISK_FOREIGN_HAND_IN_INDEPENDENT_LAYER",
+        "attempts": {
+          "FOREIGN_HAND": 1,
+          "FOREIGN_LINE": 1,
+          "BANDS": 1,
+          "ROUTE": 1,
+          "POSITIVE_LOW": 1,
+          "CAMERA_FRAME": 1,
+          "RESIZE": 1,
+          "CACHE": 1
+        },
+        "previous_readonly": true
+      },
+      "used": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "limits": [
+        3,
+        3,
+        3,
+        5
+      ],
+      "upstream": "pan277942135/Yujian_Visual_QA@cc67c805daece10049f8763b7e015466593435c9",
+      "runtime": "NOT_RUN"
     }
   },
   "round_01_compile_fix_02": {
