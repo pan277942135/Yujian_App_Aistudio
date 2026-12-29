@@ -96,6 +96,7 @@ internal fun AquaGlassHeroCard(
     onFirstPhotoDrawn: ((String) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
+    val dawn = com.yujian.ai.ui.welcome.LocalDawn.current
     val cardW = layout.heroWidthDp
     val hasWeight = item.catch.weightKg?.let { it.isFinite() && it > 0f } == true
     val hasLength = item.catch.lengthCm?.let { it.isFinite() && it > 0f } == true
@@ -401,7 +402,9 @@ internal fun AquaGlassHeroCard(
     }
 
     Box(
-        modifier = modifier
+        modifier = modifier.graphicsLayer {
+            translationY = dawn?.let { (17 * size.width / 289 * (1 - com.yujian.ai.ui.welcome.sm(1070.0,1380.0,it.dawnTime))).toFloat() } ?: 0f
+        }
             .size(cardW.dp, cardH.dp)
             // The glass catches the moving waterline. Only the incoming photograph
             // remains suppressed until the shared layer reaches its measured slot.

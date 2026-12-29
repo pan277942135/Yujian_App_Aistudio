@@ -114,7 +114,7 @@ private fun ShareCard(period: SharePeriod, catch: CatchRecord) {
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column {
-                Text("渔见 AI", color = DeepInk, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("渔见", color = DeepInk, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text("收藏每一次渔获", color = MutedInk, fontSize = 10.sp)
             }
             Box(Modifier.background(SoftWater, RoundedCornerShape(50)).padding(horizontal = 11.dp, vertical = 6.dp)) {
@@ -153,10 +153,10 @@ private fun ShareMetric(value: String, label: String) {
 }
 
 private fun shareCopy(period: SharePeriod, catch: CatchRecord): String = when (period) {
-    SharePeriod.SINGLE -> "我用渔见记录了一条${catch.speciesName}：${catch.weightKg}kg / ${catch.lengthCm}cm，${catch.location}。\n\n渔见 AI · 收藏每一次渔获"
-    SharePeriod.TODAY -> "今天鱼获：3条 / 2种 / 4.8kg。\n\n渔见 AI · 收藏每一次渔获"
-    SharePeriod.WEEK -> "本周鱼获：8条 / 4种 / 11.6kg。\n\n渔见 AI · 收藏每一次渔获"
-    SharePeriod.MONTH -> "本月鱼获：18条 / 7种 / 26.4kg。\n\n渔见 AI · 收藏每一次渔获"
-    SharePeriod.YEAR -> "本年鱼获：36条 / 12种 / 52.7kg。\n\n渔见 AI · 收藏每一次渔获"
-    SharePeriod.ALL -> "累计鱼获36条，已经发现12种鱼。\n\n渔见 AI · 收藏每一次渔获"
+    SharePeriod.SINGLE -> "我用渔见记录了一条${catch.speciesName}：${catch.weightKg}kg / ${catch.lengthCm}cm，${catch.location}。\n\n渔见 · 收藏每一次渔获"
+    SharePeriod.TODAY -> "今天鱼获：3条 / 2种 / 4.8kg。\n\n渔见 · 收藏每一次渔获"
+    SharePeriod.WEEK -> "本周鱼获：8条 / 4种 / 11.6kg。\n\n渔见 · 收藏每一次渔获"
+    SharePeriod.MONTH -> "本月鱼获：18条 / 7种 / 26.4kg。\n\n渔见 · 收藏每一次渔获"
+    SharePeriod.YEAR -> "本年鱼获：36条 / 12种 / 52.7kg。\n\n渔见 · 收藏每一次渔获"
+    SharePeriod.ALL -> "累计鱼获36条，已经发现12种鱼。\n\n渔见 · 收藏每一次渔获"
 }

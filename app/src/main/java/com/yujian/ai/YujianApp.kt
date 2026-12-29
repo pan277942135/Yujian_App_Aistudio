@@ -1,4 +1,6 @@
 package com.yujian.ai
+
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.yujian.ai.ui.feedback.*
 import androidx.compose.foundation.layout.statusBarsPadding
 import com.yujian.ai.catches.GuestSyncResult
@@ -233,7 +235,7 @@ import java.util.concurrent.atomic.AtomicLong
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Suppress("UnusedMaterial3ScaffoldPaddingParameter")
 @Composable
-fun YujianApp(productionAutoPlayback: Boolean = true) {
+internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yujian.ai.ui.welcome.Welcome? = null) {
     val activityContext = LocalContext.current
     val context = LocalContext.current.applicationContext
     val revealSessionStore: RecognitionRevealSessionStore = viewModel()
@@ -1876,7 +1878,9 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             val resultTransfer=com.yujian.ai.ui.recognition.v3.rememberFlowTransfer(flightOwner,recognitionSessionId)
             val resultCover=resultTransfer.cover(activeRecognitionAttemptId,currentRoute=="result")
             val activeFlight = flight?.takeIf { it.key.owner == flightOwner }
-            val interactiveHome = homeControlsReady(
+            val dawn = welcome?.entry == com.yujian.ai.ui.welcome.Entry.DAWN
+            val anchor = remember(flightOwner, dawn) { com.yujian.ai.ui.welcome.Shutter() }
+            val interactiveHome = !dawn && homeControlsReady(
                 homeResumed, flight != null || pendingSavedAttemptId != null,
                 catchDetailTransition.phase != CatchDetailTransitionPhase.HOME,
                 CaptureNavigationTransition.active.value,
@@ -1895,12 +1899,15 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             androidx.compose.runtime.CompositionLocalProvider(
                 com.yujian.ai.ui.recognition.v3.LocalFlowTransfer provides resultTransfer,
                 com.yujian.ai.ui.auth.LocalGuestPreview provides guestPreview,
+                com.yujian.ai.ui.welcome.LocalDemoCapture provides welcome?.takeIf { interactiveHome && it.camera },
+                com.yujian.ai.ui.welcome.LocalDawn provides welcome?.takeIf { dawn },
+                com.yujian.ai.ui.welcome.LocalShutter provides (if (dawn) anchor.report else null),
                 LocalResultLanding provides ResultLandingUi(interactiveHome, showSaved),
                 LocalSaveFlight provides activeFlight, LocalLanding provides landing?.takeIf { it.key.owner==flightOwner }) {
             JournalTransitionHost(flightOwner) { journalHost ->
             com.yujian.ai.ui.designsystem.components.WaterSheetHost {
             SharedTransitionLayout(Modifier.fillMaxSize()) {
-            NavHost(nav, startDestination = "home", modifier = resultCover.freezeDeparture(activeFlight, frozenLayer)) {
+            NavHost(nav, startDestination = "home", modifier = resultCover.freezeDeparture(activeFlight, frozenLayer).then(if (dawn) Modifier.clearAndSetSemantics {} else Modifier)) {
                 composable("login") {
                     LaunchedEffect(Unit) {
                         nav.navigate("auth/login") {
@@ -2125,7 +2132,8 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                     // loading, and server statistics never select Empty/Normal.
                     val resolvedHomeState = resolveHomeState(catchesState.catches, catchesState.resolved)
                     val showEmpty = resolvedHomeState == HomeState.EMPTY
-                    LaunchedEffect(resolvedHomeState, catchesState.error, syncReport) {
+                    LaunchedEffect(resolvedHomeState, catchesState.error, syncReport, dawn, interactiveHome) {
+                        if (dawn) return@LaunchedEffect
                         if (resolvedHomeState != null || catchesState.error != null || syncReport != null) {
                             withFrameNanos { }
                             (activityContext as? MainActivity)?.homeInteractive()
@@ -2139,7 +2147,7 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
                         resumed = true
                         onPauseOrDispose { resumed = false }
                     }
-                    val promptReady = promptTarget != null && currentRoute == "home" &&
+                    val promptReady = !dawn && promptTarget != null && currentRoute == "home" &&
                         catchesState.error == null && migrationToken == null && syncReport == null &&
                         FirstSavePromptCoordinator.evaluate(
                             FirstSavePromptRequest(
@@ -3951,6 +3959,14 @@ fun YujianApp(productionAutoPlayback: Boolean = true) {
             val allowPanel = interactiveHome && !showSaved && promptRecordId == null
             if (BuildConfig.V101_QA) V101Panel(allowPanel)
             else if (BuildConfig.DEBUG) V131Panel(allowPanel, session?.userId ?: guestId)
+            if (dawn && welcome != null) {
+                val matching = catchesState.matches(session?.userId ?: "guest:$guestId", accountGeneration)
+                val target = resolveHomeState(catchesState.catches,
+                    matching && catchesState.resolved && !catchesState.dataPartial && migrationToken == null)
+                com.yujian.ai.ui.welcome.Dawn(welcome, anchor, target,
+                    currentRoute != null && currentRoute != "home" || syncReport != null ||
+                        catchesState.error != null || catchesState.dataPartial || correctionPromptVisible)
+            }
         }
     }
 }

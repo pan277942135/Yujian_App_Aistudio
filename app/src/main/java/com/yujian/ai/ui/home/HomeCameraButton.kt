@@ -73,6 +73,8 @@ internal fun HomeCameraButton(
     val scope = rememberCoroutineScope()
     val activationJob = remember { arrayOfNulls<Job>(1) }
     val transitionActive = CaptureNavigationTransition.active.value
+    val anchor = com.yujian.ai.ui.welcome.LocalShutter.current
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
     val context = LocalContext.current
     val view = LocalView.current
     val resolvedSize = visualSize ?: CaptureVisualTokens.ButtonDiameterDp.dp
@@ -141,6 +143,13 @@ internal fun HomeCameraButton(
             permission.launch(Manifest.permission.CAMERA)
         }
     }
+    val demoCapture = com.yujian.ai.ui.welcome.LocalDemoCapture.current
+    LaunchedEffect(demoCapture, enabled, transitionActive) {
+        if (demoCapture != null && enabled && !transitionActive && demoCapture.camera) {
+            demoCapture.camera = false
+            handlePrimaryPress()
+        }
+    }
     LaunchedEffect(externalTrigger) {
         if (externalTrigger > 0) handlePrimaryPress()
     }
@@ -156,6 +165,7 @@ internal fun HomeCameraButton(
             .then(if (transitionActive) Modifier.clearAndSetSemantics {} else Modifier)
             .onGloballyPositioned {
             val bounds = it.boundsInWindow()
+            anchor?.invoke(bounds.center, resolvedOpticalDiameterDp * density)
             CaptureNavigationTransition.homeCenter = bounds.center
             CaptureNavigationTransition.homeDiameterDp = resolvedOpticalDiameterDp
         },
