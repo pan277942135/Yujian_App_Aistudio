@@ -207,6 +207,26 @@ internal class WaitGlowRenderer(plate: ScanPlate, private val textures: () -> Gl
         original.draw(canvas, source, box)
     }
 
+    private val interior=Path().apply {
+        // Cover the antialiased boundary samples as well as pixel centres.
+        val pad=1.5f
+        addRoundRect(card.left-pad,card.top-pad,card.right+pad,card.bottom+pad,
+            radius+pad,radius+pad,Path.Direction.CW)
+    }
+
+    fun drawOutside(canvas:Canvas,elapsed:Long,alpha:Float) {
+        if(radius<=0 || alpha<=0f) return
+        val save=canvas.save()
+        try {
+            if(android.os.Build.VERSION.SDK_INT>=26) canvas.clipOutPath(interior)
+            else {
+                @Suppress("DEPRECATION")
+                canvas.clipPath(interior,android.graphics.Region.Op.DIFFERENCE)
+            }
+            drawWait(canvas,elapsed,false,alpha)
+        } finally { canvas.restoreToCount(save) }
+    }
+
     fun drawWait(canvas: Canvas, elapsed: Long, reduced: Boolean, opacity: Float = 1f) {
         val light = track.lightAt(if (reduced) 0L else elapsed % 6000L)
         // SCREEN on a transparent intermediate layer darkens the full mesh tiles.

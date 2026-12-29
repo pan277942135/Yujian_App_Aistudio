@@ -15,6 +15,31 @@ class FlowTransfer internal constructor(internal val layer: GraphicsLayer) {
     private var captured: ScanOwner? = null
     private var frame by mutableStateOf<FishScanResultHandoff.Frame?>(null)
     private var window = IntSize.Zero
+    private var inkFrame:FishScanResultHandoff.Frame?=null
+    private var armed=0
+    private var claimed=0
+    private var painted=0
+    private var confirmed=0
+    private var stale=0
+    private var lastClaim:FishScanResultHandoff.Frame?=null
+    private val fields=mutableMapOf<String,FlowR2VisualField>()
+    private fun trace(state:String) {
+        if(BuildConfig.DEBUG) android.util.Log.d("FlowR27","transfer=$state armed=$armed claimed=$claimed "+
+            "inkDraws=$painted confirmed=$confirmed stale=$stale fields=${fields.size} window=$window")
+    }
+    fun claim(value:FishScanResultHandoff.Frame) {
+        if(frame==null) return
+        if(value!==frame) { stale++; return }
+        if(lastClaim!==value) { claimed++; lastClaim=value }
+    }
+    fun field(value:FlowR2VisualField) {
+        if(value.epoch==frame?.visual?.epoch) fields[value.id]=value
+    }
+    fun inkDrawn(value:FishScanResultHandoff.Frame) {
+        if(value!==frame) return
+        painted++
+        inkFrame=value
+    }
 
     internal fun capture(key: ScanOwner, size:IntSize) {
         captured=key
@@ -22,15 +47,26 @@ class FlowTransfer internal constructor(internal val layer: GraphicsLayer) {
     }
 
     internal fun arm(key:ScanOwner) {
-        if (key==captured) frame=FishScanResultHandoff.lookup(key.session,key.attempt,key.image,key.sha,key.version)
+        val next=FishScanResultHandoff.lookup(key.session,key.attempt,key.image,key.sha,key.version)
+        if(key!=captured || next==null || next===frame) { stale++; trace("REJECTED"); return }
+        armed++
+        fields.clear()
+        lastClaim=null
+        inkFrame=null
+        frame=next
+        trace("PUBLISHED")
     }
 
-    fun resultDrawn(received:FishScanResultHandoff.Frame) {
-        if (frame!==received) return
-        if(BuildConfig.DEBUG) android.util.Log.d("FlowR1","attempt="+received.attemptId?.hashCode()?.toUInt()?.toString(16)+
-            " result_draw ink=true count=1")
+    fun resultDrawn(received:FishScanResultHandoff.Frame,width:Int,height:Int) {
+        if(frame!==received || lastClaim!==received || inkFrame!==received) return
+        if(window.width!=width || window.height!=height) { stale++; return }
+        if(received.visual!=null && fields["title"]?.epoch!=received.visual.epoch) return
+        confirmed++
+        trace("RESULT_DRAWN")
         frame=null
         captured=null
+        inkFrame=null
+        lastClaim=null
     }
 
     @Composable
@@ -40,7 +76,10 @@ class FlowTransfer internal constructor(internal val layer: GraphicsLayer) {
             if (held!=null) {
                 if (held.attemptId==attempt) delay(1500)
                 if (held===frame) {
-                    if(BuildConfig.DEBUG) android.util.Log.w("FlowR1","result_draw=NOT_CONFIRMED")
+                    trace("NOT_CONFIRMED")
+                    captured=null
+                    inkFrame=null
+                    lastClaim=null
                     frame=null
                 }
             }

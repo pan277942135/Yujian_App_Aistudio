@@ -187,8 +187,9 @@ fun ResultHeroABFace(
                 activePlan = if(pond?.active==true) frontPlan else master.spec.card(w, h, 0f)
             } else {
                 centered(scene, max(w / scene.width, h / scene.height))
-                val fish = handoff.cutout
-                centered(fish, min(w / fish.width * .89f, h / fish.height * .88f), .487f)
+                handoff.cutout?.let { fish ->
+                    centered(fish, min(w / fish.width * .89f, h / fish.height * .88f), .487f)
+                }
             }
         } else {
             activeFace = if (tNorm > 0.001f) WaterFace.TURNING else WaterFace.FRONT

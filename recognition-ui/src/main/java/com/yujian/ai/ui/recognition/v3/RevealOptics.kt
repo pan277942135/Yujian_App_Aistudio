@@ -172,121 +172,62 @@ internal class ShutterCells {
 /** One instance per attempt. Use only the already accepted orientation and common
  * opaque samples of the original and displayed masks, never trim or estimated pixels. */
 internal class TailLight {
-    private var uv: Offset? = null
-    private var locked: Offset? = null
-    private var rejected = false
-    private fun tip(master: RealmMaster): Offset? {
-        val axis = master.visibleHeading ?: return null
-        val shown = master.endpoint ?: return null
-        val raw = master.raw
-        val w = raw.width
-        val h = raw.height
-        if (shown.width != w || shown.height != h || !master.approved || w*h > 380000) return null
-        val pixels = IntArray(w*h)
-        raw.getPixels(pixels,0,w,0,0,w,h)
-        var best = Float.POSITIVE_INFINITY
-        var index = -1
-        for (i in pixels.indices) {
-            if (pixels[i] ushr 24 < 200) continue
-            val d = (i%w - w*.5f)*axis.x + (i/w - h*.5f)*axis.y
-            if (d < best) { best = d; index = i }
-        }
-        if (index < 0 || best > -.28f*max(w,h)) return null
-        val x = index%w
-        val y = index/w
-        if (shown.getPixel(x,y) ushr 24 < 200) return null
-        return Offset((x+.5f)/w,(y+.5f)/h)
-    }
+    private val flight=FlowR2MainFlight()
+    val launches get()=flight.launches
+    var lastRay:FlowR2MainFlight.Beam?=null
+        private set
+    var lastHead:Offset?=null
+        private set
 
-    private fun project(master: RealmMaster, plan: RealmPlan, time: Float): Offset? {
-        val point = uv ?: tip(master)?.also { uv = it } ?: return null
-        val base = plan.map(master.spec.fish)
-        val swim = master.motion
-        if (time <= 3860f || swim == null) return base.topLeft + Offset(point.x*base.width,point.y*base.height)
-        val vertices = FloatArray(2*(swim.columns+1)*(swim.rows+1))
-        swim.Grid(0f,0f).write(swim.frame(base,time,0f),vertices)
-        val x = point.x*swim.columns
-        val y = point.y*swim.rows
-        val i = x.toInt()
-        val j = y.toInt()
-        fun row(r: Int): Offset {
-            val k = 2*(r*(swim.columns+1)+i)
-            val a = Offset(vertices[k],vertices[k+1])
-            return a + (Offset(vertices[k+2],vertices[k+3])-a)*(x-i)
-        }
-        return row(j) + (row(j+1)-row(j))*(y-j)
-    }
-
-    fun draw(scope: DrawScope, master: RealmMaster?, plan: RealmPlan?, t: Float, elapsed: Float,
-             center: Offset, radius: Float, key: String?, full: Boolean=false) = with(scope) {
-        if (rejected || t <= 3375f || t >= 4090f) return@with
-        val modern = master?.water != null
-        val origin = locked ?: when {
-            master==null || plan==null -> null
-            master.derivedOnly || modern -> master.anchor(plan, elapsed)
-            t<=3500f -> project(master,plan,elapsed-max(0f,t-3448f))
-            else -> null
-        }
-        if (origin == null || origin.x !in 0f..size.width || origin.y !in 0f..size.height) {
-            rejected = true
-            key?.let { V131.note(it, "lead" to "NO_TRUSTED_VISIBLE_TAIL") }
-            return@with
-        }
-        if (t >= 3448 && locked == null) {
-            locked = origin
-            key?.let { V131.note(it, "lead" to "LOCKED") }
-        }
-        val goal = center - Offset(0f,.978f*radius)
-        val k = size.width/694
+    fun draw(scope:DrawScope,master:RealmMaster?,t:Float,elapsed:Float,
+             center:Offset,radius:Float,full:Boolean,light:FlowR2MainLight?,target:()->Offset?) = with(scope) {
+        if (t <= 3375f || t >= 4090f) return@with
+        val k=size.width/694
+        val ray=flight.sample(t,size.width,size.height) {
+            val origin=target() ?: return@sample null
+            if(origin.x !in 0f..size.width || origin.y !in 0f..size.height) return@sample null
+            val goal=center-Offset(0f,.978f*radius)
+            FlowR2MainFlight.Beam(origin,goal,RevealOptics.bend(origin,goal,k,full,master?.headAtLock))
+        } ?: return@with
+        val (origin,goal,bend)=ray
         val p = TailWater.progress(t)
         val gain = RevealOptics.opacity(t)
-        if (modern) {
-            val bend=RevealOptics.bend(origin,goal,k,full,master?.headAtLock)
-            val u=TailWater.travel(p)
-            val head=RevealOptics.point(origin,goal,u,bend)
-            for (j in 17 downTo 0) {
-                val end=u-j*.019f
-                if (end<=0) continue
-                val a=RevealOptics.point(origin,goal,max(0f,end-.0192f),bend)
-                val b=RevealOptics.point(origin,goal,end,bend)
-                val strength=1-j/18f
-                drawLine(Color(0xff146770),a,b,8*k,alpha=gain*.6f*strength)
-                drawLine(Color(0xff36e7dc),a,b,(1+14*strength)*k,alpha=gain*.21f*strength,blendMode=BlendMode.Screen)
-                drawLine(Color(0xffffeb9f),a,b,(.5f+3*strength)*k,alpha=gain*.91f*strength*strength,blendMode=BlendMode.Screen)
-            }
-            for (j in 1..10) {
-                val f=u-j*.024f
-                if (f<0f) break
-                val pt=RevealOptics.point(origin,goal,f,bend)+Offset(cos(j*1.9f)*j*2.6f,j*.45f)*k
-                drawCircle(Color(0xfffff2a6),k*(2.8f-j*.16f),pt,gain*.88f,blendMode=BlendMode.Screen)
-            }
-            val tailGain=gain*(1-TailWater.ease(3475f,3635f,t))
-            val charge=gain*TailWater.ease(.86f,.99f,p)
-            for (i in 10 downTo 1) {
-                val r=k*i*.1f
-                val alpha=gain*(11-i)*.009f
-                drawCircle(Color(0xff5cf2d7),49*r,head,alpha,blendMode=BlendMode.Screen)
-                drawCircle(Color(0xffffd56d),25*r,head,alpha*1.6f,blendMode=BlendMode.Screen)
-                if (tailGain>0) drawCircle(Color(0xffffd268),66*r,origin,tailGain*(11-i)*.01f,blendMode=BlendMode.Screen)
-                if (charge>0) drawCircle(Color(0xffffe395),91*r,goal,charge*(11-i)*.012f,blendMode=BlendMode.Screen)
-            }
-            drawCircle(Color(0xffffffe8),5.8f*k,head,gain)
-            if (gain>.004f && head.x in 0f..size.width && head.y in 0f..size.height)
-                master?.recordLead(elapsed)
-            return@with
+        val u=TailWater.travel(p)
+        val head=RevealOptics.point(origin,goal,u,bend)
+        if(com.yujian.ai.recognition.ui.BuildConfig.DEBUG && (t==3448f || t==3850f || t==4013f)) {
+            android.util.Log.d("FlowR27","s=$elapsed source=${light?.source} "+
+                "origin=$origin goal=$goal head=$head launches=${flight.launches}")
         }
-        var a = RevealOptics.tip(origin,goal,max(0f,p-.45f),k)
-        for (i in 1..18) {
-            val b = RevealOptics.tip(origin,goal,max(0f,p-.45f+i*.025f),k)
-            val alpha = i/18f * gain
-            drawLine(Color(0x66073341),a,b,4*k,alpha=alpha)
-            drawLine(if(i<12) Color(0xFF99FFFF) else Color(0xFFFFDC85),a,b,2*k,alpha=alpha,blendMode=BlendMode.Screen)
-            if (i%2==0) drawCircle(Color.White,1.3f*k,b+Offset(0f,5*k*sin(i+t*.02f)),alpha)
-            a=b
+        for (j in 17 downTo 0) {
+            val end=u-j*.019f
+            if (end<=0) continue
+            val a=RevealOptics.point(origin,goal,max(0f,end-.0192f),bend)
+            val b=RevealOptics.point(origin,goal,end,bend)
+            val strength=1-j/18f
+            drawLine(Color(0xff146770),a,b,8*k,alpha=gain*.6f*strength)
+            drawLine(Color(0xff36e7dc),a,b,(1+14*strength)*k,alpha=gain*.21f*strength,blendMode=BlendMode.Screen)
+            drawLine(Color(0xffffeb9f),a,b,(.5f+3*strength)*k,alpha=gain*.91f*strength*strength,blendMode=BlendMode.Screen)
         }
-        drawCircle(Color.White,5*k,origin,gain*(1-FishLeapR1.smooth(3475f,3635f,t)))
-        if(p>.86f) drawCircle(Color(0xFFFFDC85),9*k,goal,gain*(p-.86f)/.14f)
-        for (r in listOf(49,25,10)) drawCircle(Color(0xFFBDFFFF),r*k,a,gain*4/r,blendMode=BlendMode.Screen)
-        drawCircle(Color(0xFFFFFEE1),4*k,a,gain)
+        for (j in 1..10) {
+            val f=u-j*.024f
+            if (f<0f) break
+            val pt=RevealOptics.point(origin,goal,f,bend)+Offset(cos(j*1.9f)*j*2.6f,j*.45f)*k
+            drawCircle(Color(0xfffff2a6),k*(2.8f-j*.16f),pt,gain*.88f,blendMode=BlendMode.Screen)
+        }
+        val tailGain=gain*(1-TailWater.ease(3475f,3635f,t))
+        val charge=gain*TailWater.ease(.86f,.99f,p)
+        for (i in 10 downTo 1) {
+            val r=k*i*.1f
+            val alpha=gain*(11-i)*.009f
+            drawCircle(Color(0xff5cf2d7),49*r,head,alpha,blendMode=BlendMode.Screen)
+            drawCircle(Color(0xffffd56d),25*r,head,alpha*1.6f,blendMode=BlendMode.Screen)
+            if (tailGain>0) drawCircle(Color(0xffffd268),66*r,origin,tailGain*(11-i)*.01f,blendMode=BlendMode.Screen)
+            if (charge>0) drawCircle(Color(0xffffe395),91*r,goal,charge*(11-i)*.012f,blendMode=BlendMode.Screen)
+        }
+        drawCircle(Color(0xffffffe8),5.8f*k,head,gain)
+        if (gain>.004f && head.x in 0f..size.width && head.y in 0f..size.height)
+            master?.recordLead(elapsed)
+        lastRay=ray
+        lastHead=head
     }
 }

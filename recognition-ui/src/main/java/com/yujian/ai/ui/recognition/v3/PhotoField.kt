@@ -808,6 +808,7 @@ internal class GalleryBorder private constructor(
     private val early: Boolean,
     val maskVersion: Long,
 ) {
+    val surround=FlowR2MainSurround(source,plane.viewport)
     fun matches(bitmap: Bitmap, layout: PhotoPlane, expectedMaskVersion: Long = 0L): Boolean =
         !early && source === bitmap && !source.isRecycled &&
             generation == source.generationId && plane == layout && maskVersion == expectedMaskVersion
@@ -956,12 +957,13 @@ internal object PhotoEdgeFeather {
 /** The same frozen scene is used for preview, wait, refraction, wave and fleck colors. */
 internal class ScanPlate private constructor(
     val stage: ScanProjection, private val edges: Bitmap, val frozen: Bitmap,
+    private val surround:FlowR2MainSurround?,
 ) {
     fun draw(canvas: Canvas, bitmap: Bitmap, dst: Rect = stage.photo) {
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
         val rect = RectF(dst.left, dst.top, dst.right, dst.bottom)
         if (stage.radius>0f) {
-            drawFlowFrame(canvas,bitmap,rect,stage.radius)
+            drawFlowFrame(canvas,bitmap,rect,stage.radius,requireNotNull(surround))
             return
         }
         val v = stage.viewport
@@ -1005,7 +1007,8 @@ internal class ScanPlate private constructor(
         if (prior.image != owner.image || prior.sha != owner.sha || prior.version != owner.version ||
             stage.protection != null) return null
         val next = ScanProjection.flow(owner, stage.viewport, stage.sourceWidth, stage.sourceHeight)
-        return ScanPlate(next, edges, frozen)
+        if(next.radius>0f && surround==null || next.plane!=stage.plane) return null
+        return ScanPlate(next, edges, frozen,surround)
     }
 
     companion object {
@@ -1030,7 +1033,9 @@ internal class ScanPlate private constructor(
             val w = (v.width * minOf(1f, 896f / max(v.width, v.height))).toInt().coerceAtLeast(1)
             val h = (v.height * minOf(1f, 896f / max(v.width, v.height))).toInt().coerceAtLeast(1)
             val surface = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            val plate = ScanPlate(stage, edges, surface)
+            val surround=if(stage.radius<=0f) null else ready?.takeIf { it.matches(bitmap,stage.plane) }?.surround
+                ?: FlowR2MainSurround(bitmap,v)
+            val plate = ScanPlate(stage, edges, surface,surround)
             val canvas = Canvas(surface)
             val bg = SharedAquaGlassPlate.current()?.asAndroidBitmap()
             if (bg != null) {

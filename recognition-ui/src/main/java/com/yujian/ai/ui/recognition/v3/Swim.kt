@@ -8,7 +8,7 @@ import kotlin.math.*
  * transverse axis. The same pose is used for the subject, material and shadow. */
 internal class Swim private constructor(
     private val source: Rect, private val axis: Offset, private val ratio: Float,
-    val route: String, val handoff: Float, private val path: Array<Pose>, private val cruise:Cruise?=null
+    val route: String, val handoff: Float, private val path: Array<Pose>, private val cruise:Cruise?=null, private val drift:Float=0f
 ) {
     private data class Cruise(val turn:Float,val lane:Float,val travel:Float,val sign:Float,val amplitude:Float)
     val turnDurationMs = turnDuration(cruise?.turn ?: 0f)
@@ -27,6 +27,9 @@ internal class Swim private constructor(
     }
 
     fun frame(base: Rect, time: Float, register: Float): Frame {
+        if (drift>0f) return Frame(base.center,base.width/source.width,0f,
+            drift*TailWater.ease(3860f,4550f,time)*(1f-smooth(register/220f)),
+            (time-3860f)/165f)
         val pos:Offset
         val angle:Float
         val progress:Float
@@ -68,8 +71,9 @@ internal class Swim private constructor(
                 val u=((.5f-(x*axis.x+y*axis.y)/length-.11f)/.89f).coerceIn(0f,1f)
                 coefficients[n++]=x
                 coefficients[n++]=y
-                coefficients[n++]=u*u*cos(6.535f*u)
-                coefficients[n++]=u*u*sin(6.535f*u)
+                val weight=if(drift>0f) u.pow(2.6f) else u*u
+                coefficients[n++]=weight*cos(6.535f*u)
+                coefficients[n++]=weight*sin(6.535f*u)
             }
         }
         fun write(frame: Frame, dst: FloatArray) {
@@ -113,7 +117,7 @@ internal class Swim private constructor(
         val x = (uv.x-.5f)*source.width
         val y = (uv.y-.5f)*source.height
         val u = ((.5f-(x*axis.x+y*axis.y)/length-.11f)/.89f).coerceIn(0f,1f)
-        val wave = frame.wave*u*u*sin(frame.phase-6.535f*u)
+        val wave = frame.wave*(if(drift>0f) u.pow(2.6f) else u*u)*sin(frame.phase-6.535f*u)
         val dx = x + normal.x*wave
         val dy = y + normal.y*wave
         return frame.center+Offset(frame.c*dx-frame.s*dy,frame.s*dx+frame.c*dy)*frame.scale
@@ -186,6 +190,22 @@ internal class Swim private constructor(
         }
 
         fun forward(d:Offset, heading:Offset) = d.x*heading.x+d.y*heading.y > 0f
+
+        fun drift(source:Rect,width:Float,top:Float,handoff:Float,axis:Offset,margin:Float):Swim? {
+            if(!source.isFinite || source.isEmpty || abs(axis.getDistance()-1f)>.001f) return null
+            val room=minOf(source.left,source.top,width-source.right,top-source.bottom)-margin
+            val length=abs(axis.x)*source.width+abs(axis.y)*source.height
+            val amplitude=minOf(14*width/694f,.04f*length,room*.9f)
+            if(!amplitude.isFinite() || amplitude<1) return null
+            val path=Swim(source,axis,1f,"DRIFT",handoff,emptyArray(),drift=amplitude)
+            val grid=path.Grid(margin/source.width,margin/source.height)
+            val mesh=FloatArray((path.rows+1)*(path.columns+1)*2)
+            for(i in 0..32) {
+                grid.write(Frame(source.center,1f,0f,amplitude,i*PI.toFloat()/16f),mesh)
+                if(!path.safeMesh(mesh,width,top)) return null
+            }
+            return path
+        }
 
         fun orient(source:Rect,width:Float,top:Float,route:String,handoff:Float,
                    axis:Offset,margin:Float,turn:Float,

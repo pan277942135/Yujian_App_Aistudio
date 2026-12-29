@@ -4,7 +4,7 @@ package com.yujian.ai.ui.recognition.v3
 internal class FlowClock(start:Long, private val duration:Int, turnMs:Int=640) {
     private val stretch = maxOf(640,turnMs)/640.0
     private val stops = (listOf(360,720,915,1220,1690,1720,1820,1970,2205,2220,2290,2300,
-        2420,2900,3420,3600,3860,4080,4120,4170,4450,4720,4810) +
+        2420,2900,3022,3420,3600,3860,4080,4120,4170,4450,4720,4810) +
         listOf(3448,3850,4013,4090,4250,4410,4460,4490,4690,4850,5120,5330,5430,5540,
             5680,5828,5928,6025,6045,6099,6145,6200).map { duration-6200+it })
         .distinct().sorted()

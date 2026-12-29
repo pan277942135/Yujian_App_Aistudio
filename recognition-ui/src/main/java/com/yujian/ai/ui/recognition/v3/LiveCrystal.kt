@@ -354,7 +354,7 @@ class GalleryPreview internal constructor(
                 val nc = canvas.nativeCanvas
                 val previewPlan = ScanProjection.flow(ScanOwner("","","","",0),view,border.source.width,border.source.height)
             if (previewPlan.radius>0f) {
-                drawFlowFrame(nc,border.source,dst,previewPlan.radius)
+                drawFlowFrame(nc,border.source,dst,previewPlan.radius,border.surround)
                 return@drawIntoCanvas
             }
             val hasEdges = border.edges.width > 1 && border.edges.height > 1 && !border.edges.isRecycled

@@ -149,6 +149,13 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
             val turn=vote?.turn ?: trunk?.turn
             if (config!=null) {
                 val residual=contact?.residual(before,pixels) ?: 0
+                if(BuildConfig.DEBUG && gaps.isNotEmpty()) {
+                    val narrow=(shape.length/6 until shape.length*5/6).minByOrNull { shape.high[it]-shape.low[it] }
+                    Log.d("FlowR27","grid=${shape.width}x${shape.height} vertical=${shape.vertical} "+
+                        "narrow=$narrow span=${narrow?.let { shape.high[it]-shape.low[it]+1 }} "+
+                        "thickness=${shape.thickness} unknown=${initial.unknown} remaining=${initial.remaining} "+
+                        "regions="+changes.regions.take(12).joinToString { "${it.gap.left}-${it.gap.right}:${it.gap.depth}:${it.action}" })
+                }
                 if(BuildConfig.DEBUG) Log.d("FlowDev","pose="+direction.reason+" gaps="+gaps.size+
                     " natural="+natural+" trunk="+(trunk!=null)+" exterior="+recess+" turn="+turn+" dorsal="+vote?.trace+" residual="+residual)
                 val replaced=before.indices.count { before[it]<0 && pixels[it]<0 && before[it]!=pixels[it] }

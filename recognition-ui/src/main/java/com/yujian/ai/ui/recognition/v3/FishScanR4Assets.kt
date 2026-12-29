@@ -78,6 +78,8 @@ class InkRankAsset(
     /** Pre-bucketed rank masks for crisp API < 33 wet-ink deposition (no horizontal clipRect wipe). */
     val fallbackBuckets: List<Bitmap>,
     val strokes: List<Triple<Float,Float,Float>> = emptyList(),
+    val alphaBounds:androidx.compose.ui.geometry.Rect=androidx.compose.ui.geometry.Rect.Zero,
+    val baseline:Float=0f,
 ) {
     val aspect: Float get() = width.toFloat() / height.coerceAtLeast(1).toFloat()
 }
@@ -287,6 +289,8 @@ internal object InkRankBuilder {
             rightTargets = rightTargets.ifEmpty { listOf(Triple(0.2f, 0f, 0.7f)) },
             fallbackBuckets = fallbackBuckets,
             strokes = strokes,
+            alphaBounds=inkBounds(inkPixels,w),
+            baseline=glyphPaths.first().second.let { pad+(maxH-it.height())*.5f-it.top },
         )
     }
 }

@@ -4,10 +4,10 @@ import android.graphics.*
 import androidx.compose.ui.geometry.Offset
 import kotlin.math.*
 
-internal fun drawFlowFrame(c:Canvas, image:Bitmap, rect:RectF, radius:Float) {
+internal fun drawFlowFrame(c:Canvas, image:Bitmap, rect:RectF, radius:Float, surround:FlowR2MainSurround) {
     val saved=c.save()
     try {
-        c.drawColor(0xff05373e.toInt())
+        surround.draw(c)
         c.clipPath(Path().apply { addRoundRect(rect,radius,radius,Path.Direction.CW) })
         c.drawBitmap(image,null,rect,Paint(Paint.FILTER_BITMAP_FLAG))
     } finally { c.restoreToCount(saved) }
@@ -69,19 +69,30 @@ internal class FlowBeams(stage:ScanProjection, arc:androidx.compose.ui.graphics.
     }
 }
 
+// D/H keep the light Aqua Glass title band. The hidden realm cannot choose its ink.
+// On dark scenes switch at the water luminance crossing, never blend the whole title to grey.
+internal fun paleInk(photoOnly:Boolean, darkRealm:Boolean, realmOut:Float) =
+    !photoOnly && darkRealm && realmOut < .28f
+
+// The moving title crosses the lower edge of the unmasked original before
+// the result photograph's water mask is opaque. Use its own glyph alpha as a rim.
+internal fun photoInkRim(darkInk:Boolean, handoffMs:Float):Float =
+    if (darkInk) R13.ease(84f,168f,handoffMs)*(1f-R13.ease(280f,365f,handoffMs)) else 0f
+
 internal class FlowInk(private val dark:Boolean) {
+    fun darkInk(photoOnly:Boolean,realmOut:Float) = !paleInk(photoOnly,dark,realmOut)
     private val coat=Paint().apply { xfermode=PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
     private val matrix=Matrix()
     private val beam=LinearGradient(-1f,0f,1f,0f,intArrayOf(0x00ffffef,0xffffffef.toInt(),0x00ffffef),null,Shader.TileMode.CLAMP)
-    fun draw(c:Canvas,box:RectF,local:Float,transition:Float,paintInk:()->Boolean):Boolean {
+    fun draw(c:Canvas,box:RectF,local:Float,photoOnly:Boolean,realmOut:Float,paintInk:()->Boolean):Boolean {
         val saved=c.saveLayer(box,null)
         try {
             val drawn=paintInk()
             if(!drawn) return false
-            if(dark) {
+            if(paleInk(photoOnly,dark,realmOut)) {
                 coat.shader=null
                 coat.color=0xffe4fff8.toInt()
-                coat.alpha=(255*(1-R13.ease(0f,.8f,transition))).roundToInt()
+                coat.alpha=255
                 c.drawRect(box,coat)
             }
             val p=(local-5120)/420

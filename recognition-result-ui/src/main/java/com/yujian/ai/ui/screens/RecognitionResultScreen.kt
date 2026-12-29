@@ -824,13 +824,14 @@ fun RecognitionResultScreen(
 
     val saveBusy = saving || saveRequested
     val resultTransfer = com.yujian.ai.ui.recognition.v3.LocalFlowTransfer.current
+    androidx.compose.runtime.SideEffect { owned?.let { resultTransfer?.claim(it) } }
     val activeLoadingDestination = requestedSaveDestination.takeIf { saveRequested }
     Box(
         Modifier.fillMaxSize().drawWithContent {
             drawContent()
             if (!waiting && owned!=null && resultGeometryReady && resultInteractionsEnabled && !saveBusy && resultGeometryVersion>0L) {
                 if(heroSnapshot?.renderReady==true && owned.ink!=null && selectedName==owned.speciesName &&
-                    selectedKey==prediction.top1.speciesKey && revealTitleBounds!=null) resultTransfer?.resultDrawn(owned)
+                    selectedKey==prediction.top1.speciesKey && revealTitleBounds!=null) resultTransfer?.resultDrawn(owned,size.width.toInt(),size.height.toInt())
                 attempt?.let { com.yujian.ai.ui.recognition.v3.V131.mark(it.recognitionAttemptId,"O") }
             }
             if (!waiting && resultSceneStableStatus?.ready == true && resultGeometryVersion > 0L &&
@@ -1102,7 +1103,10 @@ fun RecognitionResultScreen(
                 lockedResultSeamYPx = liveResultSeamYPx
             }
             // R255-06: Unified static r205_raised backdrop anchored at IME-locked Hero seam (wavePhase=0f).
-            BgContentSurface(seamYPx = lockedResultSeamYPx)
+            val sharedWater=owned?.water?.takeIf { owned.displayPlan?.viewportWidthPx==rootViewportRect?.width }
+            androidx.compose.runtime.CompositionLocalProvider(LocalFlowR2VisualWater provides sharedWater) {
+                BgContentSurface(seamYPx = lockedResultSeamYPx)
+            }
             val committed = resultSnapshot?.committedPayload
             val pageDrawn = remember(draftKey) { AtomicBoolean() }
             Box(Modifier.fillMaxSize().then(if (selectorVisible || discardConfirmationVisible)
@@ -1154,6 +1158,8 @@ fun RecognitionResultScreen(
                     }
                 }
                 ResultSurface(
+                    visual=owned?.visual,
+                    onVisualField=resultTransfer?.let { it::field },
                     selection = clock,
                     pond = pond,
                     fixedPhoto = pendingState,
@@ -1236,7 +1242,9 @@ fun RecognitionResultScreen(
                         revealTitleBounds=RecognitionRevealWindowRect(rect.left,rect.top,rect.right,rect.bottom)
                         }
                         val ink=owned?.ink?.takeIf { selectedKey == prediction.top1.speciesKey && selectedName==owned.speciesName }
-                        com.yujian.ai.ui.recognition.v3.ResultInkTitle(selectedName, ink, slot.rfName(clock,sourceCenter,titleCenter))
+                        com.yujian.ai.ui.recognition.v3.ResultInkTitle(selectedName, ink, slot.rfName(clock,sourceCenter,titleCenter)) {
+                            if(owned!=null && ink!=null) resultTransfer?.inkDrawn(owned)
+                        }
                     })
                 PondLayer(pond,!face.busy && face.turn.value==1f,!face.busy && face.turn.value==0f,
                     active && !imeShown,heroRootRect,rootViewportRect,resolvedHeroPlan,::togglePond,

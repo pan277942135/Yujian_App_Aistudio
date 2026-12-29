@@ -733,7 +733,7 @@ fun resultInkWidth(aspect: Float, slotWidth: Float, slotHeight: Float): Float =
         minOf(slotWidth, slotHeight * aspect) else 0f
 
 @Composable
-fun ResultInkTitle(text: String, ink: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier) {
+fun ResultInkTitle(text: String, ink: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, onInkDraw: (() -> Unit)?=null) {
     val bitmap = remember(ink) { ink?.let { runCatching { it.asAndroidBitmap() }.getOrNull() } }
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         if (bitmap != null && !bitmap.isRecycled) {
@@ -747,6 +747,7 @@ fun ResultInkTitle(text: String, ink: androidx.compose.ui.graphics.ImageBitmap?,
                     drawContext.canvas.nativeCanvas.drawBitmap(
                         bitmap, null, android.graphics.RectF(0f, top, width, top + height), paint,
                     )
+                    if(width>0f && height>0f) onInkDraw?.invoke()
 
                 }
             }

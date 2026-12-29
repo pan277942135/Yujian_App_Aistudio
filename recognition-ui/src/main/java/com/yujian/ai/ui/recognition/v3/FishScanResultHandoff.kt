@@ -15,7 +15,7 @@ object FishScanResultHandoff {
     data class Frame(
         val imageId: String,
         val speciesName: String,
-        val cutout: ImageBitmap,
+        val cutout: ImageBitmap?,
         val cutoutWidthPx: Int,
         val cutoutHeightPx: Int,
         val tintArgb: Int,
@@ -46,6 +46,8 @@ object FishScanResultHandoff {
         val captureTime: Long = 0L,
         val displayPlan: PhotoDisplayPlan? = null,
         val protectedSubject: ProtectedSubjectGeometry? = null,
+        val visual:FlowR2VisualFrame?=null,
+        val water:com.yujian.ai.ui.screens.FlowR2VisualWater?=null,
     )
 
     private const val MAX_ATTEMPT_FRAMES = 2

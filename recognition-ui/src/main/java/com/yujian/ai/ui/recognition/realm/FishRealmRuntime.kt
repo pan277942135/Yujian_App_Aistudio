@@ -161,7 +161,7 @@ object FishRealmRuntime {
         val ordinary = paired && !reduceMotion && com.yujian.ai.ui.recognition.v3.V131.enabled(attemptId)
         val duration = RealmPairs.duration(options.getOrNull(3)?.toIntOrNull(), paired, ordinary)
         val modern = ordinary && duration == 7800
-        val brookReady = paired && request in setOf("auto", RealmPairs.brook.scene.id) &&
+        val brookReady = paired && (request==RealmPairs.brook.scene.id || !modern && request=="auto") &&
             loaderFor(context).load(RealmPairs.brook.scene) is FishRealmAssetResult.Ready
         val pool = if (paired) RealmPairs.eligible(modern, brookReady) else catalog.scenes
         val forcedId = if (paired) (request ?: "r262_valley").takeUnless { it == "auto" } else request

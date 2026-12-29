@@ -89,7 +89,7 @@ object FishScanBFaceComposer {
                 return null
             }
         // R14 persists its verified inputs transactionally under owner + record, never a shared JPEG.
-        if (RealmMaster.enabled) return null
+        if (RealmMaster.enabled || frame.cutout==null) return null
         return runCatching { compose(context, catchId, locked, frame) }.getOrElse { error ->
             Log.w(TAG, "V32_SCENE_BFACE failed catch=$catchId ${error.message}")
             FishRealmPersistence.markBFaceUnavailable(context, catchId, error.message.orEmpty())
@@ -114,7 +114,7 @@ object FishScanBFaceComposer {
         )
         canvas.drawBitmap(plateBitmap, crop, RectF(0f, 0f, TARGET_W.toFloat(), TARGET_H.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
 
-        val cutBitmap = frame.cutout.asAndroidBitmap()
+        val cutBitmap = requireNotNull(frame.cutout).asAndroidBitmap()
         val cutW = frame.cutoutWidthPx.toFloat().coerceAtLeast(0f)
         val cutH = frame.cutoutHeightPx.toFloat().coerceAtLeast(0f)
         var dstRect = RectF(0f, 0f, 0f, 0f)

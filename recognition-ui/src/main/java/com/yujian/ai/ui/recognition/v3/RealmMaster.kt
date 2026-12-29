@@ -46,7 +46,6 @@ class RealmMaster private constructor(
             trim=ready.material
             swim=ready.plan
             refusal=ready.reason
-            verifiedTip=ready.tip
             scales=ready.optics
             anchorVertices=scratch
             finish=ready.layer
@@ -59,7 +58,6 @@ class RealmMaster private constructor(
         it.scene.id==spec.scene && it.scene.version==spec.revision && it.scene.sha256==spec.sceneSha
     }
     @Volatile private var scales: ScaleLight? = null
-    private var lockedTip: Offset? = null
     private var anchorVertices: FloatArray? = null
     internal var headAtLock: Offset? = null
         private set
@@ -71,29 +69,27 @@ class RealmMaster private constructor(
         else TailWater.project(vertices,path.columns,path.rows,uv)
     }
 
-    private var verifiedTip:Offset?=null
-    internal fun anchor(plan: RealmPlan, s: Float): Offset? {
-        val uv=verifiedTip ?: return null
-        val lock=TailWater.lockAt(handoffMs)
-        if (s>=lock) lockedTip?.let { return it }
+    internal fun anchor(plan:RealmPlan, s:Float, light:FlowR2MainLight):Offset? {
+        light.lockedPoint()?.let { return it }
         val base=plan.map(spec.fish)
-        if (s<lock) return surfacePoint(base,uv,s)
+        val lock=TailWater.lockAt(handoffMs)
         val path=motion
-        val head=Offset(1-uv.x,1-uv.y)
-        val point=if (path==null || lock<=3860f) {
-            headAtLock=surfacePoint(base,head,lock)
-            surfacePoint(base,uv,lock)
-        } else {
-            // Even if the first visible frame skipped the lock, sample exactly that pose.
-            val fixed=anchorVertices ?: return null
-            val grid=bodyGrid ?: return null
-            grid.write(path.frame(base,lock,0f),fixed)
-            if (!path.safeMesh(fixed,spec.width,ceiling)) return null
-            headAtLock=TailWater.project(fixed,path.columns,path.rows,head)
-            TailWater.project(fixed,path.columns,path.rows,uv)
+        val fixed=if(s>=lock && path!=null) {
+            val grid=bodyGrid ?: path.Grid(0f,0f).also { bodyGrid=it }
+            val v=anchorVertices ?: return null
+            grid.write(path.frame(base,lock,0f),v)
+            if(!path.safeMesh(v,spec.width,ceiling)) return null
+            v
+        } else null
+        fun project(uv:Offset) = if(fixed!=null && path!=null)
+            TailWater.project(fixed,path.columns,path.rows,uv) else surfacePoint(base,uv,s)
+        val uv=light.tip?.takeIf { tip ->
+            // The M0 fan must agree with the accepted direction when one exists.
+            val dir=visibleHeading
+            dir==null || (tip.x-.5f)*dir.x+(tip.y-.5f)*dir.y<0f
         }
-        lockedTip=point
-        return point
+        if(s>=lock && uv!=null) headAtLock=project(Offset(1-uv.x,1-uv.y))
+        return light.resolve(s,lock,spec.width,spec.height,uv?.let(::project),::project)
     }
     private var shadowGrid:Swim.Grid?=null
     private var motionRejected=false
@@ -215,9 +211,13 @@ class RealmMaster private constructor(
             val turn=layer.turn ?: return null to "DORSAL_CONFLICT"
             val margin=max(pad*workScale, max((shadowBox.width-spec.fish.width)/2+7*spec.unit,
                 (shadowBox.height-spec.fish.height)/2+9*spec.unit))
-            return Swim.orient(spec.fish,spec.width,ceiling,route,handoffMs,heading,margin,turn) { factor,at,why ->
+            val routePlan=Swim.orient(spec.fish,spec.width,ceiling,route,handoffMs,heading,margin,turn) { factor,at,why ->
                 V131.note(spec.owner.attempt,"candidate$factor" to "$why@$at")
             }
+            if(routePlan.first==null && routePlan.second=="ROUTE_BOUNDS_OR_TURN") {
+                Swim.drift(spec.fish,spec.width,ceiling,handoffMs,heading,margin)?.let { return it to "DRIFT" }
+            }
+            return routePlan
         }
         return Swim.evaluate(spec.fish,spec.width,ceiling,route,handoffMs,heading,pad*workScale)
     }

@@ -22,12 +22,25 @@ class ScanWave internal constructor(
     private val viewportW: Float,
     private val viewportH: Float,
     pivot: Offset,
-    val master: RealmMaster? = null,
+    val master: RealmMaster?,
+    internal val optics: FlowR2MainLight,
+    val source: Rect,
+    val localOnly: Boolean,
+    private val lockTime: Float,
 ) {
     val w = edges.width
     val h = edges.height
     private val n = w * h
-    private val modern = master?.water!=null
+    private val modern = master?.water!=null || localOnly
+    val onPhoto get() = localOnly || master?.approved!=true
+    internal fun target(plan:RealmPlan,s:Float):Offset? {
+        if(!onPhoto) return master?.anchor(plan,s,optics)
+        fun point(uv:Offset)=source.topLeft+Offset(uv.x*source.width,uv.y*source.height)
+        return optics.resolve(s,lockTime,viewportW,viewportH,optics.tip?.let(::point),::point)
+    }
+    internal fun position(plan:RealmPlan,uv:Offset,s:Float):Offset =
+        if(onPhoto || master==null) source.topLeft+Offset(uv.x*source.width,uv.y*source.height)
+        else master.surfacePoint(plan.map(source),uv,s)
     private val unit = if (modern) viewportW/420f else stage.unit
     private val dx = viewportW / unit / w
     private val dy = viewportH / unit / h
@@ -144,7 +157,7 @@ class ScanWave internal constructor(
 
     fun draw(scope: DrawScope, s: Float) = with(scope) {
         val p = ((s - 2300) / 1120f).coerceIn(0f, 1f)
-        val front = if (modern) (extent+59)*TailWater.front(s) else
+        val front = if (modern && onPhoto) 144f*TailWater.front(s) else if (modern) (extent+59)*TailWater.front(s) else
             (extent + 142) * FishContourDistanceField.waveCurveQ(p)
         val gain = FishScanWaveProfile.r4Gain(p)
         val width = 4 + min(9f, front * .017f)
@@ -199,9 +212,11 @@ class ScanWave internal constructor(
         }
     }
     internal fun glints(canvas: Canvas, plan: RealmPlan, s: Float) {
-        val body=master ?: return
-        if (body.approved && s in 2300f..5110f)
-            stars?.draw(canvas,body,plan,s,(extent+59)*TailWater.front(s),moon)
+        if (s in 2300f..5110f)
+            stars?.draw(canvas,source,s,(extent+59)*TailWater.front(s),moon,viewportW,viewportH,
+                target(plan,s),master?.visibleHeading ?: optics.heading,master?.takeUnless { onPhoto }) {
+                position(plan,it,s)
+            }
     }
 
     private fun peak(x:Float):Float = 1/sq(1+x*x)
@@ -209,6 +224,7 @@ class ScanWave internal constructor(
 
     // CPU S variant. Keep the expensive facet calculation confined to moving water.
     private fun contour(front:Float,t:Float) {
+        val local=onPhoto
         val env=ease(0f,.11f,t)*(1-ease(.81f,1f,t))
         val width=2.25f+min(6f,front*.026f)
         val flutter=ease(0f,90f,front)
@@ -220,6 +236,7 @@ class ScanWave internal constructor(
             val laneX=322-115*near-14*ripple(py*.024f+t*1.7f)
             for (i in y*w until y*w+w) {
                 var q=front-field[i]
+                if (local && (inside[i] || distance[i]>85 || q < -38 || q>210)) { out[i]=0; continue }
                 if (inside[i] || q < -38) { retired?.set(i,0); out[i]=old[i]; continue }
                 if (q>210) { retired?.set(i,-1); out[i]=next[i]; continue }
                 val gain=env*ease(.3f,4f,distance[i])
@@ -249,6 +266,11 @@ class ScanWave internal constructor(
                 val facets=2.55f/sq(1+26.01f*spec)+.46f/sq(1+5.29f*spec)
                 val sun=facets*(.028f+lane*(.42f+1.14f*ease(-1.4f,1f,z*.79f+b*.52f+f*.24f)))
                 val l=gain*(.76f*wave+1.15f*sun*area)*if(moon) .42f else 1f
+                if(local) {
+                    val alpha=(abs(l)*env*255*(1-ease(36f,85f,distance[i]))).roundToInt().coerceIn(0,225)
+                    out[i]=(alpha shl 24) or (if(l>0) 0xE8FFF5 else 0x036377)
+                    continue
+                }
                 out[i]=-0x1000000 or channel(old[k],next[k],16,mix,l) or
                     channel(old[k],next[k],8,mix,l*.974f) or channel(old[k],next[k],0,mix,l*.867f)
             }

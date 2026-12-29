@@ -117,16 +117,14 @@ internal class TailStars(
         c.drawBitmap(sprites[tier],null,dst,paint)
     }
 
-    fun draw(c:Canvas, body:RealmMaster, plan:RealmPlan, s:Float, front:Float, moon:Boolean) {
+    fun draw(c:Canvas, source:androidx.compose.ui.geometry.Rect, s:Float, front:Float,
+             moon:Boolean,width:Float,height:Float,tip:Offset?,axis:Offset?,body:RealmMaster?,
+             position:(Offset)->Offset):Offset? {
         val t=(s-2300)/1120
         val settle=ease(3420f,3860f,s)
-        val source=body.spec.fish
-        val base=plan.map(source)
-        val tip=body.anchor(plan,s)?.takeIf { it.x in 0f..body.spec.width && it.y in 0f..body.spec.height }
         val pull=if(tip==null) 0f else TailWater.pull(s)
         val power=ease(.02f,.25f,t)*(1-.27f*settle)*(1-.24f*pull)*if(moon) .62f else 1f
         val fade=1-ease(if(tip==null) 4170f else 4950f,5100f,s)
-        val axis=body.visibleHeading
         var tracked=false
         var gathered=false
         for(i in points.indices) {
@@ -147,26 +145,29 @@ internal class TailStars(
             val j=index(x,y)
             if(j<0 || distance[j]<=0) continue
             val uv=Offset((x*unit-source.left)/source.width,(y*unit-source.top)/source.height)
-            var at=body.surfacePoint(base,uv,s)
-            if (tip!=null && axis!=null && k>0) {
-                val side=if ((x*unit-source.center.x)*axis.y-(y*unit-source.center.y)*axis.x>0) 1 else -1
+            val start=position(uv)
+            var at=start
+            if (tip!=null && k>0) {
+                val side=if(axis==null) { if(at.x<tip.x) -1 else 1 } else if ((x*unit-source.center.x)*axis.y-(y*unit-source.center.y)*axis.x>0) 1 else -1
                 val delta=tip-at
                 val arc=sin(k*PI.toFloat())*side
                 at+=delta*k+Offset(.096f*delta.y+sin(p.phase)*4*unit,-.106f*delta.x-cos(p.phase)*5*unit)*arc
             }
             val r=p.radius*(.44f+.64f*sqrt(f))*(1-.31f*settle)*(1-.42f*k)*unit
-            if (at.x+r>0 && at.x-r<body.spec.width && at.y+r>0 && at.y-r<body.spec.height) {
-                if (tip!=null && body.motion!=null) tracked=true
-                if (k>0f) gathered=true
+            if (at.x+r>0 && at.x-r<width && at.y+r>0 && at.y-r<height) {
+                if (tip!=null && body?.motion!=null) tracked=true
+                if (tip!=null && (tip-at).getDistanceSquared()<(tip-start).getDistanceSquared() && (at-start).getDistanceSquared()>.01f) gathered=true
             }
             stamp(c,p.tier,at,r,f*if(p.tier==0) 1.42f else 1.86f)
         }
-        body.recordStars(s,tracked,gathered)
+        body?.recordStars(s,tracked,gathered)
         val pulse=TailWater.pulse(s)
         if(tip!=null && pulse>0) {
             stamp(c,3,tip,(8+22*pulse)*unit,pulse)
             stamp(c,0,tip,14*unit,pulse*.73f)
+            return tip
         }
+        return null
     }
 }
 
