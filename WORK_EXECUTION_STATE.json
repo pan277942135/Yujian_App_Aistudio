@@ -4,16 +4,16 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "05ffb2106a6cb25140d134415dfa678a9ce670a0",
+  "control_plane_revision": "d80e2e1228d651faa54aad36db851bdf452fff00",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "FLOW_R1_BASIC_PUSH",
+  "stage": "FLOW_R2_VISUAL_V01_CI_CANDIDATE",
   "status": "VALIDATING",
-  "source_sha": "05ffb2106a6cb25140d134415dfa678a9ce670a0",
-  "checkpoint_updated_at": "2026-12-28T15:47:56Z",
-  "next_action": "Confirm main push and Android CI trigger only. FLOW_R1 01-24 and T01-T16 await independent device and service QA. HG22 D01-D08 and POND_R2 Q01-Q06 await independent device QA. Preserve AG_R1, TL24, RF-01 and earlier pending QA.",
+  "source_sha": "d80e2e1228d651faa54aad36db851bdf452fff00",
+  "checkpoint_updated_at": "2026-12-29T01:31:38Z",
+  "next_action": "Confirm Android CI trigger only per user. NOT_READY. Main integration, 59-case device verification and service readbacks outstanding. Retain DEV5 history and all earlier pending QA.",
   "dependencies": [],
   "blockers": [
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -24,9 +24,9 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "05ffb2106a6cb25140d134415dfa678a9ce670a0",
+    "exact_head": "d80e2e1228d651faa54aad36db851bdf452fff00",
     "status": "VALIDATING",
-    "stage": "FLOW_R1_BASIC_PUSH"
+    "stage": "FLOW_R2_VISUAL_V01_CI_CANDIDATE"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -4901,6 +4901,35 @@
       "device": "NOT_RUN",
       "release": false,
       "pending": "DEVICE_VISUAL_PENDING SERVICE_PENDING APK_UNVERIFIED INDEPENDENT_QA_PENDING"
+    },
+    "FLOW_R2_VISUAL_V01_CI_CANDIDATE": {
+      "authority": "User follow-up after V01 handoff: 推送Main，触发CI生成APK，不用等待CI",
+      "reference": "pan277942135/Yujian_Visual_QA@c6c72731f619618ed246c44577948a5266fa9d31 FLOW_R2/VISUAL_START.md",
+      "base": "042f94f4cb2038864d13362de939ab161d8c3d05",
+      "previous_source": "05ffb2106a6cb25140d134415dfa678a9ce670a0",
+      "source_sha": "d80e2e1228d651faa54aad36db851bdf452fff00",
+      "tree": "2c8e093f9c48908544eedb4df3811f6cc2592034",
+      "dev5_round3_tree": "63bf1eb2e212109e852ff7b84cb8a34381af3ecd",
+      "visual_patch_sha256": "aa662ca0bfa8dbea10d8fd5a4a861f9188cbfdcef424b69135cbfd9ecb928bcb",
+      "scope": "DEV5 R3 and V01 only, 32 files. Main integration pending.",
+      "tests": {
+        "tests": 1639,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "lintDebug": {
+        "errors": 0,
+        "warnings": 102
+      },
+      "checks": [
+        "Module boundaries, production model and packaged Debug APK verified",
+        "compileReleaseKotlin, assembleDebug and assembleDebugAndroidTest passed"
+      ],
+      "device": "NOT_RUN",
+      "acceptance": "NOT_READY",
+      "release": false,
+      "pending": "DEV5 JOINT_DIAGNOSIS 5 P0 and 1 P1 not cleared. No new rounds consumed. Service, device, independent QA and Huawei verification pending."
     }
   },
   "round_01_compile_fix_02": {

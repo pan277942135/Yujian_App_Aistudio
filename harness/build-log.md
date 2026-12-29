@@ -1213,3 +1213,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-28 · FLOW_R1 · BASIC_PUSH
 
 源码 `05ffb2106a6cb25140d134415dfa678a9ce670a0`，基线 `00521173470db80a112ddb442ef10613484c66b9`。普通 Debug 连接原照片、扫描、鱼体准备与形变、尾光、凝字与接管。保存落点、首页、详情编辑、授权及账号回执同步更新。仅核对 01–24（05 对照）、T01–T16 的代码和基础测试。修正编译作用域、接口变动、斜向样本与水缘、错误码及授权测试预期后重跑。Debug、Release、AndroidTest Kotlin 编译通过，JVM 1626 项，失败、错误、跳过均为 0，recognition-result-components 无独立单测源码。模块和资源检查 10 项通过。13 组画幅、16 组保存状态机与离线迁移回读仅为软件验证。待独立 QA 验普通构建逐帧、真机权限和真实服务，未跑设备或验证 APK。保留 HG22 等前序待验。
+
+## 2026-12-29 · FLOW_R2 VISUAL V01 · CI 候选
+
+源码 `d80e2e1228d651faa54aad36db851bdf452fff00`，基线 `042f94f4cb2038864d13362de939ab161d8c3d05`。按用户在 V01 交接后追加的 Main 推送及触发 APK CI 指令，提交 DEV5 第三轮与视觉增量，共 32 个文件。JVM 1639 项通过，Lint Debug 0 错误、102 警告，Release Kotlin 编译、Debug 及 AndroidTest 组装通过。状态 NOT_READY。未完成 Main 专项接线、59 项设备验证及真实服务回读。原 5 项 P0 与 1 项 P1 仍待复验，未更改累计台账或使用新轮次。保留前序待验项。
