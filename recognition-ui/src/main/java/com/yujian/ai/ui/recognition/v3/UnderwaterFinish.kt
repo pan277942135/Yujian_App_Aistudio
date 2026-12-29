@@ -8,7 +8,10 @@ import kotlin.math.*
 /** A single immutable wet endpoint. The scan, the photo and the stored R14 cutout stay raw. */
 internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint: Bitmap?, val complete: Boolean,
     val review: RepairReview.Report? = null, val direction: SwimEvidence.Decision? = null, val turn:Float? = null,
-    val workImage:Bitmap = image) {
+    val workImage:Bitmap = image, val support:VisibleSupport?=null, val originalSafe:Boolean=true) {
+    // complete retains the old persistence contract. A motion-only endpoint
+    // cannot acquire archive rights by being selected for the scan.
+    val animationReady get()=support?.independent ?: complete
     companion object {
         val variant: Int get() = BodyRepair.VERSION*4 +
             (if (BuildConfig.R22_TEXTURE) 2 else 0) + (if (BuildConfig.R22_RIM) 1 else 0)
@@ -24,7 +27,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
         }
 
         fun build(raw: Bitmap, wet: Bitmap, photo: Bitmap, background: Bitmap,
-                  spec: RealmSpec, expired: () -> Boolean, reject: (String) -> Unit = {}): UnderwaterFinish? {
+                  spec: RealmSpec, expired: () -> Boolean, motion:MotionInput?=null, reject: (String) -> Unit = {}): UnderwaterFinish? {
             val key=spec.owner.attempt
             val config=V131.options(key)?.takeIf { it.enabled }
             val grid=if (config!=null) FishWorkGrid.forSpec(spec) else null
@@ -64,7 +67,8 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                 }
                 return rejected("RESOURCE_PIXEL_CAP")
             }
-            if (min(w,h)<24) return rejected("POSE_TOO_SMALL")
+            if (config!=null && motion?.matches(spec.owner,raw,spec.maskSha)!=true)
+                return rejected("UNBOUND_SOURCE")
             if (photo.width!=spec.uprightWidth ||
                 photo.height!=spec.uprightHeight ||
                 (android.os.Build.VERSION.SDK_INT >= 26 && photo.config == Bitmap.Config.HARDWARE)) return rejected("PHOTO_INACCESSIBLE")
@@ -73,7 +77,26 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
             val begin=android.os.SystemClock.elapsedRealtimeNanos()
             val pixels=grid?.sample(raw) ?: IntArray(w*h).also { raw.getPixels(it,0,w,0,0,w,h) }
             val shape=BodyProfile(w,h,pixels,robust=config!=null)
-            if (shape.thickness<16 || shape.length<shape.thickness*1.6) return rejected("POSE_ASPECT")
+            fun original(cause:String, heading:SwimEvidence.Decision?=null, angle:Float?=null,
+                         report:RepairReview.Report?=null, contaminated:Boolean=false):UnderwaterFinish? {
+                if (config==null || motion==null) return rejected(cause)
+                val body=motion.support
+                V131.note(key,"firstReject" to "EDIT/$cause","editReject" to cause,"rawReview" to body.reason,
+                    "rawContact" to contaminated,"editAdopted" to false)
+                if (expired()) return null
+                if (contaminated || motion.foreign || !body.independent)
+                    return rejected(if (contaminated) "RAW_CONTACT" else body.reason)
+                val layer=from(raw,spec,complete=false)
+                val decision=heading ?: motion.rawDirection
+                V131.note(key,"endpoint" to "CLEAN_ORIGINAL","adoptedHeading" to (decision?.reason ?: "UNKNOWN"))
+                return UnderwaterFinish(raw,layer.shadow,null,false,report?.copy(overlay=null,profile=null),
+                    decision,if (heading==null) motion.rawTurn else angle,layer.workImage,body)
+            }
+            if (min(w,h)<24 || shape.thickness<16)
+                return original(if (min(w,h)<24) "POSE_TOO_SMALL" else "POSE_ASPECT")
+            val compact=shape.length<shape.thickness*1.6
+            val axial=if (compact && config!=null) SwimEvidence.inspect(shape,pixels,review=true) else null
+            if (compact && axial?.bodySupported!=true) return original("POSE_ASPECT")
             if (expired()) return null
             val left=spec.cut.left.toInt()
             val top=spec.cut.top.toInt()
@@ -107,11 +130,16 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
             val decontaminated=contact?.clean(shape,source,pixels) ?: 0
             val cleaned=if(decontaminated>0) pixels.clone() else before
             val repairShape=if(decontaminated>0) BodyProfile(w,h,cleaned,robust=true) else shape
-            val changes=BodyRepair.correct(repairShape,source,pixels,BuildConfig.R22_TEXTURE || config!=null,contact,expired) { x,y ->
+            val contaminated=decontaminated>0 || contact?.let {
+                MotionInput.intrusions(it.mask,before,w).any { b -> b }
+            }==true
+            fun edit()=BodyRepair.correct(repairShape,source,pixels,BuildConfig.R22_TEXTURE || config!=null,contact,expired,cleaned) { x,y ->
                 val px = left+(grid?.sourceX(x) ?: x)
                 val py = top+(grid?.sourceY(y) ?: y)
                 if (px in 0 until photo.width && py in 0 until photo.height) photo.getPixel(px,py) else null
             }
+            val changes=if (config==null) edit() else optionalVisual(key,"correction") { edit() }
+                ?: return original("EDIT_ERROR",contaminated=contaminated)
             val corrected=android.os.SystemClock.elapsedRealtimeNanos()
             V101Receipt.note(key,"纠正us" to (corrected-scanned)/1000,"生成px" to changes.texture,
                 "供体尝试" to changes.regions.sumOf { it.searched },"供体数" to changes.donors.size)
@@ -119,7 +147,9 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                 "cleaned=${changes.cleaned} unknown=${changes.unknown} texture=${changes.texture} donors=${changes.donors} " +
                 "decisions=${changes.regions.map { listOf(it.action,it.crossing,it.donorShift,it.donorInset) }}")
             if (expired()) return null
-            val initial = RepairReview.check(repairShape,cleaned,source,pixels,changes,V101Receipt.overlay,review=config!=null)
+            fun audit()=RepairReview.check(repairShape,cleaned,source,pixels,changes,V101Receipt.overlay,review=config!=null)
+            val initial=if (config==null) audit() else optionalVisual(key,"audit") { audit() }
+                ?: return original("EDIT_AUDIT_ERROR",contaminated=contaminated)
             val checkedAt=android.os.SystemClock.elapsedRealtimeNanos()
             if (expired()) return if (config!=null) null else rejected("REVIEW_BUDGET")
             val gaps=changes.regions.map { it.gap }
@@ -130,25 +160,51 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                     (it.reason=="PROTECTED" || it.reason=="STRUCTURE") && it.reverted==0 && it.kept==0
                 } && changes.regions.all { it.action==BodyRepair.Action.PROTECT })
                 FinEvidence.inspect(shape,before,source,gaps) else null
-            val originalDirection=fins?.takeIf { it.axis!=null } ?: SwimEvidence.inspect(shape,before,review=config!=null)
+            val originalDirection=fins?.takeIf { it.axis!=null } ?: axial
+                ?: SwimEvidence.inspect(shape,before,review=config!=null)
             val trunk=if (config!=null && initial.unknown==0 && decontaminated==0 &&
                 initial.blocks.all { it.kept==0 && it.reverted==0 } && before.contentEquals(pixels))
                 TrunkEvidence.inspect(shape,before,originalDirection) else null
+            var exteriorFailure: String? = null
             val recess=trunk!=null && changes.regions.all {
                 it.action==BodyRepair.Action.PROTECT || it.action==BodyRepair.Action.UNCERTAIN
-            } && TrunkEvidence.natural(shape,before,source,gaps)
-            val natural=fins?.axis!=null || recess
-            val reviewed=if (natural) initial.copy(remaining=0,blocks=initial.blocks.map {
-                it.copy(reason="NATURAL_RECESS")
-            }) else initial
-            val complete=natural || safeToInspect(reviewed.safe,gaps)
-            // Estimate heading on M0 independently. An unsafe display can never
-            // consume an estimate, even when the raw anatomical votes agree.
-            val direction=trunk?.decision ?: originalDirection
+            } && TrunkEvidence.natural(shape,before,source,gaps) { exteriorFailure=it }
+            val editedVote=trunk?.decision ?: originalDirection
+            val rawVote=motion?.rawDirection
+            val a=rawVote?.axis
+            val b=editedVote.axis
+            val direction=when {
+                rawVote?.conflict==true -> rawVote
+                editedVote.conflict -> editedVote
+                a!=null && b!=null && a.x*b.x+a.y*b.y<=0f ->
+                    SwimEvidence.Decision(null,"TAIL_CONFLICT","M0 and secondary votes disagree")
+                a!=null && b==null -> requireNotNull(rawVote)
+                else -> editedVote
+            }
+            val residual=contact?.residual(before,pixels) ?: 0
+            // Keep the complete repair report, including rejected edits. No natural
+            // evidence may erase a structural failure or authorize writing M0.
+            val natural=initial.structuralFailures==0 && (fins?.axis!=null || recess)
+            val ordinary=safeToInspect(initial.safe,gaps)
+            val originalCheck=if (config!=null && !natural && !ordinary && decontaminated==0 &&
+                contact?.promptHit==false && !originalDirection.broken)
+                OriginalBodyReview.reject(shape,before,source,pixels,changes,initial,residual)
+            else "NOT_RUN"
+            val reviewed=initial
+            // Never fill an actual transverse break. A positive edit verdict
+            // only addresses its own blocks, not a separate missing trunk.
+            val intact=config==null || !originalDirection.broken
+            val complete=intact && (ordinary || natural || originalCheck=="NONE")
             val vote=if (config!=null) direction.axis?.let { DorsalVote.check(shape,before,it) } else null
-            val turn=vote?.turn ?: trunk?.turn
+            val turn=when {
+                vote?.conflict==true -> null
+                vote?.turn!=null && trunk!=null && cos(trunk.turn-requireNotNull(vote.turn))<0f -> null
+                else -> vote?.turn ?: trunk?.turn ?: motion?.rawTurn?.takeIf { direction===rawVote }
+            }
             if (config!=null) {
-                val residual=contact?.residual(before,pixels) ?: 0
+                V131.note(key,"originalCheck" to originalCheck,"structuralFailures" to initial.structuralFailures,
+                    "axisEvidence" to originalDirection.detail,"natural" to natural,"exteriorFailure" to exteriorFailure)
+                if (BuildConfig.DEBUG) Log.d("FlowR27","original=$originalCheck exteriorFailure=$exteriorFailure topology=${initial.structuralFailures} axis=${originalDirection.reason}/${originalDirection.detail}")
                 if(BuildConfig.DEBUG && gaps.isNotEmpty()) {
                     val narrow=(shape.length/6 until shape.length*5/6).minByOrNull { shape.high[it]-shape.low[it] }
                     Log.d("FlowR27","grid=${shape.width}x${shape.height} vertical=${shape.vertical} "+
@@ -176,24 +232,49 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                     "androidArea" to (added+replaced).toDouble()/max(1,reviewed.m1+reviewed.unknown),
                     "reverted" to reviewed.blocks.sumOf { it.reverted }, "blocks" to reviewed.blocks,
                     "heading" to direction.reason,"dorsal" to vote?.trace,"turn" to turn)
-                if (overlap) return rejected("DONOR_OVERLAP")
-                if (config.inspect) V131.review(key,shape,before,pixels,changes,vote)
-                if (restored!=decontaminated || added<0) return rejected("CONTACT_INCOMPLETE")
+                fun discard(reason:String)=original(reason,direction,turn,reviewed,contaminated)
+                if (overlap) return discard("DONOR_OVERLAP")
+                if (config.inspect) optionalVisual(key,"review") { V131.review(key,shape,before,pixels,changes,vote) }
+                if (restored!=decontaminated || added<0) return discard("CONTACT_INCOMPLETE")
                 val strong=reviewed.safe && !overlap && residual==0 && changes.support!=null &&
                     changes.regions.filter { it.donorShift!=0 }.all { it.supported>=2 }
                 val total=reviewed.m1.toLong()+reviewed.unknown
-                if (decontaminated*100L>total*(if(strong) 15 else 12)) return rejected("CONTACT_BUDGET")
+                if (decontaminated*100L>total*(if(strong) 15 else 12)) return discard("CONTACT_BUDGET")
                 if (added+replaced>0 && !BodyRepair.displayBudget(reviewed.m1,reviewed.unknown,added+replaced,strong))
-                    return rejected("GLOBAL_CAP")
-                if (contact?.promptHit==true && restored==0 && reviewed.texture==0) return rejected("PROMPT_CONTACT")
-                if (residual>0) return rejected("CONTACT_REMAINS")
-                if (!complete) return rejected("BODY_UNSAFE")
+                    return discard("GLOBAL_CAP")
+                if (contact?.promptHit==true && restored==0 && reviewed.texture==0) return discard("PROMPT_CONTACT")
+                if (residual>0) return discard("CONTACT_REMAINS")
+                val input=checkNotNull(motion)
+                if (input.foreign || input.support.reason=="INTERNAL_BREAK" || input.support.reason=="NO_SUPPORT")
+                    return discard(input.support.reason)
+                if (!complete) return discard(when {
+                    !intact -> "AXIAL_REVIEW"
+                    initial.structuralFailures>0 -> "EDIT_STRUCTURE"
+                    else -> "EDIT_NOT_APPROVED"
+                })
+                if (!input.support.independent && decontaminated==0) return discard("UNRESOLVED_CONTACT")
                 if (expired()) return null
-                val image=checkNotNull(grid).endpoint(raw,before,pixels,config,expired) ?: return null
+                checkNotNull(grid)
+                val image=optionalVisual(key,"endpointCopy") { grid.endpoint(raw,before,pixels,config,expired) }
+                    ?: return discard("EDIT_RENDER_FAILED")
+                if (!grid.acceptsEndpoint(image,before,pixels,contact,expired)) {
+                    if (image!==raw) image.recycle()
+                    if (expired()) return null
+                    return discard("ENDPOINT_MISMATCH")
+                }
+                val actual=if (image===raw) input.support else
+                    VisibleSupport.inspect(grid.sample(image),w,h,BooleanArray(w*h),
+                        nativeComponents=if (grid.scaled) SupportRows.inspect(image,grid,expired=expired) else null)
+                if (!actual.independent) {
+                    if (image!==raw) image.recycle()
+                    return discard("ENDPOINT_${actual.reason}")
+                }
+                V131.note(key,"endpoint" to "NATIVE_ALPHA_AND_CONTACT","editAdopted" to (image!==raw),
+                    "finalReview" to actual.reason)
                 val layer=from(image,spec)
                 image.prepareToDraw()
-                return UnderwaterFinish(image,layer.shadow,null,true,reviewed.copy(overlay=null,profile=null),
-                    direction,turn,layer.workImage)
+                return UnderwaterFinish(image,layer.shadow,null,input.archiveAllowed,reviewed.copy(overlay=null,profile=null),
+                    direction,turn,layer.workImage,actual,!contaminated && input.support.independent)
             }
             V101Receipt.note(key,"判向us" to (android.os.SystemClock.elapsedRealtimeNanos()-checkedAt)/1000,
                 "判向" to when {

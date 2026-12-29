@@ -95,6 +95,7 @@ internal fun FishScanRevealOverlay(
     drawReceiptCollector: FishDrawReceiptCollector? = null,
     drawReceiptKey: String? = null,
     drawFrameSeq: Long = -1L,
+    drawEpoch: Any? = null,
     draws: FlowDraws? = null,
     preludeMs: androidx.compose.runtime.LongState? = null,
     edgeMs: androidx.compose.runtime.LongState? = null,
@@ -102,7 +103,6 @@ internal fun FishScanRevealOverlay(
     onInkDrawn: (Offset) -> Unit = {},
     timeline: CrystalTimeline? = null,
     original: ScanPlate,
-    reframe: androidx.compose.runtime.State<Rect?>? = null,
     onFinalDrawn: () -> Unit = {},
     waitElapsedMs: androidx.compose.runtime.LongState? = null,
     waitActive: Boolean = false,
@@ -130,7 +130,7 @@ internal fun FishScanRevealOverlay(
     val optics = remember(original.stage.owner) { TailLight() }
     val pieces = remember { ShutterCells() }
     val inkSent = remember(drawReceiptKey, original) { java.util.concurrent.atomic.AtomicBoolean() }
-    val finalSent = remember(drawReceiptKey, original) { java.util.concurrent.atomic.AtomicBoolean() }
+    val finalSent = remember(drawReceiptKey, original, water, drawEpoch) { java.util.concurrent.atomic.AtomicBoolean() }
     val perimeter = remember(drawReceiptKey, original) { PerimeterCadence() }
     // The upright photo and its edge gradients are stationary between wait
     // restoration and the wave. Cache at exact viewport resolution for this
@@ -193,8 +193,8 @@ internal fun FishScanRevealOverlay(
         // Single shared optical center C (shutter, shatter, ink tight-bounds, celebration).
         // B02: prefer the actual measured Home/Camera optical anchor and visible diameter.
         val stage = original.stage
-        val moving = reframe?.value
-        val waitBox = moving ?: glow?.box(restore) ?: stage.photo
+        draws?.begin(stage.viewport,stage.viewport.window)
+        val waitBox = stage.photo
         val opticalCenter = stage.viewport.shutter
         val measuredDiam = stage.viewport.diameter
         val shutterRadius = measuredDiam * .5f
@@ -311,7 +311,6 @@ internal fun FishScanRevealOverlay(
                 val ready=stationary.value
                 when {
                     photoOnly && realH>0f -> original.draw(canvas.nativeCanvas,bitmap,destination)
-                    moving!=null -> original.draw(canvas.nativeCanvas, bitmap, moving)
                     glow!=null -> glow.drawPhoto(canvas.nativeCanvas, original, bitmap, waitBox, restore)
                     ready!=null && ready.width.toFloat()==w && ready.height.toFloat()==h ->
                         canvas.nativeCanvas.drawBitmap(ready,null,android.graphics.RectF(0f,0f,w,h),null)
@@ -323,7 +322,7 @@ internal fun FishScanRevealOverlay(
                 }
             }
             onPhotoDrawn()
-            draws?.record(0, sEl.toLong())
+            draws?.record(0,sEl.toLong(),destination,if (photoOnly) 1f-returnAlphaForPhoto(realH) else 1f)
             val lead=preludeMs?.longValue ?: -1L
             val opticalMs=if(frame.sElapsedMs!=null) 1880L+sEl.toLong() else lead
             if(noContour && frame.sElapsedMs!=null && waitRenderer!=null && !reduceMotion) {
@@ -337,14 +336,7 @@ internal fun FishScanRevealOverlay(
                 val canvas=drawContext.canvas.nativeCanvas
                 val alpha=1f-R13.ease(1410f,1940f,opticalMs.toFloat())
                 if (alpha > .005f) {
-                    val checkpoint = canvas.save()
-                    if (moving!=null) {
-                        val k = moving.width/stage.photo.width
-                        canvas.translate(moving.left-stage.photo.left*k,moving.top-stage.photo.top*k)
-                        canvas.scale(k,k)
-                    }
                     glow.drawOutside(canvas,if(lead<0) waitElapsedMs?.longValue ?: 0 else edgeMs?.longValue ?: 1470,alpha)
-                    canvas.restoreToCount(checkpoint)
                     draws?.record(1,if(lead<0) -(waitElapsedMs?.longValue ?: 0) else opticalMs)
                 }
             }
@@ -352,15 +344,30 @@ internal fun FishScanRevealOverlay(
                 draws?.record(2,opticalMs)
             if(lead>=0) draws?.prelude=lead
             if(photoOnly && wave!=null && sEl>2300 && !reduceMotion) {
-                if(sEl<3420f) {
+                if(sEl<3420f && wave.hasField) {
                     wave.draw(this,sEl)
                     draws?.record(7,sEl.toLong())
+                }
+                if (sEl>3860f && sEl<7280f) {
+                    val radius=stage.plane.clipRadius
+                    clipPath(Path().apply { addRoundRect(RoundRect(waitBox.left,waitBox.top,
+                        waitBox.right,waitBox.bottom,CornerRadius(radius))) }) {
+                        wave.drawLocal(drawContext.canvas.nativeCanvas,sEl)
+                    }
                 }
                 wave.glints(drawContext.canvas.nativeCanvas,lightPlan,sEl)
             }
         } else if (frame.wave < 1f && wave != null) {
-            wave.draw(this, sEl)
-            draws?.record(7,sEl.toLong())
+            if (wave.hasField) {
+                wave.draw(this, sEl)
+                draws?.record(7,sEl.toLong())
+            } else {
+                val canvas=drawContext.canvas.nativeCanvas
+                original.draw(canvas,photo.asAndroidBitmap())
+                master?.let {
+                    it.backdrop(canvas,it.world(w),w,h,TailWater.ease(2300f,3420f,sEl))
+                }
+            }
             if (master?.water!=null && plan!=null) {
                 master.shadow(drawContext.canvas.nativeCanvas,plan,TailWater.ease(3080f,3420f,sEl))
             }
@@ -419,7 +426,7 @@ internal fun FishScanRevealOverlay(
                         dstLeft-stageCard.left+dstW,dstTop-stageCard.top+dstH),returnPaint)
                 }
                 photoReturnShaderDrawn=true
-                draws?.record(14,sEl.toLong())
+                draws?.record(14,sEl.toLong(),stageCard,returnAlpha)
             } finally { native.restoreToCount(saved) }
         }
         // 3. P0-04: Real fish cutout, pixel-locked to photo mapping. Bounce strictly by frame.fishScale.
@@ -427,20 +434,22 @@ internal fun FishScanRevealOverlay(
         if (master != null && plan != null && frame.sceneVisible && sEl > 2300f) {
             if (realH < 370f) clipPath(stagePath) {
                 val scopeCanvas=drawContext.canvas.nativeCanvas
-                val opacity=1f-R13.ease(345f,370f,realH)
+                val entry=if (wave?.hasField==false) TailWater.ease(2300f,3420f,sEl) else 1f
+                val opacity=entry*(1f-R13.ease(345f,370f,realH))
                 val group=if(opacity<1f) scopeCanvas.saveLayerAlpha(0f,0f,w,h,(opacity*255).roundToInt()) else -1
                 try {
                 val native=drawContext.canvas.nativeCanvas
                 // Once gathering begins, the target may be *inside* an opaque fish.
                 // Keep that part of the light above the subject, drawing each star only once.
                 val behind=wave.takeIf { !reduceMotion && sEl<4170f }
-                if (frame.wave<1f && wave!=null && master.derivedOnly) {
+                if (frame.wave<1f && wave?.hasField==true && master.derivedOnly) {
                     wave.composite(native) { master.revealSubject(native,plan,sEl,hMs,behind) }
                 } else master.revealSubject(native,plan,sEl,hMs,behind)
                 if(!reduceMotion && sEl>=4170f) wave?.glints(native,plan,sEl)
                 if (master.water==null && com.yujian.ai.recognition.ui.BuildConfig.R22_GLINT)
                     master.glint(drawContext.canvas.nativeCanvas,plan,sEl)
-                draws?.record(9,sEl.toLong())
+                draws?.record(9,sEl.toLong(),if (com.yujian.ai.recognition.ui.BuildConfig.DEBUG)
+                    master.drawBounds(plan,sEl,hMs) else plan.map(master.spec.fish),opacity)
                 } finally { if(group>=0) scopeCanvas.restoreToCount(group) }
             }
         } else if (!photoOnly && cutout != null && frame.sceneVisible && sEl > 2300f) {
@@ -474,7 +483,7 @@ internal fun FishScanRevealOverlay(
             val k = waitBox.width / stage.photo.width
             withTransform({
                 if (glow != null) {
-                    val radius = stage.radius
+                    val radius = stage.plane.clipRadius
                     clipPath(Path().apply { addRoundRect(RoundRect(waitBox.left, waitBox.top, waitBox.right, waitBox.bottom, CornerRadius(radius))) })
                 }
                 translate(waitBox.left - stage.photo.left * k, waitBox.top - stage.photo.top * k)
@@ -564,7 +573,7 @@ internal fun FishScanRevealOverlay(
         val waterScaleY: Float
         val waterOffsetX: Float
         val waterOffsetY: Float
-        if (!photoOnly && frame.sceneVisible && frame.wave < 1f && wave != null) {
+        if (!photoOnly && frame.sceneVisible && frame.wave < 1f && wave?.hasField==true) {
             waterPlate = wave.surface
             waterScaleX = w / wave.w
             waterScaleY = h / wave.h
@@ -616,13 +625,22 @@ internal fun FishScanRevealOverlay(
                 val center = Offset(inkRect.center.x,inkRect.center.y)
                 if (!reduceMotion && !hidden.value && resolvedShutter != null) {
                     if(!noContour) optics.draw(this,master,local,sEl,opticalCenter,shutterRadius,
-                        stage.radius<=0f,wave?.optics) { wave?.target(lightPlan,sEl) }
-                    if (local in 4090f..<4410f && shutterRadius > 1f) draws?.record(17,sEl.toLong())
+                        stage.fillsWindow,wave?.optics) { wave?.target(lightPlan,sEl) }
+                    if (com.yujian.ai.recognition.ui.BuildConfig.DEBUG && !noContour &&
+                        local in 3448f..4090f && optics.lastRay!=null) {
+                        V131.note(stage.owner.attempt,"launches" to optics.launches,
+                            "lightOriginPx" to optics.lastRay?.origin,"lightGoalPx" to optics.lastRay?.goal,
+                            "lightHeadPx" to optics.lastHead,"arrivalDrawS" to optics.arrivedAt)
+                    }
+                    if (local in 4090f..<4410f && shutterRadius > 1f)
+                        draws?.record(17,sEl.toLong(),Rect(opticalCenter.x-shutterRadius,opticalCenter.y-shutterRadius,
+                            opticalCenter.x+shutterRadius,opticalCenter.y+shutterRadius))
                     if (pieces.draw(drawContext.canvas.nativeCanvas,resolvedShutter.asAndroidBitmap(),local,
                         opticalCenter,shutterRadius,center,inkDrawW,inkDrawH,inkAsset.strokes))
                         draws?.record(18,sEl.toLong())
-                    FishLeapR1.draw(this,local,opticalCenter,shutterRadius,center,inkDrawW,inkDrawH,inkAsset.strokes) { gold ->
-                        draws?.record(if (gold) 16 else 10,sEl.toLong())
+                    FishLeapR1.draw(this,local,opticalCenter,shutterRadius,center,inkDrawW,inkDrawH,inkAsset.strokes) { gold,at,extent,alpha ->
+                        draws?.record(if (gold) 16 else 10,sEl.toLong(),
+                            Rect(at.x-extent,at.y-extent,at.x+extent,at.y+extent),alpha)
                     }
                 }
             }
@@ -686,10 +704,10 @@ internal fun FishScanRevealOverlay(
                 drawInkName(
                     inkAsset, center.x, center.y, inkDrawW, inkDrawH, frame.rScaledMs, 1f,
                     haloAlpha = if(local!=null) photoInkRim(inkCoat.darkInk(photoOnly,realmOut),realH) else 4f * cardEase * (1f - cardEase) * R13.glow(sEl),
-                ).also { if(it) draws?.record(11,sEl.toLong()) }
+                ).also { if(it) draws?.record(11,sEl.toLong(),inkRect) }
             } && frame.rScaledMs >= 360f && (local == null || local >= 5430f)
         if (completeInk) {
-            draws?.record(12,sEl.toLong())
+            draws?.record(12,sEl.toLong(),inkRect,1f)
             if (inkSent.compareAndSet(false,true)) onInkDrawn(center)
             if (photoReturnShaderDrawn && frame.transition >= 1f && finalSent.compareAndSet(false,true)) onFinalDrawn()
         }
@@ -731,7 +749,7 @@ internal fun FishScanRevealOverlay(
             if(!photoOnly && frame.fishScale>1f && frame.sceneVisible) draws?.record(8,sEl.toLong())
             if(frame.transition>0f && completeInk) draws?.record(13,sEl.toLong())
             if(frame.transition>=1f && completeInk && photoReturnShaderDrawn) draws?.record(15,sEl.toLong())
-            draws?.submitted=sEl.toLong()
+            draws?.submit(sEl.toLong(),stage.viewport)
         }
     }
 }

@@ -963,12 +963,12 @@ internal class ScanPlate private constructor(
         val paint = Paint(Paint.FILTER_BITMAP_FLAG)
         val rect = RectF(dst.left, dst.top, dst.right, dst.bottom)
         if (stage.radius>0f) {
-            drawFlowFrame(canvas,bitmap,rect,stage.radius,requireNotNull(surround))
+            drawFlowFrame(canvas,bitmap,rect,stage.plane.clipRadius,requireNotNull(surround))
             return
         }
         val v = stage.viewport
         val hasEdges = edges.width > 1 && edges.height > 1 && !edges.isRecycled
-        val featherPx = if (hasEdges) (6f * stage.unit * (dst.width / stage.photo.width.coerceAtLeast(1f))).coerceAtLeast(1f) else 0f
+        val featherPx = if (hasEdges && !stage.fillsWindow) (6f * stage.unit * (dst.width / stage.photo.width.coerceAtLeast(1f))).coerceAtLeast(1f) else 0f
         if (hasEdges) {
             val edgesDst = if (dst == stage.photo) {
                 RectF(0f, 0f, v.width, v.height)
@@ -1006,7 +1006,7 @@ internal class ScanPlate private constructor(
         val prior = stage.owner
         if (prior.image != owner.image || prior.sha != owner.sha || prior.version != owner.version ||
             stage.protection != null) return null
-        val next = ScanProjection.flow(owner, stage.viewport, stage.sourceWidth, stage.sourceHeight)
+        val next = ScanProjection.bind(owner,stage.sourceWidth,stage.sourceHeight,stage.plane)
         if(next.radius>0f && surround==null || next.plane!=stage.plane) return null
         return ScanPlate(next, edges, frozen,surround)
     }

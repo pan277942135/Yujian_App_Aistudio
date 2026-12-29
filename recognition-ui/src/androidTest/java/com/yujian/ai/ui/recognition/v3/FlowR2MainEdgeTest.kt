@@ -31,13 +31,13 @@ class FlowR2MainEdgeTest {
                 val old=IntArray(w*h)
                 val now=IntArray(w*h)
                 val peaks=mutableListOf<Int>()
-                val r=stage.radius
+                val r=stage.plane.clipRadius
                 val box=stage.photo
                 val prefix="$w-$pw-$ph"
                 val inner=BooleanArray(w*h) { i ->
                     val dx=max(0f,abs(i%w+.5f-box.center.x)-box.width/2+r)
                     val dy=max(0f,abs(i/w+.5f-box.center.y)-box.height/2+r)
-                    dx*dx+dy*dy<r*r
+                    if (r==0f) dx==0f && dy==0f else dx*dx+dy*dy<r*r
                 }
                 for(s in listOf(0,1720,4810,5450)) {
                     canvas.drawColor(0xff06373c.toInt())
@@ -60,9 +60,9 @@ class FlowR2MainEdgeTest {
                         image.compress(Bitmap.CompressFormat.PNG,100,it)
                     }
                     assertEquals(0,inside)
-                    assertEquals(r>0 && s<5450,outside>0)
+                    assertEquals(renderer!=null && s<5450,outside>0)
                 }
-                if(r>0) assertEquals(3,peaks.distinct().size)
+                if(renderer!=null) assertEquals(3,peaks.distinct().size)
                 image.recycle()
             }
         }

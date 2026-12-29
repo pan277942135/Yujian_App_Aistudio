@@ -64,7 +64,7 @@ internal object NaturalFraming {
             if (!fill && dst.height>area.height+.01f) continue
             val next=base.framed(dst, ScanProtection(base.owner,base.viewport,normalized,dst.top,protectMotion),radius)
             if (fill) return next
-            if (margin==0f) continue
+            if (!next.retains(normalized)) continue
             if (best==null || best.photo.width<dst.width) best=next
         }
         return best ?: base

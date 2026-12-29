@@ -94,6 +94,25 @@ class FishContourDistanceField(
     }
 
     companion object {
+        // A low-memory fallback for decorative water only. The verified foreground
+        // and all subject, edge and optical decisions remain at native resolution.
+        private fun localDistances(inside:BooleanArray,w:Int,h:Int):FloatArray {
+            val d=FloatArray(inside.size) { if (inside[it]) 0f else (w+h).toFloat() }
+            for (i in d.indices) {
+                if (i%w>0) d[i]=minOf(d[i],d[i-1]+1f)
+                if (i>=w) d[i]=minOf(d[i],d[i-w]+1f)
+                if (i>=w && i%w>0) d[i]=minOf(d[i],d[i-w-1]+1.4142f)
+                if (i>=w && i%w<w-1) d[i]=minOf(d[i],d[i-w+1]+1.4142f)
+            }
+            for (i in d.lastIndex downTo 0) {
+                if (i%w<w-1) d[i]=minOf(d[i],d[i+1]+1f)
+                if (i+w<d.size) d[i]=minOf(d[i],d[i+w]+1f)
+                if (i+w<d.size && i%w>0) d[i]=minOf(d[i],d[i+w-1]+1.4142f)
+                if (i+w<d.size && i%w<w-1) d[i]=minOf(d[i],d[i+w+1]+1.4142f)
+            }
+            return d
+        }
+
         /** Exact B05 nonlinear wave progression `q = 0.16 * p + 0.84 * p^2`. */
         fun waveCurveQ(p: Float): Float {
             val x = p.coerceIn(0f, 1f)
@@ -133,6 +152,7 @@ class FishContourDistanceField(
             viewportHeight: Float,
             stageNormRect: Rect,
             maxDim: Int = 160,
+            compact:Boolean=false,
         ): FishContourDistanceField? {
             if (!assets.contour.isComplete() || viewportWidth <= 1f || viewportHeight <= 1f) return null
             val aspect = viewportWidth / viewportHeight
@@ -184,7 +204,7 @@ class FishContourDistanceField(
             val cx = sumX / count
             val cy = sumY / count
 
-            val distPx = computeExactDistanceTransform(inside, fw, fh)
+            val distPx = if (compact) localDistances(inside,fw,fh) else computeExactDistanceTransform(inside, fw, fh)
             val diag = sqrt((fw * fw + fh * fh).toFloat()).coerceAtLeast(1f)
             val distNorm = FloatArray(n)
             val angles = FloatArray(n)

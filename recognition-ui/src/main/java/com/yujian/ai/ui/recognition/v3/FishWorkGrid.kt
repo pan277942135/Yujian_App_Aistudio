@@ -70,12 +70,40 @@ internal class FishWorkGrid private constructor(
         return out
     }
 
+    /** Review only the delivered copy. The edit grid is never evidence that a
+     * native fin edge or cleaned contact actually survived the final transfer. */
+    fun acceptsEndpoint(image:Bitmap,before:IntArray,after:IntArray,contact:Contact?,
+                        expired:()->Boolean):Boolean {
+        if (image.width!=sourceWidth || image.height!=sourceHeight || image.isRecycled ||
+            before.size!=width*height || after.size!=before.size ||
+            contact!=null && contact.mask.size!=before.size) return false
+        val row=IntArray(sourceWidth)
+        for (y in 0 until sourceHeight) {
+            if (y%32==0 && expired()) return false
+            val work=workY(y)
+            val centerRow=sourceY(work)==y
+            val offset=work*width
+            image.getPixels(row,0,sourceWidth,0,y,sourceWidth,1)
+            for (x in row.indices) {
+                val u=workX(x)
+                val i=offset+u
+                val edited=before[i]!=after[i]
+                if (!edited && (!centerRow || sourceX(u)!=x)) continue
+                val actual=row[x]
+                if (actual ushr 24!=after[i] ushr 24) return false
+                if (contact!=null && contact.mask[i] && before[i]<0 && actual<0 &&
+                    (actual==before[i] || Contact.skin(actual))) return false
+            }
+        }
+        return true
+    }
+
     companion object {
         const val PIXELS = 380_000L
         const val PADDED = 600_000L
         // Includes a full-resolution RGBA endpoint and its lossless encoding staging.
         const val MAX_SOURCE = 8_000_000L
-        fun choose(w: Int,h: Int,sourceBlur: Float): FishWorkGrid? {
+        fun choose(w: Int,h: Int,sourceBlur: Float,forMotion:Boolean=false): FishWorkGrid? {
             if (w <= 0 || h <= 0 || w.toLong()*h > MAX_SOURCE ||
                 !sourceBlur.isFinite() || sourceBlur < 0) return null
             val longest = max(w,h)
@@ -97,8 +125,8 @@ internal class FishWorkGrid private constructor(
                 }
                 result = size(low)
             }
-            return result?.takeIf { min(it.width,it.height)>=24 && longest<=16384 }
+            return result?.takeIf { min(it.width,it.height)>=(if (forMotion) 1 else 24) && longest<=16384 }
         }
-        fun forSpec(s: RealmSpec) = choose(s.cut.width.toInt(),s.cut.height.toInt(),24*s.unit/s.rawScale)
+        fun forSpec(s: RealmSpec) = choose(s.cut.width.toInt(),s.cut.height.toInt(),24*s.unit/s.rawScale,forMotion=true)
     }
 }

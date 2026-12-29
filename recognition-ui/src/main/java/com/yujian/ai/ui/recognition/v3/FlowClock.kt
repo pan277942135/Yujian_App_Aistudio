@@ -54,14 +54,70 @@ internal class FlowClock(start:Long, private val duration:Int, turnMs:Int=640) {
 }
 
 /** Canvas observations, scoped to this composition. No image, account or file identifiers. */
-internal class FlowDraws {
+internal class FlowDraws(private val watch:RevealWatch?=null) {
+    var serial=0L
+        private set
+    var submittedView:ScanViewport?=null
+        private set
     var submitted=-1L
+        private set
+    private var current:ScanViewport?=null
+    private var epoch=0
+    private var at=0L
+    private var area=androidx.compose.ui.geometry.Rect.Zero
+    private val marks=Array(19) { arrayOfNulls<Mark>(3) }
+    private val observations=IntArray(19)
+    private val history=Array(19) { ArrayList<Mark>(16) }
+    private data class Mark(val s:Long,val wall:Long,val epoch:Int,
+        val bounds:androidx.compose.ui.geometry.Rect,val alpha:Float?,val clip:Boolean)
+    fun begin(view:ScanViewport,visible:androidx.compose.ui.geometry.Rect) {
+        if (view!=current) {
+            epoch++
+            current=view
+        }
+        at=android.os.SystemClock.uptimeMillis()
+        area=visible
+    }
+    fun submit(s:Long,view:ScanViewport) {
+        submittedView=view
+        submitted=s
+        serial++
+        watch?.draw()
+    }
+    fun report(key:String) {
+        if (!com.yujian.ai.recognition.ui.BuildConfig.DEBUG) return
+        for (i in marks.indices) if (observations[i]>0)
+            V131.note(key,"draw.$i" to marks[i].joinToString(),"samples.$i" to observations[i])
+        V131.note(key,"occlusion" to "UNKNOWN","screen" to "UNKNOWN","drawUnits" to "logicalMs uptimeMs px alpha")
+    }
     var prelude=-1L
     private val first=LongArray(19){-1L}
     private val last=LongArray(19)
     private val count=IntArray(19)
-    fun record(index:Int,ms:Long) {
+    fun record(index:Int,ms:Long,bounds:androidx.compose.ui.geometry.Rect=area,alpha:Float?=null) {
         if(first[index]>=0 && last[index]==ms) return
+        if (com.yujian.ai.recognition.ui.BuildConfig.DEBUG && !bounds.isEmpty && alpha!=0f) {
+            val window=current?.window ?: area
+            val exposed=bounds.intersect(window)
+            if (!exposed.isEmpty) {
+                val m=Mark(ms,at,epoch,exposed,alpha,exposed!=bounds)
+                val slots=marks[index]
+                if (slots[0]==null) slots[0]=m
+                // Keep at most 16 actual interior observations per action. Thin
+                // the past evenly, without ever synthesizing a middle pose.
+                val samples=history[index]
+                val n=observations[index]
+                val prior=slots[2]
+                if (prior!=null && n>1) {
+                    if (samples.size==16) for (j in 15 downTo 1 step 2) samples.removeAt(j)
+                    if (n<=16 || n%Integer.highestOneBit(n/8)==0) samples.add(prior)
+                    val goal=(requireNotNull(slots[0]).s+ms)/2
+                    slots[1]=samples.minByOrNull { kotlin.math.abs(it.s-goal) }
+                }
+                slots[2]=m
+                observations[index]++
+            }
+        }
         if(first[index]<0) first[index]=ms
         last[index]=ms
         count[index]++

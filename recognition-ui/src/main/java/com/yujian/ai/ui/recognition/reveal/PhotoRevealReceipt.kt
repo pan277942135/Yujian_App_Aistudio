@@ -14,7 +14,8 @@ data class PhotoRevealReceipt(
     val finalDraw: Long,
     val formDraw: Long,
 ) {
-    fun valid() = image.isNotBlank() && photoSha.matches(Regex("[a-fA-F0-9]{64}")) &&
+    fun valid() = key.recognitionSessionId.isNotBlank() && key.recognitionAttemptId.isNotBlank() &&
+        image.isNotBlank() && photoSha.matches(Regex("[a-fA-F0-9]{64}")) &&
         version >= 0 && species.isNotBlank() && name.isNotBlank() && noContour(terminal) &&
         photoDraw > 0 && inkDraw >= photoDraw && finalDraw >= inkDraw && formDraw >= photoDraw
 

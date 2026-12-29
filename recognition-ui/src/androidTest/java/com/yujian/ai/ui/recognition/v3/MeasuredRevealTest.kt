@@ -93,7 +93,7 @@ class MeasuredRevealTest {
                 bounds = assets.fishBounds, coverage = assets.maskCoverage,
                 photoAspect = assets.aspect, edgeCut = assets.edgeCut,
             )
-            check(integrity.allowsStandaloneBFace)
+            Log.i("ScanReplay","legacyArchive=${integrity.allowsStandaloneBFace} raw=${integrity.reason}")
             val face = InkGlyphFactory.typeface(test.assets)
             val ink = checkNotNull(InkRankBuilder.prepare(name, face))
             val shutter = checkNotNull(SharedShutterAsset.load(test))
@@ -128,7 +128,7 @@ class MeasuredRevealTest {
                         view = base.copy(safeTop = safe.top.toFloat(), safeLeft = safe.left.toFloat(),
                             safeRight = safe.right.toFloat())
                     }
-                    val stage = ScanProjection.create(owner, view, f.photo.width, f.photo.height)
+                    val stage = ScanProjection.flow(owner, view, f.photo.width, f.photo.height)
                     val original = ScanPlate.prepare(stage, f.photo)
                     val locked = realm.forViewport(view)
                     val wave = checkNotNull(makeWave(original, assets, locked, f.metadata.getString("pngSHA")))

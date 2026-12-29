@@ -98,7 +98,7 @@ internal class Contact(val mask:BooleanArray, val promptHit:Boolean) {
 /** Independent 64-section check in the original M0 axis frame. */
 internal object DorsalVote {
     data class Result(val side:Int, val turn:Float?, val trace:String, val eye:Offset?=null,
-                      val nose:Offset?=null, val neck:Offset?=null, val back:Offset?=null)
+                      val nose:Offset?=null, val neck:Offset?=null, val back:Offset?=null, val conflict:Boolean=false)
     fun turn(head:Offset,side:Int):Float {
         val angle=atan2(head.y,head.x)
         val delta=(if(side<0) 0f else PI.toFloat())-angle
@@ -184,11 +184,11 @@ internal object DorsalVote {
         val side=.62f*(gradient/45f).coerceIn(-1f,1f)+.38f*(offset*eyeScore/.13f).coerceIn(-1f,1f)
         val dorsal=if(side>0) 1 else -1
         val good=score(false); val opposite=score(true)
-        val ok=good>.5f && good-opposite>.13f && eyeScore>.13f && abs(side)>.17f &&
-            !(gradient*offset<0 && abs(gradient)>18 && abs(offset)>.1f)
+        val conflict=opposite>good+.13f || gradient*offset<0 && abs(gradient)>18 && abs(offset)>.1f && eyeScore>.13f
+        val ok=good>.5f && good-opposite>.13f && eyeScore>.13f && abs(side)>.17f && !conflict
         val neck=(7..14).minBy { span(it) }
         return Result(dorsal,if(ok) turn(head,dorsal) else null,
             "head=$head scores=$good/$opposite gradient=$gradient eye=$offset side=$side",
-            eye,point(62,mid(62)),point(neck,mid(neck)),point(32,mid(32)+dorsal*span(32)*.45f))
+            eye,point(62,mid(62)),point(neck,mid(neck)),point(32,mid(32)+dorsal*span(32)*.45f),conflict)
     }
 }

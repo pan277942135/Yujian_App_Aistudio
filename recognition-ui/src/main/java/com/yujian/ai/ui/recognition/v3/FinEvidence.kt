@@ -156,6 +156,7 @@ internal object TrunkEvidence {
     fun inspect(p: BodyProfile, raw: IntArray, previous: SwimEvidence.Decision?): Pose? {
         val n = p.length
         val thick = p.thickness
+        if (previous?.reason in setOf("TAIL_CONFLICT","EYE_CONFLICT","BODY_DISCONTINUOUS","BODY_NARROW_OR_BROKEN","POSE_CURVED")) return null
         if (thick < 64 || n !in 2*thick..6*thick || raw.size != p.width*p.height) return null
         val a = FinEvidence.iris(p, raw, raw, false)
         val b = FinEvidence.iris(p, raw, raw, true)
@@ -212,10 +213,15 @@ internal object TrunkEvidence {
 
     /** Certify a natural recess only when the original scene continues right through it.
      * Check the full exterior to the crop boundary, not just two similar colours at the rim. */
-    fun natural(p:BodyProfile, raw:IntArray, source:IntArray, gaps:List<BodyProfile.Gap>):Boolean {
-        if (gaps.isEmpty() || gaps.size>8) return false
+    fun natural(p:BodyProfile, raw:IntArray, source:IntArray, gaps:List<BodyProfile.Gap>,
+                reject: (String) -> Unit = {}):Boolean {
+        fun fail(reason:String):Boolean {
+            reject(reason)
+            return false
+        }
+        if (gaps.isEmpty() || gaps.size>8) return fail("COUNT=${gaps.size}")
         for (g in gaps) {
-            if (g.depth>p.thickness/3 || g.right-g.left>p.thickness) return false
+            if (g.depth>p.thickness/3 || g.right-g.left>p.thickness) return fail("SHAPE=${g.side}/${g.left}/${g.right}/${g.depth}")
             var tested=0
             var run=0
             var anomalies=0
@@ -226,27 +232,30 @@ internal object TrunkEvidence {
                 val target=p.target(g,x)
                 if ((target-edge)*g.side<=0) continue
                 val outer=if(g.side>0) p.cross-1 else 0
-                if (abs(outer-edge)<4) return false
+                if (abs(outer-edge)<4) return fail("MARGIN@$x/${abs(outer-edge)}")
                 // Anchor the background outside the silhouette. A thin ray may
                 // extend past the segmentation boundary, so the first exterior
                 // pixel is not a reliable colour reference. Inspect every pixel.
                 val background=source[p.index(x,outer)]
-                if (lastBackground?.let { BodyRepair.distance(it,background)>40 }==true) return false
+                val jump=lastBackground?.let { BodyRepair.distance(it,background) } ?: 0
+                if (jump>40) return fail("OUTER_RGB@$x/${abs(outer-edge)}/$jump>40")
                 lastBackground=background
                 var width=0
                 for (offset in 1..abs(outer-edge)) {
                     val i=p.index(x,edge+offset*g.side)
-                    if (raw[i]<0 || Contact.skin(source[i])) return false
+                    if (raw[i]<0) return fail("FOREGROUND@$x/$offset")
+                    if (Contact.skin(source[i])) return fail("SKIN@$x/$offset")
                     exterior++
-                    if (BodyRepair.distance(background,source[i])<=100) continue
-                    if (offset>p.thickness/8 || ++width>p.thickness/20) return false
+                    val delta=BodyRepair.distance(background,source[i])
+                    if (delta<=100) continue
+                    if (offset>p.thickness/8 || ++width>p.thickness/20) return fail("RAY_RGB@$x/$offset/$delta>100")
                     anomalies++
                 }
                 run=if (width>2) run+1 else 0
-                if (run>p.thickness/20) return false
+                if (run>p.thickness/20) return fail("RUN@$x/$run")
                 tested++
             }
-            if(tested<3 || anomalies*20>exterior) return false
+            if(tested<3 || anomalies*20>exterior) return fail("EXTERIOR=$tested/$anomalies/$exterior")
         }
         return true
     }
