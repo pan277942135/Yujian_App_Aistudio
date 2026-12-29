@@ -4,16 +4,16 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "3cbb10dc59a0ffe5fa3dc393818d930b986076b5",
+  "control_plane_revision": "f6a3d3cc3efc631b18a2199723eb6aa20f2d31b2",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "CAPTURE_R27_MAIN_CANDIDATE",
+  "stage": "CAPTURE_R27_NATURAL_R1_MAIN_CANDIDATE",
   "status": "VALIDATING",
-  "source_sha": "3cbb10dc59a0ffe5fa3dc393818d930b986076b5",
-  "checkpoint_updated_at": "2026-12-29T04:09:28Z",
-  "next_action": "Confirm main and Android CI trigger. FLOW_R2 remains in JOINT_DIAGNOSIS. No fourth round or release. Preserve prior blockers, service readbacks, independent QA and Huawei verification.",
+  "source_sha": "f6a3d3cc3efc631b18a2199723eb6aa20f2d31b2",
+  "checkpoint_updated_at": "2026-12-29T06:26:42Z",
+  "next_action": "Verify the main push and APK workflow trigger. Retain FLOW_R2 JOINT_DIAGNOSIS and all failure budgets. No fourth round or release. See docs/reports/CAPTURE_R27_NATURAL_R1/RETEST.md.",
   "dependencies": [],
   "blockers": [
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -24,9 +24,9 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "3cbb10dc59a0ffe5fa3dc393818d930b986076b5",
+    "exact_head": "f6a3d3cc3efc631b18a2199723eb6aa20f2d31b2",
     "status": "VALIDATING",
-    "stage": "CAPTURE_R27_MAIN_CANDIDATE"
+    "stage": "CAPTURE_R27_NATURAL_R1_MAIN_CANDIDATE"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -4993,6 +4993,82 @@
       "acceptance": "NOT_READY",
       "release": false,
       "pending": "DEV5 3 rounds preserved. FLOW_R2 3/5 used. Service, independent QA and Huawei verification pending."
+    },
+    "CAPTURE_R27_NATURAL_R1_MAIN_CANDIDATE": {
+      "authority": "将关键交付件和代码合入main。仅授权本次代码及交付件合入，不恢复正式轮次，不签署验收。",
+      "reference": "pan277942135/Yujian_Visual_QA@d14e1413cc4ea663150f5219ad90a2eb31843ab4 CAPTURE_R27_NATURAL_R1/START.md",
+      "base": "f177361236e1d5aef5ee0c42e2dcb2b6483ba168",
+      "previous_source": "3cbb10dc59a0ffe5fa3dc393818d930b986076b5",
+      "source_sha": "8c7f8905c484b0029f13d5c702f8bfda66330c13",
+      "tree": "dfcf0ea06f21d251bf37f0cba45097fac3fdee05",
+      "patch_sha256": "025bdbc39f9f0bba7d69b33dc86e707ae6deb3df6587d2cde6e68786e129dbbc",
+      "delivery_sha": "f6a3d3cc3efc631b18a2199723eb6aa20f2d31b2",
+      "delivery": "docs/reports/CAPTURE_R27_NATURAL_R1",
+      "delivery_manifest_sha256": "5c19cdf7ae206350c6dc2e5071ff5fe5bf2aa5a7042abf8270ed3712dbdbf03b",
+      "scope": "34 files including six additions. Capture framing, timing, motion, handoff and configuration changes.",
+      "tests": {
+        "tests": 1660,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "lintDebug": {
+        "errors": 0,
+        "warnings": 102
+      },
+      "local_debug_sha256": "7727a77514274a1239a76843124b5097b52ebfb072f576d679f457130505ccaf",
+      "local_androidTest_sha256": "8a1c751d36cccc0ba0d4dd55013628856b2bb0a64f1b8b281c581e6081f79a69",
+      "targeted": {
+        "combinations": 45,
+        "samples": 380,
+        "edgeChecks": 40,
+        "pairedInputs": 13,
+        "confirmedHighConfidence": 12,
+        "routeOnly": {
+          "BLOCKED": 23,
+          "PASS": 4
+        },
+        "fullVisual": {
+          "BLOCKED": 27
+        }
+      },
+      "functional": {
+        "round": 3,
+        "PASS": 6,
+        "FAIL": 2,
+        "BLOCKED": 51,
+        "NOT_RUN": 0,
+        "total": 59,
+        "feedback23_PASS": 2,
+        "P0of8_PASS": 1,
+        "blocked_to_pass": 3,
+        "failed_to_blocked": 2,
+        "open_ids": [
+          "BODY",
+          "EMPTY",
+          "FLIGHT",
+          "INK_R27",
+          "PACE",
+          "PROFILE",
+          "TURN"
+        ],
+        "net_pct": 0.0,
+        "decision": "JOINT_DIAGNOSIS",
+        "reasons": [
+          "NO_DECREASE",
+          "FAILURE_BUDGET"
+        ]
+      },
+      "failed_cases": [
+        "D07",
+        "Q06"
+      ],
+      "plan_sha256": "faf1f838835bcb3551c496d18a0c9ceb07aef7a6f82b47a0753b6fe2d2e838db",
+      "ledger_sha256": "9f71e11585f5efa1ab16dce8cdd80dfb5da7e5692281f5cf09bc1e26e1ac0aec",
+      "available_to_start": 0,
+      "acceptance": "NOT_READY",
+      "release": false,
+      "pending": "Formal 3/5, no fourth round. Natural B/C/F/G/H, D07/Q06, services, independent QA and Huawei device verification remain open."
     }
   },
   "round_01_compile_fix_02": {
