@@ -4,16 +4,16 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "f6a3d3cc3efc631b18a2199723eb6aa20f2d31b2",
+  "control_plane_revision": "2a843f108c90af071d5a657e3d2d656c1a87dbc6",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "CAPTURE_R27_NATURAL_R1_MAIN_CANDIDATE",
+  "stage": "DETAIL_FIX_01_MAIN_CANDIDATE",
   "status": "VALIDATING",
-  "source_sha": "f6a3d3cc3efc631b18a2199723eb6aa20f2d31b2",
-  "checkpoint_updated_at": "2026-12-29T06:26:42Z",
-  "next_action": "Verify the main push and APK workflow trigger. Retain FLOW_R2 JOINT_DIAGNOSIS and all failure budgets. No fourth round or release. See docs/reports/CAPTURE_R27_NATURAL_R1/RETEST.md.",
+  "source_sha": "2a843f108c90af071d5a657e3d2d656c1a87dbc6",
+  "checkpoint_updated_at": "2026-12-29T07:32:08Z",
+  "next_action": "Verify main and Android CI artifacts. Preserve all historical stops including FLOW_R2. No fourth round, independent acceptance or release. See docs/reports/DETAIL_FIX_01/REPORT.md.",
   "dependencies": [],
   "blockers": [
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -24,9 +24,9 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "f6a3d3cc3efc631b18a2199723eb6aa20f2d31b2",
+    "exact_head": "2a843f108c90af071d5a657e3d2d656c1a87dbc6",
     "status": "VALIDATING",
-    "stage": "CAPTURE_R27_NATURAL_R1_MAIN_CANDIDATE"
+    "stage": "DETAIL_FIX_01_MAIN_CANDIDATE"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -5069,6 +5069,40 @@
       "acceptance": "NOT_READY",
       "release": false,
       "pending": "Formal 3/5, no fourth round. Natural B/C/F/G/H, D07/Q06, services, independent QA and Huawei device verification remain open."
+    },
+    "DETAIL_FIX_01_MAIN_CANDIDATE": {
+      "authority": "用户明确最多三轮，无论达标与否均更新 Main，同步提交未达标原因。",
+      "reference": "pan277942135/Yujian_Visual_QA@a91eff021f4b97ac96af8881f212b16a85c81202 DETAIL_FIX_01/START.txt",
+      "base": "9dd0169969f6e241b91d06e1b032386e5bb7339e",
+      "previous_source": "f6a3d3cc3efc631b18a2199723eb6aa20f2d31b2",
+      "source_sha": "2a843f108c90af071d5a657e3d2d656c1a87dbc6",
+      "tree": "5fc9f5e97a43041c8415bcb93e0a3a7dad1d5ea6",
+      "patch_sha256": "375687f53a821543515d6b2e66e936a6bb8eddb75e72b1f7391ccce26fdb92bb",
+      "delivery_sha": "2a843f108c90af071d5a657e3d2d656c1a87dbc6",
+      "delivery": "docs/reports/DETAIL_FIX_01/",
+      "scope": "Detail UI, full and direct editing, measured viewport and input, isolation and device regression tests.",
+      "tests": {
+        "tests": 1666,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "lintDebug": "0 errors, 104 warnings",
+      "local_debug_sha256": "26c94549bbe86416b3137e1edda9364e857b6745f6db038d79175f4747703dfe",
+      "local_androidTest_sha256": "46d8d0cbb81382925b71194c42c9aa9893e4b423a100dc5f8d8c7522977fb0f6",
+      "functional": "JOINT_DIAGNOSIS",
+      "counts": {
+        "PASS": 20,
+        "FAIL": 6,
+        "BLOCKED": 2,
+        "NOT_RUN": 0
+      },
+      "plan_sha256": "5979a12efa39ff4e77253b9f3c858773ccbf7af4055fad2323576cde88c17d0d",
+      "ledger_sha256": "4f240cb233597572f50547049b691ec44178ca261bab05361d6050775a43a68f",
+      "available_to_start": 0,
+      "acceptance": "NOT_READY",
+      "release": false,
+      "pending": "3/3. No extra runs. Existing FLOW_R2 JOINT_DIAGNOSIS unchanged. Independent QA and Huawei pending."
     }
   },
   "round_01_compile_fix_02": {
