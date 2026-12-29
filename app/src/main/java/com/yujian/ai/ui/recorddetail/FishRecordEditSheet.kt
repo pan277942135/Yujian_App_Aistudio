@@ -26,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Icon
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Text
@@ -174,8 +176,15 @@ fun rememberRecordEditor(
     val speciesInvalid = speciesName.isBlank() ||
         (speciesId != ManualSpeciesId && speciesOptions.none { it.id == speciesId })
     val saveEnabled = !saving && !placeOverflow && !speciesInvalid && !dateError && !lengthInvalid && !weightInvalid
+    val imeVisible = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
     val requestDismiss: () -> Unit = {
-        if (pad != null) pad = null else if (dirty) discardConfirm = true else onDismiss()
+        when {
+            saving -> Unit
+            pad != null -> pad = null
+            imeVisible -> { focus.clearFocus(); keyboard?.hide() }
+            dirty -> discardConfirm = true
+            else -> onDismiss()
+        }
     }
 
     val openTimePicker: () -> Unit = {
@@ -208,7 +217,7 @@ fun rememberRecordEditor(
         ).show()
     }
 
-    BackHandler(enabled = !speciesSelectorVisible && !discardConfirm && !locationDialog && !saving) {
+    BackHandler(enabled = !speciesSelectorVisible && !discardConfirm && !locationDialog) {
         requestDismiss()
     }
     val requester = remember { FocusRequester() }
@@ -220,7 +229,7 @@ fun rememberRecordEditor(
             CatchEditTarget.TIME -> openTimePicker()
             CatchEditTarget.LOCATION -> { keyboard?.hide(); locationDialog = true }
             CatchEditTarget.SPECIES -> { keyboard?.hide(); speciesSelectorVisible = true }
-            CatchEditTarget.STORY -> Unit
+            CatchEditTarget.STORY -> focusStory = true
             CatchEditTarget.ALL -> Unit
         }
     }
@@ -279,7 +288,7 @@ fun rememberRecordEditor(
                 val draft = CatchRecordEditDraft(
                     id, speciesName.trim(), capturedAt, length.toFloatOrNull(), weight.toFloatOrNull(), location, story,
                 )
-                if (runCatching { onSave(draft) }.getOrDefault(false)) {
+                if (runCatching { onSave(draft) }.getOrDefault(false) && places.currentOwnerKey() == placeOwner) {
                     keyboard?.hide()
                     onDismiss()
                 } else {
@@ -339,7 +348,7 @@ fun rememberRecordEditor(
 
         },
         note = {
-            LaunchedEffect(initialTarget) {
+            LaunchedEffect(focusStory) {
                 if (focusStory) { requester.requestFocus(); focusStory = false }
             }
             StoryEditor(

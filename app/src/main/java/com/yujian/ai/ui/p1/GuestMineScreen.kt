@@ -61,7 +61,8 @@ fun GuestMineScreen(
     onOpenAbout: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val registration = LegalDocumentCatalog.registrationAvailable
+    val capabilities = LocalFlowR2VisualServices.current
+    val registration = capabilities.registerAndSync(LegalDocumentCatalog.registrationAvailable)
     val reduced = com.yujian.ai.ui.designsystem.motion.rememberYuJianReduceMotion()
     val entrance = remember { androidx.compose.animation.core.Animatable(if (reduced) 1f else 0f) }
     val wave = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -126,6 +127,12 @@ fun GuestMineScreen(
                 }
             }
 
+            if (localCatchCount == 0) {
+                item(key = "guest_login") {
+                    R3PrimaryButton(text = "登录已有账号", onClick = onLoginAndSync, highlightArc = false,
+                        modifier = Modifier.fillMaxWidth().testTag("guest_mine_login"))
+                }
+            }
             if (localCatchCount > 0) {
                 item(key = "guest_sync_card") {
                     Column(
@@ -171,13 +178,13 @@ fun GuestMineScreen(
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
-                                    text = "$localCatchCount 条鱼获只存在这台手机上",
+                                    text = "这台手机上有 $localCatchCount 条鱼获",
                                     color = P1Colors.InkPrimary,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                Text(
-                                    text = "同步后，换手机登录同一账号就能看到。",
+                                if (capabilities.sync.ready) Text(
+                                    text = "同步后，换手机也能查看",
                                     color = P1Colors.InkSecondary,
                                     fontSize = 13.sp,
                                     lineHeight = 18.sp,
@@ -192,9 +199,9 @@ fun GuestMineScreen(
                                 .fillMaxWidth()
                                 .testTag(if (registration) "guest_mine_register" else "guest_mine_login"),
                         )
-                        if (!registration) Text("暂未开放注册", color = P1Colors.InkSecondary,
+                        if (!LegalDocumentCatalog.registrationAvailable || capabilities.registration.state == FlowR2VisualState.UNAVAILABLE) Text("暂未开放注册", color = P1Colors.InkSecondary,
                             modifier = Modifier.align(Alignment.CenterHorizontally))
-                        else Box(
+                        if (registration) Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)

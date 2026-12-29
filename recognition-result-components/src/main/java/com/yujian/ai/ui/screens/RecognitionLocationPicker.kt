@@ -56,6 +56,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.material3.Switch
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -94,17 +95,24 @@ fun ResultLocationPickerSheet(
     var input by remember(ownerKey, value) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(value)) }
     val query = DeltaPlace.clean(input.text)
     val valid = input.composition == null && DeltaPlace.valid(query)
-    var invalidChoice by remember { mutableStateOf(false) }
+    var dismissed by remember(ownerKey) { mutableStateOf(false) }
+    fun dismiss() {
+        if (dismissed) return
+        dismissed = true
+        onDismiss()
+    }
+    var invalidChoice by remember(ownerKey) { mutableStateOf(false) }
     fun choose(place: RecognitionPlace) {
-        if (input.composition != null) return
+        if (dismissed || input.composition != null || store.currentOwnerKey() != ownerKey) return
         invalidChoice = !DeltaPlace.valid(place.name)
         if (!invalidChoice) onSelectPlace(place.copy(name = DeltaPlace.clean(place.name)))
     }
-    var settledQuery by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf(emptyList<RecognitionPlace>()) }
+    var settledQuery by remember(ownerKey) { mutableStateOf("") }
+    var results by remember(ownerKey) { mutableStateOf(emptyList<RecognitionPlace>()) }
     var searching by remember { mutableStateOf(false) }
     var providerError by remember { mutableStateOf(false) }
-    LaunchedEffect(query, valid, ownerKey, value) {
+    LaunchedEffect(query, valid, ownerKey, value, dismissed) {
+        if (dismissed) return@LaunchedEffect
         if (!valid || query == value) {
             settledQuery = ""
             results = emptyList()
@@ -128,7 +136,7 @@ fun ResultLocationPickerSheet(
     // A separate Dialog window may report zero navigation inset. Retain the host bounds too.
     val hostInsets = WindowInsets.safeDrawing
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = ::dismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         // Floating windows can still fit the parent frame to the status bar even
@@ -146,10 +154,18 @@ fun ResultLocationPickerSheet(
             Modifier.fillMaxSize().windowInsetsPadding(hostInsets.union(WindowInsets.safeDrawing)).imePadding(),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            val short = maxHeight < 308.dp || LocalConfiguration.current.fontScale > 1.35f
+            val scale = LocalConfiguration.current.fontScale
+            val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+            val focus = androidx.compose.ui.platform.LocalFocusManager.current
+            val imeOpen = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+            androidx.activity.compose.BackHandler(enabled = imeOpen) {
+                focus.clearFocus()
+                keyboard?.hide()
+            }
+            val short = imeOpen || maxHeight * .82f < 360.dp * scale.coerceAtLeast(1f)
             Box(Modifier.fillMaxSize().clickable(
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                indication = null, onClick = onDismiss,
+                indication = null, onClick = ::dismiss,
             ))
             Column(
                 Modifier.fillMaxWidth().heightIn(max = maxHeight * .82f)
@@ -160,7 +176,7 @@ fun ResultLocationPickerSheet(
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("钓获地点", modifier = Modifier.weight(1f), color = DeepInk, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium)
-                    YuJianTextAction(text = "取消", onClick = onDismiss, role = YuJianTextActionRole.MUTED)
+                    YuJianTextAction(text = "取消", onClick = ::dismiss, role = YuJianTextActionRole.MUTED)
                 }
                 val scrolling = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
                 Column(if (short) scrolling else Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -207,7 +223,7 @@ fun ResultLocationPickerSheet(
                         Text(label, color = WaterTeal, fontSize = 16.sp, modifier = Modifier
                         .fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
                         .background(Color(0xCFFFFFFF))
-                        .clickable(enabled = !resolving, role = Role.Button, onClick = onUseCurrentLocation)
+                        .clickable(enabled = !resolving, role = Role.Button, onClick = { if (!dismissed && store.currentOwnerKey() == ownerKey) onUseCurrentLocation() })
                         .padding(14.dp))
                     }
                     Column(if (short) Modifier else scrolling, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -247,7 +263,7 @@ fun ResultLocationPickerSheet(
                     }
                     if (!editingHistory) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("以后自动填写钓点", modifier = Modifier.weight(1f), color = DeepInk, fontSize = 16.sp)
+                            Text("自动填写钓获地点", modifier = Modifier.weight(1f), color = DeepInk, fontSize = 16.sp)
                             Switch(checked = automatic, onCheckedChange = onAutomaticChange, modifier = Modifier.testTag("recognition-location-auto"))
                         }
                         if (fromGallery) Text("拍摄地可能和当前位置不同", color = MutedInk, fontSize = 13.sp)

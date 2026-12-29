@@ -23,9 +23,15 @@ internal class PondBody(
         // Both fresh and archived M0 are already upright. Never apply EXIF a second time.
         fun heading(w:Int,h:Int,raw:IntArray, decision:SwimEvidence.Decision?, turn:Float?): Pair<Offset,Int> {
             val profile by lazy { BodyProfile(w,h,raw,robust=true) }
-            val evidence = decision ?: SwimEvidence.inspect(profile,raw)
+            val original = decision ?: SwimEvidence.inspect(profile,raw)
+            // Reopening can recover a valid axial pose only from this record's bound M0.
+            val trunk = if (decision==null) {
+                val fins = FinEvidence.inspect(profile,raw,raw,profile.gaps())
+                TrunkEvidence.inspect(profile,raw,fins.takeIf { it.axis!=null } ?: original)
+            } else null
+            val evidence = trunk?.decision ?: original
             val head = requireNotNull(evidence.axis) { evidence.reason }
-            val angle = requireNotNull(if (decision == null) DorsalVote.check(profile,raw,head).turn else turn) {
+            val angle = requireNotNull(if (decision == null) DorsalVote.check(profile,raw,head).turn ?: trunk?.turn else turn) {
                 "DORSAL_CONFLICT"
             }
             val side = if (cos(atan2(head.y,head.x)+angle)>0) -1 else 1

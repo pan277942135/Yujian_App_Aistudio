@@ -16,7 +16,7 @@ internal object FinEvidence {
 
     // A dark disk, two bright radial samples, and a distinct surrounding coat.
     // An isolated highlight, an open stripe or a silhouette edge is insufficient.
-    private fun iris(p: BodyProfile, raw: IntArray, photo: IntArray, reverse: Boolean): Int {
+    internal fun iris(p: BodyProfile, raw: IntArray, photo: IntArray, reverse: Boolean): Int {
         val scale=p.thickness
         val step=max(1,scale/90)
         val small=max(3,scale/30)
@@ -144,5 +144,110 @@ internal object FinEvidence {
         val forward=if (p.vertical) Offset(-slope,sign) else Offset(sign,-slope)
         return SwimEvidence.Decision(forward/forward.getDistance(),"IRIS_AND_PEDUNCLE",
             "$detail axisSlope=$slope natural=${gaps.size} votes=${if(reverse) "0/2" else "2/0"}")
+    }
+}
+
+/** Independent evidence on M0. No repairs or pixels from another exposure are accepted here.
+ * A flared fin can skew both the fitted axis and the width at fixed stations. Locate the
+ * actual peduncle and pupil, and take the dorsal vote only from solid trunk sections. */
+internal object TrunkEvidence {
+    data class Pose(val decision: SwimEvidence.Decision, val turn: Float)
+
+    fun inspect(p: BodyProfile, raw: IntArray, previous: SwimEvidence.Decision?): Pose? {
+        val n = p.length
+        val thick = p.thickness
+        if (thick < 64 || n !in 2*thick..6*thick || raw.size != p.width*p.height) return null
+        val a = FinEvidence.iris(p, raw, raw, false)
+        val b = FinEvidence.iris(p, raw, raw, true)
+        if ((a < 0) == (b < 0)) return null
+        val eye = max(a,b)
+        val reverse = b >= 0
+        fun at(i:Int) = if (reverse) n-1-i else i
+        fun width(i:Int) = p.high[at(i)] - p.low[at(i)] + 1
+        fun center(i:Int) = (p.high[at(i)] + p.low[at(i)])*.5f
+        val eyeStation = at(if (p.vertical) eye / p.width else eye % p.width)
+        val eyeSide = (if (p.vertical) eye % p.width else eye / p.width) - center(eyeStation)
+        val longFin = previous?.reason == "IRIS_AND_PEDUNCLE"
+        val neck = (n*68/100..n*(if (longFin) 81 else 86)/100).minBy(::width)
+        val fan = (neck+thick/12..n*95/100).maxOfOrNull(::width) ?: return null
+        if (width(neck) !in thick/4..thick*3/5 || fan < width(neck)*1.12f ||
+            width(n/2) < width(neck)*1.55f || width(n/4)<width(neck)*1.25f) return null
+        val first = n/10
+        val slope = (center(neck)-center(first))/(neck-first)
+        if (abs(slope)>.45f) return null
+        val sign = if (reverse) 1f else -1f
+        val v = if (p.vertical) Offset(-slope,sign) else Offset(sign,-slope)
+        val head = v/v.getDistance()
+        previous?.axis?.let { if (it.x*head.x + it.y*head.y < .96f) return null }
+        // Avoid sampling the lateral stripe as ventral/dorsal evidence. The
+        // exposed flank is measured on both sides, inside the antialiased rim.
+        val gradients = ArrayList<Int>()
+        for (i in first..neck) {
+            val x=at(i)
+            if (width(i)<width(neck)*.78f || i>first &&
+                max(p.low[x],p.low[at(i-1)])>min(p.high[x],p.high[at(i-1)])) return null
+            if (i !in n/6..n*65/100 || !p.solid(x) || width(i).toFloat() !in thick*.56f..thick*1.20f) continue
+            fun band(side:Int):Int {
+                val samples=IntArray(9) { j ->
+                    val y = p.edge(side,x)-side*(width(i)*(.06f+j*.015f)).roundToInt()
+                    val c = raw[p.index(x,y)]
+                    ((c shr 16 and 255)+2*(c shr 8 and 255)+(c and 255))/4
+                }
+                samples.sort()
+                return samples[4]
+            }
+            gradients.add(band(-1)-band(1))
+        }
+        if (gradients.size<n/6) return null
+        gradients.sort()
+        val median=gradients[gradients.size/2]
+        val side=median.compareTo(0)
+        if (abs(median)<18 || gradients.count { it*side>8 }*3<gradients.size*2 ||
+            side*eyeSide < -.10f*width(eyeStation)) return null
+        val dorsal=side*(if (p.vertical) -sign else sign).toInt()
+        val dir=previous?.takeIf { it.axis!=null } ?: SwimEvidence.Decision(head,
+            "IRIS_TRUNK_PEDUNCLE","neck=$neck fan=$fan gradient=$median")
+        return Pose(dir,DorsalVote.turn(requireNotNull(dir.axis),dorsal))
+    }
+
+    /** Certify a natural recess only when the original scene continues right through it.
+     * Check the full exterior to the crop boundary, not just two similar colours at the rim. */
+    fun natural(p:BodyProfile, raw:IntArray, source:IntArray, gaps:List<BodyProfile.Gap>):Boolean {
+        if (gaps.isEmpty() || gaps.size>8) return false
+        for (g in gaps) {
+            if (g.depth>p.thickness/3 || g.right-g.left>p.thickness) return false
+            var tested=0
+            var run=0
+            var anomalies=0
+            var exterior=0
+            var lastBackground:Int?=null
+            for (x in g.left+1 until g.right) {
+                val edge=p.edge(g.side,x)
+                val target=p.target(g,x)
+                if ((target-edge)*g.side<=0) continue
+                val outer=if(g.side>0) p.cross-1 else 0
+                if (abs(outer-edge)<4) return false
+                // Anchor the background outside the silhouette. A thin ray may
+                // extend past the segmentation boundary, so the first exterior
+                // pixel is not a reliable colour reference. Inspect every pixel.
+                val background=source[p.index(x,outer)]
+                if (lastBackground?.let { BodyRepair.distance(it,background)>40 }==true) return false
+                lastBackground=background
+                var width=0
+                for (offset in 1..abs(outer-edge)) {
+                    val i=p.index(x,edge+offset*g.side)
+                    if (raw[i]<0 || Contact.skin(source[i])) return false
+                    exterior++
+                    if (BodyRepair.distance(background,source[i])<=100) continue
+                    if (offset>p.thickness/8 || ++width>p.thickness/20) return false
+                    anomalies++
+                }
+                run=if (width>2) run+1 else 0
+                if (run>p.thickness/20) return false
+                tested++
+            }
+            if(tested<3 || anomalies*20>exterior) return false
+        }
+        return true
     }
 }

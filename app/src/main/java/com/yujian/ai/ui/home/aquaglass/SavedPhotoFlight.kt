@@ -161,8 +161,10 @@ internal object SaveMotion {
     fun seam(p: Float, from: Float, to: Float) =
         from + (to - from) * FishFilmMotion.smoothstep(.66f, 1f, p)
     fun fadeStart(box: Rect, viewport: Size, trusted: Boolean, membrane: Float): Float {
-        val source = HeroEdgeBlendBand.resolve(box.width, box.height, viewport.width, viewport.height, trusted)
-        return .98f + (source.fadeStartNorm - .98f) * membrane
+        val unit = minOf(viewport.width / 694f, viewport.height / 1536f).coerceAtLeast(.001f)
+        val span = (box.height * .18f).coerceIn(68 * unit, 146 * unit)
+        val start = (1f - span / box.height.coerceAtLeast(1f)).coerceAtLeast(0f)
+        return .98f + (start - .98f) * membrane.coerceIn(0f, 1f)
     }
 }
 
@@ -208,6 +210,13 @@ internal class ArrivalReceipt(private val key: SaveDestinationKey) {
     fun ready(progress: Float) = drawn && progress >= 1f
 }
 
+data class FlowR2VisualSave(val generation: Long, val commit: String, val statsVersion: Long)
+enum class FlowR2VisualStage { FIRST_DRAW, LANDED, CANCELLED }
+data class FlowR2VisualFlightEvent(
+    val key: SaveDestinationKey, val transaction: FlowR2VisualSave?,
+    val source: PhotoEndpoint, val destination: PhotoEndpoint?, val stage: FlowR2VisualStage,
+)
+
 class SavedPhotoFlight(
     val key: SaveDestinationKey,
     val source: PhotoEndpoint,
@@ -215,7 +224,17 @@ class SavedPhotoFlight(
     val announce: Boolean,
     val isFirstCatch: Boolean = false,
     val master: RealmMaster? = null,
+    val transaction: FlowR2VisualSave? = null,
+    val onVisual: ((FlowR2VisualFlightEvent) -> Unit)? = null,
 ) {
+    private var finished = false
+    private fun report(stage: FlowR2VisualStage) {
+        if (finished) return
+        if (stage != FlowR2VisualStage.FIRST_DRAW) finished = true
+        onVisual?.invoke(FlowR2VisualFlightEvent(key, transaction, source, target ?: receipt.box, stage))
+    }
+    fun cancelVisual() = report(FlowR2VisualStage.CANCELLED)
+
     internal val saveDurationMs: Float = SaveMotion.durationMs(isFirstCatch, key.home, key.owner)
     internal var changes: StatChange? = null
     private val receipt = ArrivalReceipt(key)
@@ -233,7 +252,9 @@ class SavedPhotoFlight(
     }
     fun measured(candidate:SaveDestinationKey, endpoint:PhotoEndpoint, centered:Boolean, page:Int, layout:String) {
         if (bitmap.isRecycled || !receipt.receive(candidate,endpoint,centered,CardStamp(page,layout),false)) return
-        if (target != null && target != endpoint) target = endpoint
+        if (target != null && target != endpoint) {
+            if (progress.value > 0f) cancelVisual() else target = endpoint
+        }
         if (!receipt.drawn && targetDrawn.isCompleted) targetDrawn = CompletableDeferred()
         observe("measured", "page=$page layout=$layout box=${endpoint.box} image=${endpoint.image}")
         mark("PHOTO_GEOMETRY_READY")
@@ -245,12 +266,15 @@ class SavedPhotoFlight(
     internal var paintedFromFlight = false
         private set
 
+    private var drawnProgress = -1f
     internal fun paintedOverlay(q: Float) {
+        drawnProgress = progress.value
         if (!firstFlightDraw.isCompleted) {
             mark("PHOTO_FIRST_FLIGHT_DRAW")
             com.yujian.ai.ui.recognition.v3.WaterDiagnostics.logPhotoOwner(
                 key.token, key.version, paintReady = true, phase = "SAVE_FLIGHT_OVERLAY",
             )
+            report(FlowR2VisualStage.FIRST_DRAW)
             firstFlightDraw.complete(Unit)
         }
         if (q > 0f && q < 1f) mark("PHOTO_INTERMEDIATE_DRAW")
@@ -283,7 +307,22 @@ class SavedPhotoFlight(
         }
     }
     suspend fun land(reduceMotion:Boolean): Boolean {
+        if (finished) return false
+        try {
+            val success = travel(reduceMotion)
+            if (success && !finished) {
+                report(FlowR2VisualStage.LANDED)
+                return true
+            }
+            return false
+        } finally {
+            cancelVisual()
+        }
+    }
+
+    private suspend fun travel(reduceMotion: Boolean): Boolean {
         targetReady.await()
+        if (finished || bitmap.isRecycled || bitmap.width < 1 || bitmap.height < 1) return false
         target = receipt.box ?: return false
         android.util.Log.i("YujianR4Event","PHOTO_MOVE_START token=${key.token} home=${key.home}")
         if (reduceMotion) {
@@ -293,17 +332,19 @@ class SavedPhotoFlight(
             if (departing) firstFlightDraw.await()
             // A delayed first callback must not restart the flight. Sample the same
             // monotonic clock as the draw receipts and retain the target handshake.
-            val started = android.os.SystemClock.uptimeMillis()
+            val clock = FlightClock(android.os.SystemClock.uptimeMillis())
             mark("PHOTO_CLOCK_START")
             while (progress.value < 1f) {
                 androidx.compose.runtime.withFrameMillis { }
-                val elapsed = android.os.SystemClock.uptimeMillis() - started
+                if (finished || bitmap.isRecycled || target != receipt.box) return false
+                val elapsed = clock.step(android.os.SystemClock.uptimeMillis(),
+                    !departing || drawnProgress == progress.value)
                 progress.snapTo(SaveMotion.elapsedProgress(elapsed, saveDurationMs))
             }
         }
         mark("PHOTO_TRAJECTORY_END")
         targetDrawn.await()
-        if (!receipt.ready(progress.value) || bitmap.isRecycled) return false
+        if (finished || target != receipt.box || !receipt.ready(progress.value) || bitmap.isRecycled) return false
         mark("PHOTO_HANDOFF")
         android.util.Log.i("YujianR4Event","PHOTO_LANDED token=${key.token} home=${key.home}")
         return true
@@ -327,16 +368,18 @@ fun Modifier.freezeDeparture(flight: SavedPhotoFlight?, layer: GraphicsLayer): M
 
 @Composable
 fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
+    DisposableEffect(flight) { onDispose { flight.cancelVisual() } }
     Canvas(Modifier.fillMaxSize()) {
-        if (!flight.departing) return@Canvas
+        if (!flight.departing || flight.bitmap.isRecycled) return@Canvas
         val p = flight.progress.value
         val source = flight.source
         val target = flight.target ?: source
+        if (p >= 1f && flight.targetDrawn.isCompleted) return@Canvas
         if (p == 0f && flight.sourceReady.isCompleted) {
             // Retain the complete composited source for the first frame, including its matte.
             layer.alpha = 1f
             drawLayer(layer)
-            if (flight.target != null) flight.paintedOverlay(0f)
+            if (flight.target != null && size.width > 0f && size.height > 0f) flight.paintedOverlay(0f)
             return@Canvas
         }
         val q = SaveMotion.position(p)
@@ -349,8 +392,11 @@ fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
         val alpha = SaveMotion.opacity(p)
         if (alpha > 0f && flight.sourceReady.isCompleted) {
             val box = source.box
-            val mask = Brush.verticalGradient(listOf(Color.Black, Color.Transparent),
-                box.top + start * box.height, box.bottom)
+            val mask = Brush.verticalGradient(
+                0f to Color.Black, .21f to Color.Black.copy(alpha = 237f / 255),
+                .73f to Color.Black.copy(alpha = 76f / 255), 1f to Color.Transparent,
+                startY = box.top + start * box.height, endY = box.bottom,
+            )
             val shape = Path().apply { addRoundRect(RoundRect(box, CornerRadius(source.top))) }
             drawContext.canvas.withSaveLayer(Rect(Offset.Zero, size), Paint()) {
                 layer.alpha = alpha
@@ -361,7 +407,8 @@ fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
         val box = pose.box
         if (box.width <= 1f || box.height <= 1f || flight.bitmap.isRecycled) return@Canvas
         val local = pose.copy(box = Rect(Offset.Zero, box.size), image = pose.image.translate(-box.topLeft))
-        val band = HeroEdgeBlendBand(start + (end - start) * q, 1f)
+        val band = HeroEdgeBlendBand(start + (end - start) * q, 1f,
+            hasTrustedProtection = trusted, pageEdge = true)
         val protection = HeroSubjectProtection.resolve(box.width, box.height, local.image, flight.master)
         var painted = false
         translate(box.left, box.top) {
@@ -373,5 +420,15 @@ fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
             drawFlightWaterMembrane(pose, q, flight.key.token)
             if (flight.target != null) flight.paintedOverlay(q)
         }
+    }
+}
+
+/** A slow destination draw may stretch the motion. It cannot skip the shared photo. */
+internal class FlightClock(private var previous: Long) {
+    private var elapsed = 0L
+    fun step(now: Long, submitted: Boolean): Long {
+        if (submitted) elapsed += (now - previous).coerceIn(0L, 48L)
+        previous = maxOf(previous, now)
+        return elapsed
     }
 }

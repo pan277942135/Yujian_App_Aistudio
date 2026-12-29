@@ -7,6 +7,29 @@ import org.junit.Test
 import kotlin.math.*
 
 class FinEvidenceTest {
+    @Test fun isolatedRayCannotMaskAnIntrusionOrDisconnectedForeground() {
+        val w=400
+        val h=180
+        val raw=IntArray(w*h)
+        for (x in 0 until w) for (y in (if(x in 151..209) 46 else 30)..149)
+            raw[y*w+x]=0xff908880.toInt()
+        val p=BodyProfile(w,h,raw,robust=true)
+        val gaps=listOf(BodyProfile.Gap(-1,150,210,16,true))
+        val source=IntArray(w*h) { 0xff397878.toInt() }
+        fun eligible()=TrunkEvidence.natural(p,raw,source,gaps)
+        assertTrue(eligible())
+        for (x in 160..163) source[(44-(x-160))*w+x]=0xffeeeeee.toInt()
+        assertTrue(eligible())
+        source[42*w+177]=0xffc67f60.toInt()
+        assertFalse(eligible())
+        source[42*w+177]=0xff397878.toInt()
+        raw[15*w+184]=0xff454545.toInt()
+        assertFalse(eligible())
+        raw[15*w+184]=0
+        for (x in 170..190) for (y in 32..44) source[y*w+x]=0xffeeeeee.toInt()
+        assertFalse(eligible())
+    }
+
     @Test fun recoveryCoversAllSourceCornersUntilRegistration() {
         for (size in listOf(1f,40f,173.3f,752f)) {
             val bound=(size*.5f+2f)/ReturnField.extent(size)

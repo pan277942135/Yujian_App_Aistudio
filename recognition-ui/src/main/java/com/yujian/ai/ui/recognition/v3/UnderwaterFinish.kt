@@ -130,17 +130,27 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                     (it.reason=="PROTECTED" || it.reason=="STRUCTURE") && it.reverted==0 && it.kept==0
                 } && changes.regions.all { it.action==BodyRepair.Action.PROTECT })
                 FinEvidence.inspect(shape,before,source,gaps) else null
-            val natural=fins?.axis!=null
+            val originalDirection=fins?.takeIf { it.axis!=null } ?: SwimEvidence.inspect(shape,before)
+            val trunk=if (config!=null && initial.unknown==0 && decontaminated==0 &&
+                initial.blocks.all { it.kept==0 && it.reverted==0 } && before.contentEquals(pixels))
+                TrunkEvidence.inspect(shape,before,originalDirection) else null
+            val recess=trunk!=null && changes.regions.all {
+                it.action==BodyRepair.Action.PROTECT || it.action==BodyRepair.Action.UNCERTAIN
+            } && TrunkEvidence.natural(shape,before,source,gaps)
+            val natural=fins?.axis!=null || recess
             val reviewed=if (natural) initial.copy(remaining=0,blocks=initial.blocks.map {
                 it.copy(reason="NATURAL_RECESS")
             }) else initial
             val complete=natural || safeToInspect(reviewed.safe,gaps)
             // Estimate heading on M0 independently. An unsafe display can never
             // consume an estimate, even when the raw anatomical votes agree.
-            val direction=fins ?: SwimEvidence.inspect(shape,before)
+            val direction=trunk?.decision ?: originalDirection
             val vote=if (config!=null) direction.axis?.let { DorsalVote.check(shape,before,it) } else null
+            val turn=vote?.turn ?: trunk?.turn
             if (config!=null) {
                 val residual=contact?.residual(before,pixels) ?: 0
+                if(BuildConfig.DEBUG) Log.d("FlowDev","pose="+direction.reason+" gaps="+gaps.size+
+                    " natural="+natural+" trunk="+(trunk!=null)+" exterior="+recess+" turn="+turn+" dorsal="+vote?.trace+" residual="+residual)
                 val replaced=before.indices.count { before[it]<0 && pixels[it]<0 && before[it]!=pixels[it] }
                 // The repair review already counted M1 removals as unknown. Avoid
                 // charging the same occupied contact a second time as new texture.
@@ -158,7 +168,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                     "webArea" to added.toDouble()/max(1,reviewed.m1+added),
                     "androidArea" to (added+replaced).toDouble()/max(1,reviewed.m1+reviewed.unknown),
                     "reverted" to reviewed.blocks.sumOf { it.reverted }, "blocks" to reviewed.blocks,
-                    "heading" to direction.reason,"dorsal" to vote?.trace,"turn" to vote?.turn)
+                    "heading" to direction.reason,"dorsal" to vote?.trace,"turn" to turn)
                 if (overlap) return rejected("DONOR_OVERLAP")
                 if (config.inspect) V131.review(key,shape,before,pixels,changes,vote)
                 if (restored!=decontaminated || added<0) return rejected("CONTACT_INCOMPLETE")
@@ -172,7 +182,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                 val layer=from(image,spec)
                 image.prepareToDraw()
                 return UnderwaterFinish(image,layer.shadow,null,true,reviewed.copy(overlay=null,profile=null),
-                    direction,vote?.turn,layer.workImage)
+                    direction,turn,layer.workImage)
             }
             V101Receipt.note(key,"判向us" to (android.os.SystemClock.elapsedRealtimeNanos()-checkedAt)/1000,
                 "判向" to when {

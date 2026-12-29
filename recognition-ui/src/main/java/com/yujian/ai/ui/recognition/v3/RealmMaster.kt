@@ -225,6 +225,8 @@ class RealmMaster private constructor(
     internal fun reportDraw() {
         val layer = finish
         if (options!=null) {
+            if (BuildConfig.DEBUG) Log.d("FlowDev", "mesh=$samples displacement=$displacement tail="+
+                (tailHi-tailLo).takeIf { samples>0 }+" follow="+follow.summary()+" gather="+gather.summary()+" lead="+lead.summary())
             V131.note(spec.owner.attempt,"meshFrames" to samples,"reason" to refusal,
                 "motion" to if (samples>0 && !motionRejected) "DRAWN" else "STATIC",
                 "firstMeshMs" to firstMesh.takeIf { it.isFinite() },"lastMeshMs" to lastMesh.takeIf { it.isFinite() },

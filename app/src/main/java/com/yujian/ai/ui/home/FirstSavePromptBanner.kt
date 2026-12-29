@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yujian.ai.ui.p1.CatchSyncStatus
 import com.yujian.ai.ui.p1.CatchSyncSummary
+import com.yujian.ai.ui.p1.LocalFlowR2VisualServices
+import com.yujian.ai.ui.p1.LegalDocumentCatalog
 import com.yujian.ai.ui.p1.P1Colors
 import com.yujian.ai.ui.p1.P1Motion
 
@@ -135,7 +137,8 @@ fun FirstSavePromptBanner(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (onRegisterClick != null) Box(
+            if (onRegisterClick != null &&
+            LocalFlowR2VisualServices.current.registerAndSync(LegalDocumentCatalog.registrationAvailable)) Box(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .clickable(role = Role.Button, onClick = onRegisterClick)
@@ -188,6 +191,11 @@ fun CatchSyncStatusBar(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(20.dp)
+    val capabilities = LocalFlowR2VisualServices.current
+    val (message, label) = capabilities.syncCopy(summary)
+    val retry = if (capabilities.confirmedLocalOnly == summary.unconfirmedCount && summary.canRetry &&
+        capabilities.sync.state == com.yujian.ai.ui.p1.FlowR2VisualState.PARTIAL) onRetryUnconfirmed
+        else capabilities.checkSync
     val tint = when (summary.status) {
         CatchSyncStatus.PARTIAL_RETRY, CatchSyncStatus.UNAVAILABLE -> P1Colors.WarningCoral
         CatchSyncStatus.ALL_CONFIRMED -> P1Colors.ActionTeal
@@ -235,20 +243,20 @@ fun CatchSyncStatusBar(
                 )
             }
             Text(
-                text = summary.label(),
+                text = message,
                 color = tint,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
                 modifier = Modifier.weight(1f),
             )
-            if (summary.canRetry && onRetryUnconfirmed != null) {
+            if (label != null && retry != null) {
                 TextButton(
-                    onClick = onRetryUnconfirmed,
+                    onClick = retry,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("catch_sync_retry_button"),
                 ) {
-                    Text("重试", color = P1Colors.ActionTeal, fontWeight = FontWeight.SemiBold)
+                    Text(label, color = P1Colors.ActionTeal, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

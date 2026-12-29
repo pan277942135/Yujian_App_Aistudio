@@ -8,6 +8,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FlowSurfaceTest {
+    @Test fun flightNeedsIntermediateDrawsEvenIfTheDestinationStalls() {
+        val clock = FlightClock(50)
+        assertEquals(0L, clock.step(500, false))
+        assertEquals(48L, clock.step(1150, true))
+        assertEquals(48L, clock.step(1200, false))
+        assertEquals(64L, clock.step(1216, true))
+        for (i in 1L..5L) assertTrue(clock.step(1216 + 500*i, true) < 320)
+    }
+
     @Test fun explicitPermissionNeverEnablesFutureDraftsAndManualEditsCancelPendingFixes() {
         for (api in listOf(28, 34)) for (grant in listOf(true, false)) for (service in listOf(true, false)) {
             val permission = LocationPermissionInspector.evaluateStatus(false, grant, service, true, false, api)

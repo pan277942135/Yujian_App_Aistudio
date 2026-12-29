@@ -91,7 +91,8 @@ fun RegisterV2Screen(
     val focusManager = LocalFocusManager.current
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val formValid = isValidRegisterForm(username, password, nickname) && isValidRegisterPassword(password)
-    val canSubmit = draft.canRegister(username, formValid, agreementAccepted, published)
+    val available = com.yujian.ai.ui.p1.LocalFlowR2VisualServices.current.register(published)
+    val canSubmit = draft.canRegister(username, formValid, agreementAccepted, available)
     var openLegalTab by remember { mutableStateOf<LegalTab?>(null) }
     val leaveToLogin: () -> Unit = {
         agreementAccepted = false
@@ -216,7 +217,7 @@ fun RegisterV2Screen(
 
         AuthSegmentedAgreement(
             checked = agreementAccepted,
-            enabled = !loading,
+            enabled = !loading && published,
             onCheckedChange = { agreementAccepted = it },
             onOpenTerms = { openLegalTab = LegalTab.TERMS },
             onOpenPrivacy = { openLegalTab = LegalTab.PRIVACY },
@@ -225,6 +226,8 @@ fun RegisterV2Screen(
 
         if (!published) {
             Text("正式用户协议和隐私政策尚未发布，暂不能注册。已有账号可登录。", color = AuthError, fontSize = 13.sp)
+        } else if (!available) {
+            Text("暂时无法注册，已有账号可登录。", color = AuthError, fontSize = 13.sp)
         } else if (draft.created != null && username.trim().equals(draft.created, true)) {
             Text(rfTitle(84) + " · " + rfBody(84), color = AuthError)
         } else if (submitAttempted && !agreementAccepted) {
@@ -275,7 +278,7 @@ fun RegisterV2Screen(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = !loading, role = Role.Button, onClick = leaveToLogin)
+                    .heightIn(min = 48.dp).clickable(enabled = !loading, role = Role.Button, onClick = leaveToLogin)
                     .padding(horizontal = 6.dp, vertical = 12.dp)
                     .testTag("register_go_login"),
             )

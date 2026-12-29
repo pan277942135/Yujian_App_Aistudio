@@ -174,8 +174,11 @@ fun LoginV2Screen(
                 .testTag("login_submit"),
         )
 
-        if (!com.yujian.ai.ui.p1.LegalDocumentCatalog.registrationAvailable) {
-            Text("暂未开放注册", color = P1Colors.InkSecondary, fontSize = 13.sp,
+        val services = com.yujian.ai.ui.p1.LocalFlowR2VisualServices.current
+        if (!services.register(com.yujian.ai.ui.p1.LegalDocumentCatalog.registrationAvailable)) {
+            Text(if (!com.yujian.ai.ui.p1.LegalDocumentCatalog.registrationAvailable ||
+                services.registration.state == com.yujian.ai.ui.p1.FlowR2VisualState.UNAVAILABLE)
+                "暂未开放注册" else "暂时无法确认注册状态", color = P1Colors.InkSecondary, fontSize = 13.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp))
         } else Row(
             modifier = Modifier
@@ -197,7 +200,7 @@ fun LoginV2Screen(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = !loading, role = Role.Button, onClick = onRegister)
+                    .heightIn(min = 48.dp).clickable(enabled = !loading, role = Role.Button, onClick = onRegister)
                     .padding(horizontal = 6.dp, vertical = 12.dp)
                     .testTag("login_go_register"),
             )

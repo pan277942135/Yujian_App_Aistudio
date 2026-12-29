@@ -317,11 +317,10 @@ internal fun FishScanRevealOverlay(
             if (glow!=null && !reduceMotion && opticalMs<1940L && (waitActive || lead>=0)) {
                 val canvas=drawContext.canvas.nativeCanvas
                 val alpha=1f-R13.ease(1410f,1940f,opticalMs.toFloat())
-                val layer=if(alpha<1f) canvas.saveLayerAlpha(0f,0f,w,h,(255*alpha).roundToInt()) else -1
-                try {
-                    glow.drawWait(canvas,if(lead<0) waitElapsedMs?.longValue ?: 0 else edgeMs?.longValue ?: 1470, false)
+                if (alpha > .005f) {
+                    glow.drawWait(canvas,if(lead<0) waitElapsedMs?.longValue ?: 0 else edgeMs?.longValue ?: 1470, false, alpha)
                     draws?.record(1,if(lead<0) -(waitElapsedMs?.longValue ?: 0) else opticalMs)
-                } finally { if(layer>=0) canvas.restoreToCount(layer) }
+                }
             }
             if(beams!=null && beams.draw(drawContext.canvas.nativeCanvas,opticalMs)>0)
                 draws?.record(2,opticalMs)

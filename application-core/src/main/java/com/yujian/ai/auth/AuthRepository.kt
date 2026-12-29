@@ -150,6 +150,7 @@ class AuthRepository(
                 output.write("\r\n--$boundary--\r\n".toByteArray())
             }
             val code = connection.responseCode
+            traceResponse("avatar", connection, code)
             val text = (if (code in 200..299) connection.inputStream else connection.errorStream)
                 ?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
             if (code !in 200..299) throw apiFailure(code, text)
@@ -179,12 +180,27 @@ class AuthRepository(
         return try {
             if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
+            traceResponse(when (path) {
+                "/api/v1/me/profile" -> "nickname"
+                "/api/v1/me/privacy" -> "privacy"
+                "/api/v1/me" -> "profile"
+                "/api/v1/users/me" -> "legacyRead"
+                else -> "account"
+            }, connection, code)
             val text = (if (code in 200..299) connection.inputStream else connection.errorStream)
                 ?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
             if (code !in 200..299) throw apiFailure(code, text)
             unwrapEnvelope(JSONObject(text), code)
         } finally {
             connection.disconnect()
+        }
+    }
+
+    // Never log the URL, account, token, payload or server error body.
+    private fun traceResponse(stage: String, connection: HttpURLConnection, code: Int) {
+        if (BuildConfig.DEBUG) runCatching {
+            val json = connection.contentType?.contains("json", ignoreCase = true) == true
+            android.util.Log.d("FlowAccount", "stage=$stage method=${connection.requestMethod} status=$code json=$json")
         }
     }
 

@@ -38,6 +38,10 @@ internal object AquaGlassTextFit {
         return FLOOR
     }
 
+    /** The fit solver clamps at FLOOR. Measure at that floor before deciding to stack. */
+    fun needsStack(slotPx: Float, lengthPx: Float?, weightPx: Float?): Boolean =
+        lengthPx != null && weightPx != null && maxOf(lengthPx, weightPx) > slotPx * SAFETY
+
     /** True when [fit] is the floor, i.e. the string may be clipped by the layout (contract-allowed). */
     fun atFloor(fit: Float): Boolean = fit <= FLOOR + 1e-4f
 }

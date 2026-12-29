@@ -902,19 +902,27 @@ internal fun FishRecordMetadata(record: RemoteCatch, heroWidthDp: Int, effective
                     .padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    when {
-                        editor == null -> value
-                        target == CatchEditTarget.LENGTH -> editor.length.takeIf { it.isNotBlank() }?.plus(" cm")
-                        else -> editor.weight.takeIf { it.isNotBlank() }?.plus(" kg")
-                    } ?: com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
-                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                    color = if (value == null) Color(0xFF54787C) else Color(0xFF064950),
-                    fontSize = if (value != null) 24.sp else 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                val display = when {
+                editor == null -> value
+                target == CatchEditTarget.LENGTH -> editor.length.takeIf { it.isNotBlank() }?.plus(" cm")
+                else -> editor.weight.takeIf { it.isNotBlank() }?.plus(" kg")
+            }
+            // Keep the unit in the same measured run as the numeric value, including live edits.
+            val text = display ?: com.yujian.ai.ui.recognition.v3.ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val base = androidx.compose.material3.LocalTextStyle.current.copy(
+                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                fontWeight = FontWeight.Bold,
+                fontSize = if (display != null) 24.sp else 16.sp,
+            )
+            val width = measurer.measure(text, style = base, softWrap = false).size.width
+            val room = with(androidx.compose.ui.platform.LocalDensity.current) {
+                (((heroWidthDp - 49f) / 2f - 12f).dp.toPx())
+            }
+            val fit = com.yujian.ai.ui.recognition.v3.FlowR2VisualClearance.fit(room, width.toFloat())
+            Text(text, style = base.copy(fontSize = base.fontSize * fit),
+                color = if (display == null) Color(0xFF54787C) else Color(0xFF064950),
+                maxLines = 1, softWrap = false)
                 Text(title, color = Color(0xFF375D61), fontSize = 12.sp, maxLines = 1)
             }
         }

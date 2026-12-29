@@ -101,11 +101,11 @@ internal fun AquaGlassHeroCard(
     val hasWeight = item.catch.weightKg?.let { it.isFinite() && it > 0f } == true
     val hasLength = item.catch.lengthCm?.let { it.isFinite() && it > 0f } == true
     val cardH = layout.heroHeightDp - if (!hasWeight && !hasLength) cardW * 18f / 278f else 0f
-    val cardScale = (cardW / 237.6f).coerceIn(0.88f, 1.24f)
-    val titleStyle = AquaGlassType.heroTitle.copy(fontSize = (15.8f * cardScale).sp)
-    val dateStyle = AquaGlassType.heroLocation.copy(fontSize = (9.68f * cardScale).sp)
-    val metricStyle = AquaGlassType.heroMetric.copy(fontSize = (11.45f * cardScale).sp)
-    val unitStyle = AquaGlassType.heroUnit.copy(fontSize = (11.45f * cardScale).sp)
+    val cardScale = (cardW / (AquaGlassReference.HERO_W_PX / AquaGlassReference.PX_PER_DP)).coerceIn(0.84f, 1.30f)
+    val titleStyle = AquaGlassType.heroTitle.copy(fontSize = (18 * cardW / 270).sp)
+    val dateStyle = AquaGlassType.heroLocation.copy(fontSize = (11 * cardW / 270).sp)
+    val metricStyle = AquaGlassType.heroMetric.copy(fontSize = (13 * cardW / 270).sp)
+    val unitStyle = AquaGlassType.heroUnit.copy(fontSize = (13 * cardW / 270).sp)
     val catch = item.catch
     val infoMeasurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 12)
     val titleHeightPx = if (item.title.isNotBlank()) {
@@ -115,7 +115,7 @@ internal fun AquaGlassHeroCard(
         infoMeasurer.measure(it, style = dateStyle).size.height
     } ?: 0
     val refS = cardW / AquaGlassReference.HERO_W_PX
-    val safePadDp = AquaGlassReference.PANEL_TEXT_LEFT_PX * refS
+    val safePadDp = cardW / 18f
     val safeWidthDp = (cardW - safePadDp * 2f).coerceAtLeast(1f)
     val safeWidthPx = with(density) { safeWidthDp.dp.toPx() }
     val titleMeasuredWidthPx = if (item.title.isNotBlank()) {
@@ -140,16 +140,12 @@ internal fun AquaGlassHeroCard(
     val metricIconSizeDp = 36f * refS
     val metricIconGapDp = 10f * refS
     val dualSlotDp = (safeWidthDp / 2f - metricIconSizeDp - metricIconGapDp - 14f * refS).coerceAtLeast(1f)
-    val dualFitCheck = if (weightText != null && lengthText != null) {
-        val slotPx = with(density) { dualSlotDp.dp.toPx() }
-        AquaGlassTextFit.solveFit(slotPx) { fit ->
-            maxOf(
-                measureMetricWidth(infoMeasurer, weightText, "kg", fit, cardScale, metricStyle, unitStyle),
-                measureMetricWidth(infoMeasurer, lengthText, "cm", fit, cardScale, metricStyle, unitStyle),
-            )
-        }
-    } else 1f
-    val stackMetrics = weightText != null && lengthText != null && dualFitCheck < 0.72f
+    fun atFloor(text: String?, unit: String) = text?.let {
+        measureMetricWidth(infoMeasurer, it, unit, AquaGlassTextFit.FLOOR, cardScale, metricStyle, unitStyle)
+    }
+    val stackMetrics = AquaGlassTextFit.needsStack(
+        with(density) { dualSlotDp.dp.toPx() }, atFloor(lengthText, "cm"), atFloor(weightText, "kg"),
+    )
     val singleMetricHeightPx = if (hasWeight || hasLength) {
         maxOf(
             infoMeasurer.measure("12.88", style = metricStyle).size.height,
@@ -987,7 +983,7 @@ private fun AquaGlassMetricColumn(
         solved
     }
     val annotated = remember(valueText, unit, cardScale, fit) { build(fit) }
-    val measuredTextWidthDp = remember(annotated, metricBaseStyle, density.density) {
+    val measuredTextWidthDp = remember(annotated, metricBaseStyle, density.density, density.fontScale) {
         measurer.measure(text = annotated, style = metricBaseStyle).size.width / density.density
     }.coerceAtMost(slotDp)
     val columnWidthDp = (columnRightDp - columnLeftDp).coerceAtLeast(1f)
@@ -995,7 +991,8 @@ private fun AquaGlassMetricColumn(
     val iconStartDp = columnLeftDp + ((columnWidthDp - groupWidthDp) / 2f).coerceAtLeast(0f)
     val textStartDp = iconStartDp + iconSizeDp + iconGapDp
     val textSlotDp = (columnRightDp - textStartDp).coerceAtLeast(1f)
-    val iconTopDp = baselineDp - (11.45f * cardScale * fit) * 0.36f - iconSizeDp / 2f
+    val run = measurer.measure(text = annotated, style = metricBaseStyle, softWrap = false)
+    val iconTopDp = baselineDp - (run.firstBaseline - run.size.height * .5f) / density.density - iconSizeDp / 2f
     Image(
         painter = androidx.compose.ui.res.painterResource(iconRes),
         contentDescription = null,

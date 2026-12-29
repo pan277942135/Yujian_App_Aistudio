@@ -244,6 +244,7 @@ data class HeroEdgeBlendBand(
     val hasTrustedProtection: Boolean = true,
     /** Kept at `false`: R25.7 never collapses the global horizontal fusion band by fish bottom Y. */
     val subjectClamped: Boolean = false,
+    val pageEdge: Boolean = false,
 ) {
     val spanNorm: Float get() = (fadeEndNorm - fadeStartNorm).coerceAtLeast(0f)
 
@@ -253,7 +254,7 @@ data class HeroEdgeBlendBand(
         if (yNorm <= fadeStartNorm) return 1f
         if (yNorm >= fadeEndNorm) return 0f
         val t = ((yNorm - fadeStartNorm) / (fadeEndNorm - fadeStartNorm)).coerceIn(0f, 1f)
-        return curveAlphaForNormalizedT(t)
+        return if (pageEdge) pageAlpha(t) else curveAlphaForNormalizedT(t)
     }
 
     /** Multi-stop ARGB alpha-mask array compatible with `LinearGradient` + `DST_IN`. */
@@ -261,12 +262,21 @@ data class HeroEdgeBlendBand(
         val count = stops.coerceAtLeast(2)
         return IntArray(count) { i ->
             val t = i.toFloat() / (count - 1).toFloat()
-            val a = (curveAlphaForNormalizedT(t) * 255f).roundToInt().coerceIn(0, 255)
+            val a = ((if (pageEdge) pageAlpha(t) else curveAlphaForNormalizedT(t)) * 255f).roundToInt().coerceIn(0, 255)
             a shl 24
         }
     }
 
     companion object {
+        // Same four stops as the single PageTransfer matte on the live page.
+        private val pageStops = floatArrayOf(0f, .21f, .73f, 1f)
+        private val pageColors = intArrayOf(-1, 0xedffffff.toInt(), 0x4cffffff, 0)
+        private fun pageAlpha(t: Float): Float {
+            val i = when { t < .21f -> 0; t < .73f -> 1; else -> 2 }
+            val p = (t - pageStops[i]) / (pageStops[i+1] - pageStops[i])
+            return ((pageColors[i] ushr 24) * (1f-p) + (pageColors[i+1] ushr 24) * p) / 255f
+        }
+
         private const val WIDE_CURVE_GAMMA = 1.32f
         private const val MAX_TRUSTED_HERO_SPAN_RATIO = 0.68f
         private const val MAX_UNTRUSTED_HERO_SPAN_RATIO = 0.22f
@@ -361,8 +371,8 @@ data class HeroEdgeBlendBand(
                         val gradPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                             shader = LinearGradient(
                                 0f, fadeTop, 0f, height,
-                                if (choiceEdge) intArrayOf(-1,-1,0xEDFFFFFF.toInt(),0x91FFFFFF.toInt(),0x17FFFFFF,0) else band.dstInMaskColors(33),
-                            if (choiceEdge) floatArrayOf(0f,.70f,.81f,.89f,.97f,1f) else null,
+                                if (choiceEdge) intArrayOf(-1,-1,0xEDFFFFFF.toInt(),0x91FFFFFF.toInt(),0x17FFFFFF,0) else if (band.pageEdge) pageColors else band.dstInMaskColors(33),
+                            if (choiceEdge) floatArrayOf(0f,.70f,.81f,.89f,.97f,1f) else if (band.pageEdge) pageStops else null,
                                 Shader.TileMode.CLAMP,
                             )
                         }

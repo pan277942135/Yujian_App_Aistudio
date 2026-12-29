@@ -207,23 +207,27 @@ internal class WaitGlowRenderer(plate: ScanPlate, private val textures: () -> Gl
         original.draw(canvas, source, box)
     }
 
-    fun drawWait(canvas: Canvas, elapsed: Long, reduced: Boolean) {
+    fun drawWait(canvas: Canvas, elapsed: Long, reduced: Boolean, opacity: Float = 1f) {
         val light = track.lightAt(if (reduced) 0L else elapsed % 6000L)
+        // SCREEN on a transparent intermediate layer darkens the full mesh tiles.
+        // Fade the two sources against the existing opaque backdrop instead.
+        val hotAlpha = (light.hotAlpha * opacity.coerceIn(0f,1f)).roundToInt()
+        val coldAlpha = (light.coldAlpha * opacity.coerceIn(0f,1f)).roundToInt()
         val strips = textures()
         val warm = strips?.hot
         val cool = strips?.cold
         if (!fallback && warm != null && cool != null) {
             try {
-                strip(canvas, warm, light.hot, light.hotAlpha)
-                strip(canvas, cool, light.cold, light.coldAlpha)
+                strip(canvas, warm, light.hot, hotAlpha)
+                strip(canvas, cool, light.cold, coldAlpha)
             } catch (error: RuntimeException) {
                 fallback = true
                 Log.w(TAG, "attempt=$token mode=path reason=${error.javaClass.simpleName}")
             }
         }
         if (fallback || warm == null || cool == null) {
-            path(canvas, light.hot, light.hotAlpha, false)
-            path(canvas, light.cold, light.coldAlpha, true)
+            path(canvas, light.hot, hotAlpha, false)
+            path(canvas, light.cold, coldAlpha, true)
         }
         if (BuildConfig.DEBUG && (lastLog < 0 || elapsed >= lastLog + 50)) {
             val mode = if (fallback || warm == null || cool == null) "path" else "mesh"

@@ -35,7 +35,7 @@ fun InkSpeciesTitle(
     topColor: Color = Color(0xFF082E3B),
     bottomColor: Color = Color(0xFF07495B),
     rimColor: Color = Color(0xFFE4C39B),
-    rimAlpha: Float = 0.28f,
+    rimAlpha: Float = 0.12f,
     maxWidthDp: Float? = null,
     alpha: Float = 1f,
 ) {
@@ -55,7 +55,7 @@ fun InkSpeciesTitle(
     }
     val rawWidthDp = height.value * totalAspect
     val resolvedHeightDp = if (maxWidthDp != null && rawWidthDp > maxWidthDp && totalAspect > 0f) {
-        (maxWidthDp / totalAspect).coerceAtLeast(18f)
+        (maxWidthDp / totalAspect).coerceAtLeast(0f)
     } else {
         height.value
     }
@@ -68,15 +68,16 @@ fun InkSpeciesTitle(
             .semantics { contentDescription = text },
     ) {
         if (glyphs.isEmpty() || alpha <= 0.01f) return@Canvas
-        val gH = size.height
+        val gH = minOf(size.height, size.width / totalAspect)
+        if (gH <= 0f) return@Canvas
         val totalW = glyphs.sumOf { (it.widthRatio * gH).toDouble() }.toFloat() +
             spacingRatio * gH * (glyphs.size - 1).coerceAtLeast(0)
         var cursorX = (size.width - totalW) * 0.5f
-        val strokePx = (0.7f * density.density) / gH.coerceAtLeast(1f)
+        val strokePx = (0.38f * density.density) / gH.coerceAtLeast(1f)
         for (glyph in glyphs) {
             val gw = glyph.widthRatio * gH
             withTransform({
-                translate(cursorX, 0f)
+                translate(cursorX, (size.height - gH) / 2f)
                 scale(gH, gH, pivot = Offset.Zero)
             }) {
                 drawPath(

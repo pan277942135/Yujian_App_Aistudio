@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -345,8 +346,8 @@ internal fun AuthV2Field(
     var fieldTop by remember { mutableStateOf(0f) }
     var fieldHeight by remember { mutableStateOf(0f) }
     val span = bottom.value - fieldTop + with(density) { 14.dp.toPx() }
-    LaunchedEffect(imePx, focused, errorText, span, fieldHeight, passwordVisible) {
-        if (imePx > 0 && focused) {
+    LaunchedEffect(imePx, rootHeight, focused, errorText, span, fieldHeight, passwordVisible) {
+        if (focused && fieldHeight > 0f) {
             val available = rootHeight - imePx - with(density) { 66.dp.toPx() }
             val reveal = if (span in fieldHeight..available) span else fieldHeight
             bringIntoViewRequester.bringIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, 1f, reveal))
@@ -541,7 +542,7 @@ internal fun AuthSegmentedAgreement(
                     softWrap = false, color = P1Colors.ActionTeal, fontWeight = FontWeight.Medium,
                     modifier = Modifier.clip(RoundedCornerShape(6.dp))
                         .clickable(enabled = enabled, role = Role.Button, onClick = if (terms) onOpenTerms else onOpenPrivacy)
-                        .padding(vertical = 5.dp)
+                        .heightIn(min = 48.dp).wrapContentHeight()
                         .testTag(if (terms) "register_terms_link" else "register_privacy_link"))
             }
             @Composable fun prefix() {

@@ -1,6 +1,7 @@
 package com.yujian.ai.ui.screens
 
 import com.yujian.ai.ui.feedback.*
+import com.yujian.ai.ui.p1.visualCopy
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -650,7 +651,7 @@ fun EditProfileScreen(
                 }
                 lastOutcome = outcome
                 if (outcome.hasAnyFailure || outcome.uncertain) {
-                    error = outcome.summaryMessage()
+                    error = outcome.visualCopy().first
                 } else {
                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     saved = true
@@ -1007,7 +1008,7 @@ fun EditProfileScreen(
             if (saved) {
                 item(key = "edit_saved") {
                     Text(
-                        text = lastOutcome?.summaryMessage() ?: rfTitle(94),
+                        text = lastOutcome?.visualCopy()?.first ?: rfTitle(94),
                         color = P1Colors.ActionTeal,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
@@ -1021,7 +1022,7 @@ fun EditProfileScreen(
             item(key = "edit_save_btn") {
                 val primaryLabel = when {
                     saving -> "正在保存"
-                    else -> lastOutcome?.retryActionLabel() ?: "保存修改"
+                    else -> lastOutcome?.visualCopy()?.second ?: "保存修改"
                 }
                 R3PrimaryButton(
                     text = primaryLabel,
@@ -1107,7 +1108,7 @@ fun EditProfileScreen(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(if (photo) Icons.Rounded.CameraAlt else Icons.Rounded.PhotoLibrary, null)
                                 Spacer(Modifier.height(6.dp))
-                                Text(if (photo) "拍照" else "从相册选")
+                                Text(if (photo) "拍照" else "从相册选择")
                             }
                         }
                     }
@@ -1683,6 +1684,7 @@ fun DataPrivacyScreen(
                                         PrivacyToggleState.LOADING -> "读取中"
                                         PrivacyToggleState.UNAVAILABLE -> "暂未开放"
                                         PrivacyToggleState.AUTH_EXPIRED -> "已失效"
+                                PrivacyToggleState.ERROR -> "读取失败"
                                         else -> ""
                                     }
                                     if (chipLabel.isNotEmpty()) Text(
@@ -1704,7 +1706,7 @@ fun DataPrivacyScreen(
                             },
                         )
                         Text(
-                            text = "开启后，你纠正鱼种时提交的鱼体照片和正确鱼名，可用于改进识别。不开启也能识鱼、保存鱼获。",
+                            text = "允许使用我纠正鱼种时提交的照片和鱼种信息，帮助改进识别。不开启也能识鱼、保存鱼获。",
                             color = P1Colors.InkMuted,
                             fontSize = 13.sp,
                             lineHeight = 18.sp,
@@ -1747,7 +1749,7 @@ fun DataPrivacyScreen(
                 SettingsCard {
                     val autoFillSubtitle = locationSnap.autoFillExplanation(autoFillMode)
                     SettingsRow(
-                        title = "自动填写钓点",
+                        title = "自动填写钓获地点",
                         subtitle = autoFillSubtitle,
                         trailing = {
                             Switch(
@@ -1790,7 +1792,7 @@ fun DataPrivacyScreen(
                     HairlineDivider(horizontalPadding = 16.dp)
                     SettingsRow(
                         title = "手机定位权限",
-                        subtitle = locationSnap.settingsLabel,
+                        subtitle = if (locationSnap.hasAnyGrant) "已允许定位" else locationSnap.settingsLabel,
                         onClick = { locationInfo = true },
                         trailing = {
                             Row(
@@ -1970,7 +1972,7 @@ fun DataPrivacyScreen(
                     locationSnap.hasAnyGrant -> "系统定位服务已关闭"
                     else -> "尚未允许定位"
                 }, color = DeepInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text(if (allowed) "填写钓点时，可以用当前位置。" else "暂时无法定位，请手动填写钓点。", color = MutedInk)
+                Text(if (allowed) "填写钓获地点时，可以用当前位置。如果上次只允许了一次，下次可能还会询问。" else "暂时无法定位，请手动填写钓点。", color = MutedInk)
                 YuJianPrimaryButton(text = if (allowed) "知道了" else "去手机设置",
                     onClick = { if (allowed) locationInfo = false else openSettings() })
                 TextButton(onClick = { if (allowed) openSettings() else locationInfo = false },

@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.imeAnimationSource
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -270,6 +272,7 @@ fun FishRecordDetailScreen(
         BgContentSurface(
             modifier = Modifier.testTag("detail-aqua-backdrop"),
             seamYPx = lockedDetailSeamYPx,
+            followScroll = true,
         )
 
         when (uiState) {
@@ -320,20 +323,37 @@ fun FishRecordDetailScreen(
                 val bsideUrl = if (master == null) bsideUrlFor(record) else null
                 val localBsideReady = bsideUrl?.startsWith("file://") == true
                 val bsideReady = master != null || localBsideReady || (record.bsideStatus == BsideStatus.READY && !bsideUrl.isNullOrBlank())
-                val listState = rememberLazyListState()
+                val listState = androidx.compose.runtime.key(ownerScope, record.id) { rememberLazyListState() }
                 val editor = androidx.compose.runtime.key(ownerScope, record.id, record.clientRecordId, record.imageUrl) {
                     recordEditor?.invoke()
                 }
-                val compact = editor != null && (editor.padOpen || detailImeBottomPx > 0)
-                val photoScale by androidx.compose.animation.core.animateFloatAsState(
-                    targetValue = if (compact) .68f else 1f,
-                    animationSpec = tween(if (reduceMotion) 0 else 291), label = "detail input",
+                val anchor = remember(ownerScope, record.id, record.imageUrl) { FlowR2VisualAnchor() }
+                val padScale by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (editor?.padOpen == true) .68f else 1f,
+                    animationSpec = tween(if (reduceMotion) 0 else 291), label = "detail pad",
                 )
+                // Android already animates IME insets. Do not start a second tween on each inset.
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                val keyboardScale = FlowR2VisualAnchor.imeScale(detailImeBottomPx,
+                    WindowInsets.imeAnimationSource.getBottom(density),
+                    WindowInsets.imeAnimationTarget.getBottom(density))
+                val photoScale = minOf(padScale, keyboardScale)
                 val editProgress by androidx.compose.animation.core.animateFloatAsState(
                     targetValue = if (editor == null) 0f else 1f,
                     animationSpec = tween(if (reduceMotion) 0 else 365), label = "detail edit",
                 )
-    var seekMemory by androidx.compose.runtime.saveable.rememberSaveable(ownerScope, record.id) {
+                LaunchedEffect(anchor, editor != null) {
+                    if (editor != null) {
+                        anchor.capture(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+                    } else if (anchor.active) {
+                        snapshotFlow { editProgress == 0f && listState.layoutInfo.totalItemsCount > 0 }
+                            .first { it }
+                        anchor.take(listState.layoutInfo.totalItemsCount)?.let { (item, offset) ->
+                            listState.scrollToItem(item, offset)
+                        }
+                    }
+                }
+                var seekMemory by androidx.compose.runtime.saveable.rememberSaveable(ownerScope, record.id) {
         mutableStateOf(initialSection == "memory")
     }
     // Keep the repository list untouched until each independent undo interval expires.
@@ -1237,7 +1257,14 @@ private fun DetailFirstScreenBudgetMeasurer(
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(text = FishMemoryEmptyStateCopy.title, style = YuJianTypography.sectionTitle)
-                    Spacer(Modifier.height(58.dp))
+                    Spacer(Modifier.height(8.dp))
+                    val innerWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp -
+                        2 * horizontalMarginDp - 32
+                    val stacked = FishMemoryActionLayout.resolve(innerWidth.toFloat(),
+                        androidx.compose.ui.platform.LocalDensity.current.fontScale) ==
+                        FishMemoryActionsArrangement.STACKED
+                    val rows = if (record.memoryMedia.isEmpty() && stacked) 3 else 1
+                    Spacer(Modifier.height((48 * rows + 6 * (rows - 1)).dp))
                 }
             }
         }

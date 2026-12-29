@@ -142,6 +142,23 @@ internal fun HomeScreen(
             // Unresolved cold start / archive load / error state: hold a calm static
             // water backdrop instead of flashing the dawn empty home or fake cards.
             CaptureFrostedBackground(Modifier.fillMaxSize())
+            if (isLoggedIn) {
+                // An unconfirmed migration is neither a confirmed empty account nor a guest list.
+                NormalHomeAvatarButton(
+                    isLoggedIn = true, avatarUrl = avatarUrl, resolveImageUrl = resolveImageUrl,
+                    accessToken = accessToken, avatarSize = 40.dp, touchTargetSize = 48.dp,
+                    onLoginClick = onLoginClick, onProfileClick = onProfileClick,
+                    modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp),
+                    testTagPrefix = "checking-home-avatar", glassRim = true,
+                )
+                androidx.compose.foundation.layout.Column(
+                    Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("云端鱼获尚未核实", color = DeepInk)
+                    TextButton(onClick = onIdentify) { Text("拍照识鱼", color = DeepInk) }
+                    TextButton(onClick = onAlbumClick) { Text("从相册选择", color = DeepInk) }
+                }
+            }
         } else {
             // KF00 Aqua Glass V2.2: the NORMAL home is a from-scratch implementation on the
             // frozen resource pack. The old GeminiNormalHomeContent is no longer called here.
