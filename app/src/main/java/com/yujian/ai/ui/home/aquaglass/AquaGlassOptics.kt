@@ -325,6 +325,9 @@ internal class AquaGlassBackgroundProgram(
     private var boundMaps: AquaGlassFrozenMaps? = null
 
     /** A non-null result from draw() can also be a clean plate or the live shader. */
+    fun hasViewportSnapshot(viewport: Size): Boolean =
+        b0Shader != null && b0W == viewport.width.toInt() && b0H == viewport.height.toInt()
+
     fun isMaterialised(result: Shader?): Boolean = result != null && result === b0Shader
 
     private val shader = RuntimeShader(source)

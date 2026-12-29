@@ -38,7 +38,9 @@ internal data class HomeR3Optics(
     val tint: FloatArray = floatArrayOf(.66f, .897f, .877f),
     val still: Boolean = false,
     val bubbles: Boolean = true,
-)
+) {
+    val snapshotActivity = CarouselSnapshotActivity()
+}
 
 internal val LocalHomeR3 = staticCompositionLocalOf<HomeR3Optics?> { null }
 

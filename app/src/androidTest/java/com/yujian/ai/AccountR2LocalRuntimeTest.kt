@@ -1,6 +1,8 @@
 package com.yujian.ai
 
 import androidx.activity.ComponentActivity
+import com.yujian.ai.ui.p1.LegalDocumentCatalog
+import com.yujian.ai.ui.p1.LegalTab
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
@@ -109,13 +111,13 @@ class AccountR2LocalRuntimeTest {
             }
         }
         rule.onNodeWithText("账号与安全").assertIsDisplayed()
-        rule.onNodeWithText("当前账号").assertIsDisplayed()
+        rule.onNodeWithText("当前登录账号").assertIsDisplayed()
         rule.onNodeWithText(profile.username).assertIsDisplayed()
         row("修改密码")
         row("数据与隐私")
         row("退出当前账号")
         rule.onNodeWithText("退出当前账号？").assertIsDisplayed()
-        rule.onNodeWithText("下次查看账号中的鱼获时需要重新登录。").assertIsDisplayed()
+        rule.onNodeWithText("登录后可再看账号里的鱼获。本机游客记录会保留。").assertIsDisplayed()
         rule.onNodeWithText("取消").tap()
         rule.onNodeWithText("退出当前账号？").assertDoesNotExist()
         expect("password", "privacy")
@@ -155,34 +157,58 @@ class AccountR2LocalRuntimeTest {
                 }
             }
         }
-        fun verifyDocument(title: String, opening: String, ending: String) {
+        fun verifyDocument(tab: LegalTab) {
+            val documentCopy = LegalDocumentCatalog.documentFor(tab)
             rule.onNodeWithText("关于渔见").assertIsDisplayed()
-            listItem(hasText("Version $version"))
-            row(title)
-            rule.onNodeWithText(title).assertIsDisplayed()
-            val body = rule.onNodeWithText(opening, substring = true, useUnmergedTree = true).assertIsDisplayed()
-            val text = body.fetchSemanticsNode()
-            val layouts = mutableListOf<TextLayoutResult>()
-            val read = checkNotNull(text.config[SemanticsActions.GetTextLayoutResult].action)
-            rule.runOnIdle { assertTrue(read(layouts)) }
-            val layout = layouts.single()
-            assertEquals(1.7f, layout.layoutInput.density.fontScale, .01f)
-            assertTrue(layout.layoutInput.text.text.contains(ending))
-            assertFalse(layout.hasVisualOverflow)
+            listItem(hasContentDescription("渔见")).tap()
+            rule.onNodeWithText("当前构建：$version").assertIsDisplayed()
+            rule.onNodeWithText("知道了").tap()
+            row(documentCopy.title)
             val list = rule.onNode(hasScrollToIndexAction()).assertIsDisplayed()
-            val before = body.getUnclippedBoundsInRoot()
             val viewport = list.getUnclippedBoundsInRoot()
-            assertTrue(before.bottom > viewport.bottom)
+            assertTrue(documentCopy.notice.isNotBlank())
+            assertTrue(documentCopy.notice.contains("法务复核"))
+            assertEquals(3, documentCopy.paragraphs.size)
+            if (tab == LegalTab.TERMS) {
+                assertTrue(documentCopy.paragraphs.first().startsWith("渔见提供拍照识鱼"))
+                assertTrue(documentCopy.paragraphs[1].contains("确保上传内容合法、真实"))
+                assertTrue(documentCopy.paragraphs.last().contains("正式文本发布"))
+            } else {
+                assertTrue(documentCopy.paragraphs.first().startsWith("拍照与相册"))
+                assertTrue(documentCopy.paragraphs[1].startsWith("位置权限"))
+                assertTrue(documentCopy.paragraphs.last().startsWith("AI 模型改进：默认关闭"))
+            }
+            var scrolled = false
+            for (paragraph in listOf(documentCopy.notice) + documentCopy.paragraphs) {
+                assertTrue(paragraph.isNotBlank())
+                list.performScrollToNode(hasText(paragraph))
+                val body = rule.onNodeWithText(paragraph, useUnmergedTree = true)
+                val before = body.getUnclippedBoundsInRoot()
+                body.performScrollTo().assertIsDisplayed()
+                val layouts = mutableListOf<TextLayoutResult>()
+                val read = checkNotNull(body.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action)
+                rule.runOnIdle { assertTrue(read(layouts)) }
+                val layout = layouts.single()
+                assertEquals(1.7f, layout.layoutInput.density.fontScale, .01f)
+                assertEquals(paragraph, layout.layoutInput.text.text)
+                assertFalse(layout.hasVisualOverflow)
+                val after = body.getUnclippedBoundsInRoot()
+                if (after.top < before.top) scrolled = true
+                assertTrue(after.top < viewport.bottom && after.bottom > viewport.top)
+            }
             list.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, 10_000f) }
             rule.waitForIdle()
-            val after = body.getUnclippedBoundsInRoot()
-            assertTrue(after.top < before.top)
-            assertTrue(after.bottom <= viewport.bottom + 1.dp && after.bottom > viewport.top)
+            val last = rule.onNodeWithText(documentCopy.paragraphs.last(), useUnmergedTree = true)
+                .assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(last.bottom <= viewport.bottom + 1.dp && last.bottom > viewport.top)
+            val first = rule.onAllNodesWithText(documentCopy.notice, useUnmergedTree = true)
+            assertTrue(scrolled || first.fetchSemanticsNodes().isEmpty() ||
+                first[0].getUnclippedBoundsInRoot().top < viewport.top)
             back()
             rule.onNodeWithText("关于渔见").assertIsDisplayed()
         }
-        verifyDocument("隐私政策", "渔见用于帮助你拍照识鱼", "查看并修改 AI 模型改进授权")
-        verifyDocument("用户协议", "欢迎使用渔见", "上传内容和填写信息合法、真实")
+        verifyDocument(LegalTab.PRIVACY)
+        verifyDocument(LegalTab.TERMS)
         back()
         expect("隐私政策", "用户协议", "about-back")
     }
@@ -208,7 +234,7 @@ class AccountR2LocalRuntimeTest {
         fun draft(value: String, count: Int, enabled: Boolean, error: String? = null) {
             val field = listItem(hasTestTag("edit_profile_nickname"))
             if (value.isEmpty()) field.performTextClearance() else field.performTextReplacement(value)
-            rule.onNodeWithText("$count/20", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("$count / 20", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
             if (error != null) {
                 rule.onNodeWithText(error, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
             }
@@ -216,16 +242,16 @@ class AccountR2LocalRuntimeTest {
         }
         save().assertIsNotEnabled()
         draft("  渔见  ", 2, false)
-        draft("", 0, false, "昵称不能为空")
-        draft("   ", 0, false, "昵称不能为空")
+        draft("", 0, false, "请输入昵称")
+        draft("   ", 0, false, "请输入昵称")
         draft("  鱼  ", 1, true)
         draft("🙂", 1, true)
         draft("  鱼A🙂  ", 3, true)
         draft("鱼🙂".repeat(10), 20, true)
-        draft("鱼🙂".repeat(10) + "鱼", 21, false, "昵称不能超过 20 个字符")
+        draft("鱼🙂".repeat(10) + "鱼", 21, false, "昵称最多 20 个字符")
         draft("新昵称", 3, true)
         back()
-        rule.onNodeWithText("放弃本次修改？").assertIsDisplayed()
+        rule.onNodeWithText("放弃这次修改？").assertIsDisplayed()
         rule.onNodeWithText("继续编辑").tap()
         listItem(hasTestTag("edit_profile_nickname")).assertTextContains("新昵称")
         expect()
@@ -255,11 +281,11 @@ class AccountR2LocalRuntimeTest {
         fun panel() {
             rule.mainClock.advanceTimeBy(450L)
             rule.waitForIdle()
-            rule.onNodeWithText("帮助改善鱼种识别").assertIsDisplayed()
-            rule.onNodeWithText("允许用于模型改进").performScrollTo().assertIsDisplayed().assertIsEnabled()
+            rule.onNodeWithText("帮忙改进识鱼？").assertIsDisplayed()
+            rule.onNodeWithText("允许使用").performScrollTo().assertIsDisplayed().assertIsEnabled()
         }
         fun reopen() {
-            rule.onNodeWithText("帮助改善鱼种识别").assertDoesNotExist()
+            rule.onNodeWithText("帮忙改进识鱼？").assertDoesNotExist()
             rule.runOnIdle { visible.value = true }
             panel()
         }
@@ -271,7 +297,7 @@ class AccountR2LocalRuntimeTest {
         rule.mainClock.advanceTimeBy(350L)
         expect("dismiss", "dismiss")
         reopen()
-        rule.onNodeWithText("允许用于模型改进").tap()
+        rule.onNodeWithText("允许使用").tap()
         rule.onNodeWithText("暂不开启").assertIsNotEnabled()
         rule.onNodeWithContentDescription("关闭面板").assertIsNotEnabled()
         val handle = rule.onNodeWithContentDescription("下拉关闭").fetchSemanticsNode()
@@ -281,12 +307,12 @@ class AccountR2LocalRuntimeTest {
         expect("dismiss", "dismiss", "enable")
         rule.runOnIdle { loading.value = false; failure.value = "未能确认授权状态，请重试" }
         rule.onNodeWithText("未能确认授权状态，请重试").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("重试授权").performScrollTo().tap()
+        rule.onNodeWithText("重试").performScrollTo().tap()
         expect("dismiss", "dismiss", "enable", "enable")
         rule.runOnIdle { visible.value = false; loading.value = false }
         reopen()
         rule.onNodeWithText("未能确认授权状态，请重试").assertDoesNotExist()
-        rule.onNodeWithText("重试授权").assertDoesNotExist()
+        rule.onNodeWithText("重试").assertDoesNotExist()
         expect("dismiss", "dismiss", "enable", "enable")
     }
 }

@@ -134,7 +134,7 @@ class FishGuideR2RuntimeTest {
         showDetail()
         checkPage(0)
         rule.onNodeWithTag("fish_detail_fan").assertIsDisplayed()
-        rule.onNode(hasText("知识卡图片暂不可用") and hasAnyAncestor(hasTestTag("fish_detail_HERO")),
+        rule.onNode(hasText("这张知识卡暂不可用") and hasAnyAncestor(hasTestTag("fish_detail_HERO")),
             useUnmergedTree = true).assertIsDisplayed()
         for (index in 1..5) {
             rule.onNodeWithTag("fish_detail_carousel").performTouchInput {

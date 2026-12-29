@@ -707,6 +707,12 @@ private fun AquaGlassAlbumPager(
         } ?: (centerCycle + explicit)
         PagerState(currentPage = page, pageCount = { physicalPageCount })
     }
+    val snapshotActivity = LocalHomeR3.current?.snapshotActivity
+    androidx.compose.runtime.DisposableEffect(snapshotActivity, pagerState) {
+        val scrolling = { pagerState.isScrollInProgress }
+        snapshotActivity?.attach(scrolling)
+        onDispose { snapshotActivity?.detach(scrolling) }
+    }
     val touch = remember(pagerState) { HomeTouch() }
     val entry = remember(pagerState) { anchor?.begin() }
     LaunchedEffect(pagerState) {
@@ -732,6 +738,11 @@ private fun AquaGlassAlbumPager(
     fun pageAt(index:Int):GoldPage {
         val item=items[index%items.size]
         return GoldPage(ownerScope,item.recordId,item.catch.clientRecordId,item.catch.imageUrl,index,item.catch.createdAt)
+    }
+    val c0Frames = remember(pagerState, ownerScope, ids, photoVersions, accessToken,
+        layout.geometryEvidence?.geometryVersion, AquaGlassResourceGeneration.current(),
+        AquaGlassResourceGeneration.session()) {
+        HomeC0Frames<AquaGlassRenderPlan, Bitmap>()
     }
     val gold=remember(pagerState,ownerScope,ids,photoVersions,accessToken,layout.geometryEvidence?.geometryVersion) {
         HomeGoldMotion(items[pagerState.settledPage%items.size].recordId)
@@ -1067,6 +1078,7 @@ private fun AquaGlassAlbumPager(
                     handleClickDirectly = false,
                     gold = gold,
                     goldPage = pageAt(index),
+                    c0Frames = c0Frames,
                     goldEnabled = allowed && !single && abs(index-pagerState.currentPage)<=1,
                     clock = motionState,
                     verifiedGeometry = verifications[item.recordId],
@@ -1268,7 +1280,8 @@ internal fun AquaGlassBackdrop(
                 val traveling = flight != null || landing != null || transition?.isOverlayVisible == true
                 val drawn = if (program.configure(
                         maps, viewport, density.density, time,
-                        refreshSnapshot = !traveling && (home == null || showBubbles),
+                        refreshSnapshot = !traveling && (home == null ||
+                            (showBubbles && home.snapshotActivity.refresh(program.hasViewportSnapshot(viewport)))),
                         lift = if (home?.still == true) 0f else lift,
                         landing = if (home?.still == true) 0f else phase,
                     )) {

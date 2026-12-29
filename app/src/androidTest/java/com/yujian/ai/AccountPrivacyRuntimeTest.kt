@@ -80,7 +80,7 @@ class AccountPrivacyRuntimeTest {
         composeRule.onNodeWithTag("edit_profile_nickname").performTextClearance()
         composeRule.onNodeWithTag("edit_profile_nickname").performTextInput("🙂".repeat(21))
         composeRule.onNodeWithText("21 / 20").assertExists()
-        composeRule.onNodeWithText("昵称不能超过 20 个字符").assertExists()
+        composeRule.onNodeWithText("昵称最多 20 个字符").assertExists()
         save().assertIsNotEnabled()
         saveScreenshot("account_profile_invalid_nickname.png")
 

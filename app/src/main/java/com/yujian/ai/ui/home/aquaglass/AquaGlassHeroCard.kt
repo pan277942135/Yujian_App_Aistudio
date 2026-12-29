@@ -85,6 +85,7 @@ internal fun AquaGlassHeroCard(
     handleClickDirectly: Boolean = true,
     gold: HomeGoldMotion,
     goldPage: GoldPage,
+    c0Frames: HomeC0Frames<AquaGlassRenderPlan, Bitmap>,
     goldEnabled: Boolean,
     clock: com.yujian.ai.ui.home.HomeMotionState,
     verifiedGeometry: FishFilmVerification? = null,
@@ -331,7 +332,7 @@ internal fun AquaGlassHeroCard(
     // A GPU readback can stall the RenderThread even for a hidden pager neighbour.
     // Keep a matching material, but leave fresh captures off the shared-photo path.
     val deferReadback = incoming?.departing == true || landing != null || suppressPhoto
-    LaunchedEffect(photoReady, underLayer, planBitmap, materialKey, deferReadback) {
+    LaunchedEffect(photoReady, underLayer, planBitmap, materialKey, deferReadback, c0Frames) {
         val source = planBitmap
         val planHash = renderPlan?.planHash
         if (!photoReady || source == null || renderPlan == null || planHash == null) {
@@ -352,7 +353,16 @@ internal fun AquaGlassHeroCard(
             if (receipt?.matches(item.recordId, planHash, source, geometryVersion) != true) return@repeat
             // Replay the receipted plan off the render thread, without a GPU readback.
             val dimensions = underLayer.size
-            val snapshot = withContext(kotlinx.coroutines.Dispatchers.Default) {
+            // A fresh receipt is mandatory even on a hit. A flight bitmap has no decoded-byte identity.
+            val cacheKey = decodedDigest?.takeIf {
+                local == null && source === decodedSource && it.length == 64 && !token.isStale
+            }?.let { digest ->
+                HomeC0Key(owner, item.recordId, digest, source.width, source.height,
+                    dimensions.width, dimensions.height, density.density, renderPlan,
+                    token.generation, token.sessionEpoch)
+            }
+            val reused = cacheKey?.let { c0Frames[it] }?.takeUnless { it.isRecycled }
+            val snapshot = reused ?: withContext(kotlinx.coroutines.Dispatchers.Default) {
                 runCatching {
                     val image = Bitmap.createBitmap(dimensions.width, dimensions.height, Bitmap.Config.ARGB_8888)
                     val outcome = drawAquaGlassPlan(android.graphics.Canvas(image), source, renderPlan, density.density)
@@ -362,10 +372,13 @@ internal fun AquaGlassHeroCard(
             currentCoroutineContext().ensureActive()
             if (snapshot != null && !snapshot.isRecycled && !token.isStale &&
                 AquaGlassRequestArbiter.tryCommit(token, "material:${item.recordId}")) {
+                if (cacheKey != null && reused == null) {
+                    c0Frames.store(cacheKey, snapshot, snapshot.allocationByteCount)
+                }
                 c0Bitmap = snapshot
                 c0BitmapKey = materialKey
                 android.util.Log.i("KF00AquaGlass", "material_c0_ready plan=${planHash.take(12)} " +
-                    "size=${snapshot.width}x${snapshot.height} panelTop=${geometry.panelTop}")
+                    "size=${snapshot.width}x${snapshot.height} panelTop=${geometry.panelTop} reused=${reused != null}")
                 return@LaunchedEffect
             }
         }
