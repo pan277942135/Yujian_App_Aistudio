@@ -4,16 +4,16 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "f41f4f6f12134ccbdb9b75824f74bfbbb26e4e58",
+  "control_plane_revision": "bdafe75b9bff3322e94fdcb9e71bb3e5629bcbbc",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
-  "stage": "HOME_FIX_01_MAIN_CANDIDATE",
+  "stage": "RESULT_FIX_01_BASIC_PUSH",
   "status": "VALIDATING",
-  "source_sha": "f41f4f6f12134ccbdb9b75824f74bfbbb26e4e58",
-  "checkpoint_updated_at": "2026-12-29T09:50:06Z",
-  "next_action": "Retain HOME_FIX_01 at joint diagnosis after round 2. No more automatic attempts. Preserve DETAIL_FIX_01, FLOW_R2 and the recognition branch registration. See docs/reports/HOME_FIX_01/REPORT.md.",
+  "source_sha": "bdafe75b9bff3322e94fdcb9e71bb3e5629bcbbc",
+  "checkpoint_updated_at": "2026-12-29T12:43:37Z",
+  "next_action": "RESULT_FIX_01 BASIC_PUSH ends at confirmation of Android CI creation. Device and visual verification explicitly deferred by user. Preserve prior joint diagnosis, budgets and recognition authorization.",
   "dependencies": [],
   "blockers": [
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -24,9 +24,9 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "f41f4f6f12134ccbdb9b75824f74bfbbb26e4e58",
+    "exact_head": "bdafe75b9bff3322e94fdcb9e71bb3e5629bcbbc",
     "status": "VALIDATING",
-    "stage": "HOME_FIX_01_MAIN_CANDIDATE"
+    "stage": "RESULT_FIX_01_BASIC_PUSH"
   },
   "requested_task_id": "YUJIAN_V24_R8",
   "requested_task_title": "渔见 AI V2.4 R8",
@@ -5149,6 +5149,38 @@
       "acceptance": "NOT_READY",
       "release": false,
       "pending": "API 36 long frames persisted across both rounds. Visual gaps and unverified interactions remain. No new automatic round. Independent QA and Huawei pending."
+    },
+    "RESULT_FIX_01_BASIC_PUSH": {
+      "authority": "用户指定 RESULT_FIX_01 R2，只做代码与本地基本测试，推送 main 确认 Android CI 触发即结束。",
+      "reference": "pan277942135/Yujian_Visual_QA@eaf590fcfe34d7784fcee87be111cb9bf07b920e RESULT_FIX_01/START.txt",
+      "base": "a5d12b601ab0423c16f8074b7b7136d7572d5608",
+      "previous_source": "f41f4f6f12134ccbdb9b75824f74bfbbb26e4e58",
+      "source_sha": "bdafe75b9bff3322e94fdcb9e71bb3e5629bcbbc",
+      "scope": "Result form and IME, species ink and metrics, result crop and edge blend, save handoff and notices.",
+      "tests": {
+        "tests": 1680,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "lintDebug": {
+        "errors": 0,
+        "warnings": 106
+      },
+      "checks": "JDK 21, Gradle --version, projects, test, :app:lintDebug, :app:assembleDebug, :app:assembleDebugAndroidTest, module boundaries, diff --check",
+      "local_debug": {
+        "path": "app/build/outputs/apk/debug/app-debug.apk",
+        "bytes": 285634901,
+        "sha256": "138761ab0205e13e1bc03e2edcfdcf146399747614fdcaf527f910b71be3038a"
+      },
+      "local_android_test": {
+        "path": "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+        "bytes": 8567632,
+        "sha256": "34c0fa242cbfaecc2266f051cc068738b45df37b36b207df12598728d107ea7f"
+      },
+      "runtime": "NOT_RUN",
+      "reason": "R01–R40, visual, motion and device testing deferred by explicit user instruction. No new rounds.",
+      "release": false
     }
   },
   "round_01_compile_fix_02": {
