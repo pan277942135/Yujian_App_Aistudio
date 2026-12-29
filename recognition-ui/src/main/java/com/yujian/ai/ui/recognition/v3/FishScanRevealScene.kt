@@ -378,6 +378,7 @@ fun FishScanRevealScene(
         }
         V131.begin(attemptKey, selected.bitmap, selected.sourceExifOrientation, selected.source)
         if (BuildConfig.V101_QA) V101Receipt.begin(attemptKey)
+        val attemptScope=this
         launch(Dispatchers.Default) { watch.observe(renderHost) }
         var sceneReadyAtMs = -1L
         val sceneJob = launch {
@@ -778,6 +779,7 @@ fun FishScanRevealScene(
                 prepared==null || integrity==null -> "NO_CONTOUR"
                 !(BuildConfig.R22 || V131.enabled(attemptKey)) || (BuildConfig.V101_QA && V101Receipt.option(attemptKey)?.off != false) -> "V9_DISABLED"
                 !V131.enabled(attemptKey) -> NaturalCapture.archiveReason(prepared,integrity,overlap)
+                drive?.support?.independent==true && input?.reason=="OVERLAPPING_SUBJECTS" -> "PREPARING"
                 input?.reason!="PREPARING" -> requireNotNull(input).reason
                 V131.enabled(attemptKey) && !currentReduce && drive==null -> "SOURCE_UNAVAILABLE"
                 else -> "PREPARING"
@@ -809,6 +811,16 @@ fun FishScanRevealScene(
                 fun stale() = epoch != interruptions.get() || original !== plate || plate.stage.viewport != currentView ||
                     selected.bitmap.isRecycled || selected.bitmap.generationId != generation ||
                     !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                if (drive!=null && !reduceMotion) {
+                    // This child belongs to the attempt, never to the presentation deadline.
+                    attemptScope.launch(Dispatchers.Default) {
+                        val request=coroutineContext[Job]
+                        master.enhance(selected.bitmap,begin) {
+                            request?.isActive!=true || terminal.get() || stale()
+                        }
+                    }
+                    return !stale()
+                }
                 val outcome = timers.foregroundBudget("layer",::remaining) {
                     withContext(Dispatchers.Default) {
                         val request = coroutineContext[Job]
@@ -957,7 +969,9 @@ fun FishScanRevealScene(
                 }
                 val candidate = timers.foregroundBudget("wave",::remaining) {
                     withContext(Dispatchers.Default) {
-                        makeWave(plate,prepared,realm,subject.geometry?.maskSha256.orEmpty(),reason!="PREPARING",drive)
+                        makeWave(plate,prepared,realm,subject.geometry?.maskSha256.orEmpty(),reason!="PREPARING",drive) {
+                            if (drive!=null && !currentReduce) it.prepareBase()
+                        }
                     }
                 }
                 if (remaining()<=0L) throw PresentationUnavailable("PREP_TIMEOUT")
@@ -1575,7 +1589,7 @@ internal fun makeWave(plate: ScanPlate, prepared: FishScanRenderAssets, realm: F
     val bitmap=prepared.fishCutout.asAndroidBitmap()
     val input=motionInput?.takeIf { it.matches(stage.owner,bitmap,maskSha) }
     val master = if(photoOnly || realm==null || V131.enabled(stage.owner.attempt) && input==null) null else try {
-        RealmMaster.build(stage, prepared, realm, maskSha)?.also { it.motionInput=input }
+        RealmMaster.build(stage, prepared, realm, maskSha,input)?.also { it.motionInput=input }
     } catch (cancel: kotlinx.coroutines.CancellationException) {
         throw cancel
     } catch (error: Exception) {
@@ -1593,7 +1607,7 @@ internal fun makeWave(plate: ScanPlate, prepared: FishScanRenderAssets, realm: F
     val light=optionalVisual(key,"light") {
         if (input?.support?.independent==false) return@optionalVisual input.localLight()
         val grid=FishWorkGrid.choose(bitmap.width,bitmap.height,0f,forMotion=input!=null) ?: return@optionalVisual null
-        FlowR2MainLight.from(grid.sample(bitmap),grid.width,grid.height)
+        FlowR2MainLight.from(grid.sample(input?.isolated ?: bitmap),grid.width,grid.height)
     } ?: FlowR2MainLight(FloatArray(0),null,null)
     master?.observeLight(light)
     V131.note(key,"bodyResource" to (master!=null),"lightInitial" to light.source)

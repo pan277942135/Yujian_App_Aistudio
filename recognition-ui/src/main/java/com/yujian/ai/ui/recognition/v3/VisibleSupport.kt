@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import com.yujian.ai.ai.FishDetection
+import java.util.BitSet
 import kotlin.math.*
 
 /** Geometry of real visible pixels only. Neither repair reports nor an inferred
@@ -106,12 +107,31 @@ internal data class VisibleSupport(
 }
 
 /** Scoped to one verified canonical component and one photo. No source arrays
- * survive preparation. The local draw borrows the existing read-only cutout. */
+ * survive preparation. Copies and donor output share the same hard fence. */
 internal class MotionInput private constructor(
     val owner:ScanOwner, val raw:Bitmap, val maskSha:String, val support:VisibleSupport,
     val foreign:Boolean, val archiveAllowed:Boolean, private val cleanContour:FloatArray?,
     val rawDirection:SwimEvidence.Decision?, val rawTurn:Float?,
+    val isolated:Bitmap, private val forbidden:BitSet,
 ) {
+    /** A repair may fill a real gap but never a location removed for isolation. */
+    fun permits(image:Bitmap,expired:()->Boolean={false}):Boolean {
+        if(image.isRecycled || image.width!=raw.width || image.height!=raw.height || expired()) return false
+        if(image===isolated || forbidden.isEmpty) return true
+        val row=IntArray(image.width)
+        var i=forbidden.nextSetBit(0)
+        while(i>=0) {
+            if(expired()) return false
+            val y=i/image.width
+            image.getPixels(row,0,row.size,0,y,row.size,1)
+            while(i>=0 && i/image.width==y) {
+                if(row[i%image.width] ushr 24!=0) return false
+                i=forbidden.nextSetBit(i+1)
+            }
+        }
+        return true
+    }
+
     fun localLight()=FlowR2MainLight(cleanContour ?: FloatArray(0),null,null)
     private val generation=raw.generationId
     fun matches(key:ScanOwner,bitmap:Bitmap,sha:String)=owner==key && bitmap===raw &&
@@ -150,13 +170,13 @@ internal class MotionInput private constructor(
             val source=grid.sample(photo,left,top)
             val w=grid.width
             val h=grid.height
-            val p=BodyProfile(w,h,pixels,robust=true)
+            val profile=BodyProfile(w,h,pixels,robust=true)
             val a=primary.box.normalized()
-            val contact=Contact.inspect(p,source,emptyList()) { x,y ->
+            val contact=Contact.inspect(profile,source,emptyList()) { x,y ->
                 val dx=when(x) { 0 -> -1; w-1 -> 1; else -> 0 }
                 val dy=when(y) { 0 -> -1; h-1 -> 1; else -> 0 }
                 var outside=false
-                for (step in 0..max(4,p.thickness/2)) {
+                for (step in 0..max(4,profile.thickness/2)) {
                     val u=left+grid.sourceX(x+dx*step)
                     val v=top+grid.sourceY(y+dy*step)
                     if (u !in 0 until photo.width || v !in 0 until photo.height ||
@@ -200,19 +220,52 @@ internal class MotionInput private constructor(
             if (expired()) return null
             val components=if (grid.scaled) SupportRows.inspect(raw,grid,localFence,expired) else null
             if (expired() || components==-1) return null
-            val support=VisibleSupport.inspect(pixels,w,h,unsafe,localFence,components)
+            var sides=0
+            if(left==0) sides=sides or MotionIsolation.LEFT
+            if(top==0) sides=sides or MotionIsolation.TOP
+            if(left+raw.width==photo.width) sides=sides or MotionIsolation.RIGHT
+            if(top+raw.height==photo.height) sides=sides or MotionIsolation.BOTTOM
+            val clean=MotionIsolation.select(pixels,source,w,h,unsafe,components,sides)
+            if(expired()) return null
+            val forbidden=BitSet()
+            if(unsafe.any { it }) {
+                val column=IntArray(raw.width) { grid.workX(it) }
+                for(y in 0 until raw.height) {
+                    val offset=grid.workY(y)*w
+                    for(x in column.indices) if(unsafe[offset+column[x]]) forbidden.set(y*raw.width+x)
+                }
+            }
+            // The original remains available to the result/archive owner.
+            val isolated=when {
+                forbidden.isEmpty -> raw
+                !grid.scaled -> Bitmap.createBitmap(clean,w,h,Bitmap.Config.ARGB_8888)
+                else -> {
+                    val out=Bitmap.createBitmap(raw.width,raw.height,Bitmap.Config.ARGB_8888)
+                    val row=IntArray(raw.width)
+                    for(y in 0 until raw.height) {
+                        if(y%32==0 && expired()) { out.recycle(); return null }
+                        raw.getPixels(row,0,row.size,0,y,row.size,1)
+                        for(x in row.indices) if(forbidden[y*row.size+x]) row[x]=0
+                        out.setPixels(row,0,row.size,0,y,row.size,1)
+                    }
+                    out
+                }
+            }
+            val p=if(isolated===raw) profile else BodyProfile(w,h,clean,robust=true)
+            val support=VisibleSupport.inspect(clean,w,h,unsafe,localFence,if(isolated===raw) components else null)
+            V131.note(owner.attempt,"isolatedPixels" to forbidden.cardinality(),"motionForeground" to p.area)
             V131.note(owner.attempt,"rawSeparation" to support.reason,"localRegion" to (support.interior ?: "NONE"),
                 "nativeComponents" to components,"bodyAxis" to support.axis,"foreignBand" to foreign,"archiveInput" to decision.archiveAllowed)
             // Direction evidence is frozen before any donor or notch operation.
             val heading=if (support.independent) optionalVisual(owner.attempt,"rawDirection") {
-                SwimEvidence.inspect(p,pixels,review=true)
+                SwimEvidence.inspect(p,clean,review=true)
             } else null
             val trunk=if (heading!=null && !heading.conflict) optionalVisual(owner.attempt,"rawTrunk") {
-                TrunkEvidence.inspect(p,pixels,heading)
+                TrunkEvidence.inspect(p,clean,heading)
             } else null
             val direction=trunk?.decision ?: heading
             val dorsal=direction?.axis?.let { axis ->
-                optionalVisual(owner.attempt,"rawDorsal") { DorsalVote.check(p,pixels,axis) }
+                optionalVisual(owner.attempt,"rawDorsal") { DorsalVote.check(p,clean,axis) }
             }
             val turn=when {
                 dorsal?.conflict==true -> null
@@ -222,10 +275,10 @@ internal class MotionInput private constructor(
             V131.note(owner.attempt,"rawHeading" to direction?.reason,"rawDorsal" to dorsal?.trace,
                 "rawTurn" to turn)
             val outline=if (support.independent || support.interior==null) null else optionalVisual(owner.attempt,"localLight") {
-                for (i in pixels.indices) if (unsafe[i] || localFence[i]) pixels[i]=0
-                FlowR2MainLight.boundaryOf(pixels,w,h)
+                for (i in clean.indices) if (unsafe[i] || localFence[i]) clean[i]=0
+                FlowR2MainLight.boundaryOf(clean,w,h)
             }
-            return MotionInput(owner,raw,sha,support,foreign,decision.archiveAllowed,outline,direction,turn)
+            return MotionInput(owner,raw,sha,support,foreign,decision.archiveAllowed,outline,direction,turn,isolated,forbidden)
         }
 
         // A coherent strip entering M0 from matching exterior pixels, with a

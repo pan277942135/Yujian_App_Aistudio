@@ -114,7 +114,7 @@ internal fun FishScanRevealOverlay(
     val dp = density.density
     val appContext = LocalContext.current.applicationContext
     remember { V32WaterReceipt.reset() }
-    val light = timeline ?: remember { CrystalTimeline(android.os.SystemClock.uptimeMillis()) }
+    val light = timeline ?: remember(original.stage.owner) { CrystalTimeline(android.os.SystemClock.uptimeMillis()) }
     val tick = crystalTime(light)
     val batch = light.bloom
     val waitRenderer=if(waitElapsedMs!=null) rememberWaitGlow(original) else null
@@ -131,7 +131,7 @@ internal fun FishScanRevealOverlay(
     val pieces = remember { ShutterCells() }
     val inkSent = remember(drawReceiptKey, original) { java.util.concurrent.atomic.AtomicBoolean() }
     val finalSent = remember(drawReceiptKey, original, water, drawEpoch) { java.util.concurrent.atomic.AtomicBoolean() }
-    val perimeter = remember(drawReceiptKey, original) { PerimeterCadence() }
+    val perimeter = light.perimeter
     // The upright photo and its edge gradients are stationary between wait
     // restoration and the wave. Cache at exact viewport resolution for this
     // owner only. A late build, hardware photo or large viewport draws directly.

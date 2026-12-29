@@ -171,9 +171,9 @@ gate_collect_evidence() {
 
   local test_names=(processing_page.png result_page.png production_e2e_test_report.json guardrail_test_report.json)
   for name in "${test_names[@]}"; do
-    if ! "${YUJIAN_ADB_BIN}" exec-out run-as "$YUJIAN_TEST_PACKAGE" cat \
+    if ! "${YUJIAN_ADB_BIN}" exec-out run-as "$YUJIAN_APP_PACKAGE" cat \
       "cache/recognition-result-handoff/$name" > "$output/$name"; then
-      runtime_set_failure "EVIDENCE" "ANDROID_TEST_PRIVATE_EVIDENCE_MISSING:$name"
+      runtime_set_failure "EVIDENCE" "APP_PRIVATE_EVIDENCE_MISSING:$name"
       return "$EXIT_FAIL_EVIDENCE"
     fi
   done

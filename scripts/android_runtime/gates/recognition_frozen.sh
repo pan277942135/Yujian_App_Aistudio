@@ -154,7 +154,7 @@ gate_collect_evidence() {
     [[ -s "$test_runtime_dir/$name" ]] || rm -f "$test_runtime_dir/$name"
   done
 
-  if ! "$YUJIAN_ADB_BIN" exec-out run-as "$YUJIAN_TEST_PACKAGE" cat \
+  if ! "$YUJIAN_ADB_BIN" exec-out run-as "$YUJIAN_APP_PACKAGE" cat \
     cache/recognition-result-handoff/guardrail_test_report.json \
     > "$flow_dir/guardrail_test_report.json" 2>/dev/null ||
     [[ ! -s "$flow_dir/guardrail_test_report.json" ]]; then

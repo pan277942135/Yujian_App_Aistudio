@@ -2,6 +2,7 @@ package com.yujian.ai.ui.screens
 
 import com.yujian.ai.ui.feedback.*
 import com.yujian.ai.ui.recognition.v3.PreparedStill
+import com.yujian.ai.ui.recognition.v3.FrozenCameraPreview
 import com.yujian.ai.ui.recognition.v3.scanViewport
 import androidx.camera.view.transform.CoordinateTransform
 import androidx.camera.view.transform.FileTransformFactory
@@ -256,8 +257,6 @@ internal fun IdentifyScreen(
         mutableStateOf<com.yujian.ai.ui.recognition.v3.GalleryPreview?>(null)
     }
     var still by remember(captureResetToken) { mutableStateOf<PreparedStill?>(null) }
-    var initialPhoto by remember(captureResetToken) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    var capturedPreview by remember(captureResetToken) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     DisposableEffect(Unit) {
         CaptureNavigationTransition.log("CAMERA_PREPARING", "camera_entry_ms=${android.os.SystemClock.uptimeMillis()}")
         onDispose { if (!CaptureNavigationTransition.reversing) CaptureNavigationTransition.finish() }
@@ -290,7 +289,6 @@ internal fun IdentifyScreen(
     var torchEnabled by remember { mutableStateOf(false) }
     // This local handoff is set before navigation, so CameraX and its controls
     // cannot share a frame with the Recognition processing scene.
-    var stillBlend by remember(captureResetToken) { mutableStateOf(0f) }
     var handoffImage by remember { mutableStateOf<SelectedImage?>(null) }
 
     val cameraController = remember(context) {
@@ -560,7 +558,6 @@ internal fun IdentifyScreen(
                 // Commit the new normalized bitmap before navigation. The
                 // camera/previous selection must never leak into the first
                 // Recognition frame.
-                stillBlend = 1f
                 handoffImage = selected
                 onImageReady(selected)
             }.onFailure {
@@ -636,12 +633,11 @@ internal fun IdentifyScreen(
                     "relativeDegrees=$relativeRotation viewport=$measuredPreview zoom=$shutterZoom " +
                     "previewTransform=${transform != null}")
         }
-        capturedPreview = measuredPreview.translate(-captureRootOrigin)
+        val previewBox = measuredPreview.translate(-captureRootOrigin)
         val presentation = CapturePresentation(
             measuredPreview.left, measuredPreview.top, measuredPreview.right, measuredPreview.bottom,
             captureTarget.x, captureTarget.y, shutterDiameterPx,
         )
-        stillBlend = 0f
         frozenPreview = previewView?.bitmap
         captureState = capturingState
         error = null
@@ -772,11 +768,10 @@ internal fun IdentifyScreen(
                                             }.getOrNull()
                                         }
                                     }
-                                    val previewBox = requireNotNull(capturedPreview)
                                     val aligned = mapped?.translate(previewBox.topLeft) ?: previewBox
                                     val aspect = presentedImage.bitmap.width.toFloat()/presentedImage.bitmap.height
                                     val width = if (mapped != null) aligned.width else minOf(aligned.width,aligned.height*aspect)
-                                    initialPhoto = androidx.compose.ui.geometry.Rect(
+                                    val initialPhoto = androidx.compose.ui.geometry.Rect(
                                         aligned.center - Offset(width/2,width/aspect/2),
                                         aligned.center + Offset(width/2,width/aspect/2))
                                     if (com.yujian.ai.BuildConfig.DEBUG) {
@@ -792,14 +787,6 @@ internal fun IdentifyScreen(
                                     logCapture(requestId, "viewport", "fileCrop=$mapped rotation=${details.rotationDegrees} zoom=$shutterZoom")
                                     still = upright.finish(presentedImage,currentView)
                                     handoffImage = presentedImage
-                                    if (frozenPreview != null) {
-                                        val start = android.os.SystemClock.uptimeMillis()
-                                        while (android.os.SystemClock.uptimeMillis()-start < 190L) {
-                                            withFrameNanos { }
-                                            stillBlend = CaptureNavigationTransition.ease(android.os.SystemClock.uptimeMillis()-start,0,190)
-                                        }
-                                    }
-                                    stillBlend = 1f
                                     logCapture(requestId, "capture_presentation", "preview=$measuredPreview shutter=$captureTarget image=${presentedImage.imageId} sha256=${presentedImage.photoSha256}")
                                     runCatching { onImageReady(presentedImage) }
                                         .onSuccess {
@@ -990,12 +977,14 @@ internal fun IdentifyScreen(
         }
 
         val displayedPhoto = handoffImage
+        // CameraX reports SUCCESS before file mapping and plate preparation finish.
+        // Keep the exact shutter frame until the upright image can replace it atomically.
+        val frozen = if (displayedPhoto == null && !galleryBusy &&
+            (captureState == RecognitionCameraCaptureState.CAPTURING ||
+                captureState == RecognitionCameraCaptureState.SUCCESS)) frozenPreview else null
         if (displayedPhoto != null) {
-            val isCameraPhoto = displayedPhoto.source.contains("camera", ignoreCase = true)
             still?.let { prepared ->
-                com.yujian.ai.ui.recognition.v3.UprightStill(displayedPhoto.bitmap,prepared,
-                    if (isCameraPhoto) frozenPreview else null,capturedPreview,
-                    if (isCameraPhoto) initialPhoto else null,stillBlend)
+                com.yujian.ai.ui.recognition.v3.UprightStill(displayedPhoto.bitmap,prepared)
             }
         } else if (galleryBusy) {
             earlyPhoto?.Draw(currentView)
@@ -1011,7 +1000,7 @@ internal fun IdentifyScreen(
                 modifier = Modifier.fillMaxWidth().height(cameraAreaHeight)
                     .onGloballyPositioned { if (previewBounds != it.size) CaptureNavigationTransition.log("PREVIEW_ATTACHED", "size=${it.size}")
                         previewBounds = it.size; previewWindowBounds = it.boundsInWindow() }
-                    .alpha(previewAlpha),
+                    .alpha(if (frozen == null) previewAlpha else 0f),
                 update = {
                     previewView = it
                     it.controller = cameraController
@@ -1020,12 +1009,7 @@ internal fun IdentifyScreen(
         }
 
 
-        if (captureState == RecognitionCameraCaptureState.CAPTURING && handoffImage == null) {
-            frozenPreview?.let { frozen ->
-                Image(frozen.asImageBitmap(), "拍摄定格", contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(cameraAreaHeight))
-            }
-        }
+        if (frozen != null) FrozenCameraPreview(frozen, currentView)
 
         // R24.1 F01: Local feathered R20.5 calm water edge directly ABOVE PreviewView/FrozenPreview
         // and BELOW all interactive capture controls, strictly aligned to the measured preview seam.
@@ -1037,7 +1021,7 @@ internal fun IdentifyScreen(
             captureState != RecognitionCameraCaptureState.CAPTURING &&
             captureState != RecognitionCameraCaptureState.SUCCESS
 
-        if (handoffImage == null && !galleryBusy && !exiting && captureState != RecognitionCameraCaptureState.SUCCESS) {
+        if (frozen == null && handoffImage == null && !galleryBusy && !exiting && captureState != RecognitionCameraCaptureState.SUCCESS) {
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()

@@ -42,7 +42,29 @@ class R27DecisionReplayTest {
                 check(source.matches(owner,source.raw,source.maskSha))
                 check(!source.matches(owner.copy(attempt="other"),source.raw,source.maskSha))
                 check(!source.matches(owner,source.raw,"other"))
-                if (source.foreign) check(!source.support.independent)
+                val isolated=source.isolated
+                check(source.permits(isolated))
+                check(!source.permits(isolated) { true })
+                if (source.foreign) {
+                    check(isolated !== source.raw)
+                    check(!source.permits(source.raw)) // rollback may not restore contamination
+                    check(!source.matches(owner,isolated,source.maskSha))
+                    val before=IntArray(isolated.width)
+                    val after=IntArray(isolated.width)
+                    var retained=0
+                    var removed=0
+                    for(y in 0 until isolated.height) {
+                        source.raw.getPixels(before,0,before.size,0,y,before.size,1)
+                        isolated.getPixels(after,0,after.size,0,y,after.size,1)
+                        for(x in after.indices) {
+                            check(after[x]==before[x] || after[x]==0)
+                            if(after[x]<0) retained++
+                            if(before[x]<0 && after[x]==0) removed++
+                        }
+                    }
+                    check(removed>0)
+                    if(source.support.independent) check(retained>0)
+                }
                 if (decision.owner.blocked) check(!source.archiveAllowed)
             } else check(motion==null)
             assertEquals("PRIMARY_UNBOUND",NaturalCapture.evaluate(assets,primary,boxes,null,f.binary).owner.detail)

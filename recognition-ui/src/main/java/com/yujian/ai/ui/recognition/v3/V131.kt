@@ -39,6 +39,7 @@ data class V131Options(val enabled: Boolean = true, val style: V131Style = V131S
  * The screen calls start on the main thread after rechecking the final projection. */
 internal class LayerWindow {
     private var pending: (() -> Unit)? = null
+    private var best = Int.MAX_VALUE
     private var closed = false
     @Synchronized fun start(valid:Boolean) {
         val action=pending
@@ -49,8 +50,9 @@ internal class LayerWindow {
         closed=true
         pending=null
     }
-    @Synchronized fun stage(elapsedNs:Long, valid:Boolean, adopt:()->Unit):Boolean {
-        if (closed || pending!=null || !valid || elapsedNs<0) return false
+    @Synchronized fun stage(elapsedNs:Long, valid:Boolean, priority:Int=4, adopt:()->Unit):Boolean {
+        if (closed || priority !in 1..4 || priority>=best || !valid || elapsedNs<0) return false
+        best=priority
         pending=adopt
         return true
     }

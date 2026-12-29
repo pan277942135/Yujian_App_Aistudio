@@ -8,7 +8,7 @@ import kotlin.math.*
 /** A single immutable wet endpoint. The scan, the photo and the stored R14 cutout stay raw. */
 internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint: Bitmap?, val complete: Boolean,
     val review: RepairReview.Report? = null, val direction: SwimEvidence.Decision? = null, val turn:Float? = null,
-    val workImage:Bitmap = image, val support:VisibleSupport?=null, val originalSafe:Boolean=true) {
+    val workImage:Bitmap = image, val support:VisibleSupport?=null, val originalSafe:Boolean=true, val repaired:Boolean=false) {
     // complete retains the old persistence contract. A motion-only endpoint
     // cannot acquire archive rights by being selected for the scan.
     val animationReady get()=support?.independent ?: complete
@@ -26,8 +26,9 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
             return UnderwaterFinish(image, work.extractAlpha(blur,IntArray(2)), light, complete,workImage=work)
         }
 
-        fun build(raw: Bitmap, wet: Bitmap, photo: Bitmap, background: Bitmap,
+        fun build(sourceCutout: Bitmap, wet: Bitmap, photo: Bitmap, background: Bitmap,
                   spec: RealmSpec, expired: () -> Boolean, motion:MotionInput?=null, reject: (String) -> Unit = {}): UnderwaterFinish? {
+            val raw=motion?.isolated ?: sourceCutout
             val key=spec.owner.attempt
             val config=V131.options(key)?.takeIf { it.enabled }
             val grid=if (config!=null) FishWorkGrid.forSpec(spec) else null
@@ -67,7 +68,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                 }
                 return rejected("RESOURCE_PIXEL_CAP")
             }
-            if (config!=null && motion?.matches(spec.owner,raw,spec.maskSha)!=true)
+            if (config!=null && motion?.matches(spec.owner,sourceCutout,spec.maskSha)!=true)
                 return rejected("UNBOUND_SOURCE")
             if (photo.width!=spec.uprightWidth ||
                 photo.height!=spec.uprightHeight ||
@@ -84,7 +85,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                 V131.note(key,"firstReject" to "EDIT/$cause","editReject" to cause,"rawReview" to body.reason,
                     "rawContact" to contaminated,"editAdopted" to false)
                 if (expired()) return null
-                if (contaminated || motion.foreign || !body.independent)
+                if (contaminated || !body.independent)
                     return rejected(if (contaminated) "RAW_CONTACT" else body.reason)
                 val layer=from(raw,spec,complete=false)
                 val decision=heading ?: motion.rawDirection
@@ -245,7 +246,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                 if (contact?.promptHit==true && restored==0 && reviewed.texture==0) return discard("PROMPT_CONTACT")
                 if (residual>0) return discard("CONTACT_REMAINS")
                 val input=checkNotNull(motion)
-                if (input.foreign || input.support.reason=="INTERNAL_BREAK" || input.support.reason=="NO_SUPPORT")
+                if (input.support.reason=="INTERNAL_BREAK" || input.support.reason=="NO_SUPPORT")
                     return discard(input.support.reason)
                 if (!complete) return discard(when {
                     !intact -> "AXIAL_REVIEW"
@@ -257,7 +258,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                 checkNotNull(grid)
                 val image=optionalVisual(key,"endpointCopy") { grid.endpoint(raw,before,pixels,config,expired) }
                     ?: return discard("EDIT_RENDER_FAILED")
-                if (!grid.acceptsEndpoint(image,before,pixels,contact,expired)) {
+                if (!grid.acceptsEndpoint(image,before,pixels,contact,expired) || !input.permits(image,expired)) {
                     if (image!==raw) image.recycle()
                     if (expired()) return null
                     return discard("ENDPOINT_MISMATCH")
@@ -273,8 +274,8 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                     "finalReview" to actual.reason)
                 val layer=from(image,spec)
                 image.prepareToDraw()
-                return UnderwaterFinish(image,layer.shadow,null,input.archiveAllowed,reviewed.copy(overlay=null,profile=null),
-                    direction,turn,layer.workImage,actual,!contaminated && input.support.independent)
+                return UnderwaterFinish(image,layer.shadow,null,input.archiveAllowed && raw===sourceCutout,reviewed.copy(overlay=null,profile=null),
+                    direction,turn,layer.workImage,actual,!contaminated && input.support.independent,added>0 || replaced>0)
             }
             V101Receipt.note(key,"判向us" to (android.os.SystemClock.elapsedRealtimeNanos()-checkedAt)/1000,
                 "判向" to when {

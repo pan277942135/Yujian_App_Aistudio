@@ -84,6 +84,22 @@ class PerimeterCadenceTest {
         assertTrue(cadence.sample(1740f) < head)
     }
 
+    @Test fun viewportRebuildResumesTheSameAttemptAtTheLastDrawnPhase() {
+        val timeline = CrystalTimeline(0L)
+        val portrait = timeline.perimeter
+        for (ms in listOf(800f, 1120f, 1420f, 1690f)) {
+            portrait.drawn(ms, portrait.sample(ms))
+        }
+        val before = portrait.sample(1690f)
+        assertEquals(.9988f, before, .0001f)
+        // A re-created overlay sees the attempt timeline even if the old plate was discarded.
+        val landscape = timeline.perimeter
+        assertEquals(before, landscape.sample(1690f), 0f)
+        assertTrue(landscape.sample(1700f) >= before)
+        assertTrue(landscape.sample(1740f) < 1f / 3f)
+        assertEquals(1f / 3f, CrystalTimeline(0L).perimeter.sample(1690f), 0f)
+    }
+
     @Test fun oneVeryLateDrawCannotStandInForAnEntireLap() {
         val few = heads(listOf(950, 1830))
         assertEquals(2, few.size)

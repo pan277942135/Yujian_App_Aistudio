@@ -27,7 +27,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -44,6 +45,8 @@ class CrystalTimeline(val origin: Long) {
     private var submittedWater = 0
     private var submittedPhoto = false
     private var lastPlan: PhotoPlane? = null
+    // The arc geometry belongs to a plate, but the two laps advance with the attempt.
+    internal val perimeter = PerimeterCadence()
 
     internal fun submitted(view: android.view.View, photo: Boolean) {
         if (!BuildConfig.DEBUG) return
@@ -181,7 +184,7 @@ object GalleryLight {
             check(job == null)
             job = scope.async(Dispatchers.Default) {
                 val border = try {
-                    measuredBorder(bitmap, ScanProjection.flow(ScanOwner("","","","",0),view,bitmap.width,bitmap.height).plane, false)
+                    measuredBorder(bitmap, pendingPhotoPlane(view,bitmap.width,bitmap.height), false)
                 } catch (_: OutOfMemoryError) { null } catch (_: IllegalArgumentException) { null }
                 if (border != null) withContext(Dispatchers.Main.immediate) { show(border) }
                 border
@@ -432,28 +435,37 @@ fun scanViewport(width: Float, height: Float): ScanViewport {
     )
 }
 
+/** Pending images have no subject proof. Fit the full upright viewport before inference. */
+internal fun pendingPhotoPlane(view: ScanViewport, width: Int, height: Int): PhotoPlane =
+    ScanProjection.flow(ScanOwner("","","","",0),view,width,height).plane
+
 @Composable
-fun UprightStill(bitmap: Bitmap, still: PreparedStill, preview: Bitmap?, measured: Rect?,
-                 initialPhoto: Rect?, progress: Float) {
+fun FrozenCameraPreview(bitmap: Bitmap, view: ScanViewport) {
+    // PreviewView.bitmap already contains CameraX rotation, zoom, mirror and ViewPort crop.
+    // Draw its exact fractional bounds, without a second center crop or integer layout rounding.
+    val target = remember(view,bitmap) {
+        val photo = pendingPhotoPlane(view,bitmap.width,bitmap.height).photo
+        RectF(photo.left,photo.top,photo.right,photo.bottom)
+    }
+    val filter = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
+    Canvas(Modifier.fillMaxSize().semantics { contentDescription = "拍摄定格" }) {
+        drawIntoCanvas { it.nativeCanvas.drawBitmap(bitmap,null,target,filter) }
+    }
+}
+
+@Composable
+fun UprightStill(bitmap: Bitmap, still: PreparedStill) {
     val host = androidx.compose.ui.platform.LocalView.current
     val glow = rememberWaitGlow(still.plate)
     Canvas(Modifier.fillMaxSize()) {
-        val stage = still.plate.stage
-        val target = glow?.card ?: stage.photo
-        val to = target
+        val target = still.plate.stage.photo
         drawIntoCanvas { canvas ->
             val nc = canvas.nativeCanvas
-            if (glow == null) still.plate.draw(nc, bitmap, to)
-            else glow.drawPhoto(nc, still.plate, bitmap, to, 0f)
-            // A camera preview has no trusted optical crop here. Never superimpose
-            // it on the first upright pixels unless both planes are the very same image.
-            if (initialPhoto==target && measured==target && preview===bitmap && progress<1f)
-                still.time.mark("cameraAligned", SystemClock.uptimeMillis())
+            if (glow == null) still.plate.draw(nc, bitmap, target)
+            else glow.drawPhoto(nc, still.plate, bitmap, target, 0f)
         }
-        if (progress >= 1f) {
-            still.time.mark("firstPhotoDraw", SystemClock.uptimeMillis())
-            still.time.submitted(host, photo = true)
-            glow?.drawWait(drawContext.canvas.nativeCanvas, 0L, reduced = false)
-        }
+        still.time.mark("firstPhotoDraw", SystemClock.uptimeMillis())
+        still.time.submitted(host, photo = true)
+        glow?.drawWait(drawContext.canvas.nativeCanvas, 0L, reduced = false)
     }
 }

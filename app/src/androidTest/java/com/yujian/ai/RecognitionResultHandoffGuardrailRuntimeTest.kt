@@ -65,14 +65,13 @@ class RecognitionResultHandoffGuardrailRuntimeTest {
             .put("staleAttemptRejection", "STALE_OR_MISMATCHED_ATTEMPT")
             .put("deadlineMs", RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS)
             .put("deadlineExpiryBoundary", "PASS")
-        // The standalone QA instrumentation runs under the target UID on API 36.
-        // Retain the existing normal-build collector's location.
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val output = File(
-            if (BuildConfig.V101_QA) instrumentation.targetContext.cacheDir else instrumentation.context.cacheDir,
-            "recognition-result-handoff/guardrail_test_report.json",
-        )
-        output.parentFile?.mkdirs()
-        output.writeText(report.toString(2) + "\n")
+        // Instrumentation executes under the target UID in both normal and standalone QA builds.
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(target.cacheDir, "recognition-result-handoff")
+        assertTrue("Missing handoff evidence directory", directory.mkdirs() || directory.isDirectory)
+        val output = File(directory, "guardrail_test_report.json")
+        val payload = report.toString(2) + "\n"
+        output.writeText(payload)
+        assertEquals(payload, output.readText())
     }
 }
