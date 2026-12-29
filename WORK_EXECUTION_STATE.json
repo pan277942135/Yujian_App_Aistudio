@@ -4,15 +4,15 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "2a843f108c90af071d5a657e3d2d656c1a87dbc6",
+  "control_plane_revision": "c82e335a66538d2c7d17bfc7bcfe4a104c062de5",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
   "stage": "DETAIL_FIX_01_MAIN_CANDIDATE",
   "status": "VALIDATING",
-  "source_sha": "2a843f108c90af071d5a657e3d2d656c1a87dbc6",
-  "checkpoint_updated_at": "2026-12-29T07:32:08Z",
+  "source_sha": "c82e335a66538d2c7d17bfc7bcfe4a104c062de5",
+  "checkpoint_updated_at": "2026-12-29T08:17:47Z",
   "next_action": "Verify main and Android CI artifacts. Preserve all historical stops including FLOW_R2. No fourth round, independent acceptance or release. See docs/reports/DETAIL_FIX_01/REPORT.md.",
   "dependencies": [],
   "blockers": [
@@ -24,7 +24,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "2a843f108c90af071d5a657e3d2d656c1a87dbc6",
+    "exact_head": "c82e335a66538d2c7d17bfc7bcfe4a104c062de5",
     "status": "VALIDATING",
     "stage": "DETAIL_FIX_01_MAIN_CANDIDATE"
   },
@@ -3128,6 +3128,15 @@
     }
   ],
   "evidence": {
+    "CAPTURE_R27_FIX_01_BRANCH_REGISTRATION": {
+      "control_plane_revision": "c82e335a66538d2c7d17bfc7bcfe4a104c062de5",
+      "prior_main": "aa6846639b579649f6df993ec08ff2c23a6b8a53",
+      "prior_product_source": "2a843f108c90af071d5a657e3d2d656c1a87dbc6",
+      "task_id": "YUJIAN_FISH_RECOGNITION_FLOW",
+      "branch": "codex/fish-recognition-flow",
+      "reference": "pan277942135/Yujian_Visual_QA@aab7e3c4b0fa45de4a41539f47272777e25dd73c/CAPTURE_R27_FIX_01",
+      "scope": "Development and QA registration only. Preserve Main work, device failures, UI and FLOW_R2 budgets. No product change, runtime claim, integration or release."
+    },
     "main_qa_r1_20261228": {
       "source_sha": "b00587b7a9498210817db56b901daa16ca43a47b",
       "previous_source_sha": "26ce84a05f58fb5161cf6d859c11d61be2107ce0",
