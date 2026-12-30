@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "2bf445a076d0112ddabfe4a21fb07034d2d38528",
-  "checkpoint_updated_at": "2026-12-30T10:10:29Z",
+  "source_sha": "7d96c74f61a93d0bf0a8639036c41c6636b248a0",
+  "checkpoint_updated_at": "2026-12-30T21:52:50Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "2bf445a076d0112ddabfe4a21fb07034d2d38528",
+    "exact_head": "7d96c74f61a93d0bf0a8639036c41c6636b248a0",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,16 @@
     }
   ],
   "evidence": {
+    "CI_LOCK_R1": {
+      "revision": "7d96c74f61a93d0bf0a8639036c41c6636b248a0",
+      "release": false,
+      "base": "8659ef9f70f4881dd144aae7ec4997862741adb8",
+      "decision": "HOST_PASS",
+      "scope": "Level turn only. Preserve previous ROUTE history. No unrelated reset.",
+      "host": "35/35 JVM tests, unchanged original assertion. 5048ms tip 132.2861 -> 180.42334, 5600ms center 348.19205 -> 384.3617. Both directions preserve scale and departure. Module boundary pass.",
+      "apk_sha256": "06268e83123f7193a083e35cb8a893513dcb40b3e55a3c88977a439634f60884",
+      "device": "API36 720x1600 C1 grass and C2 proxy, both SWIM and one confirmed RESULT_DRAWN, stale=0. Lock projection errors 0.05976 / 0.01761 px. Neither is the zero-turn JVM fixture. No full motion, original mandarin, handset or release sign-off."
+    },
     "R29_FISH_ASSET": {
       "revision": "2bf445a076d0112ddabfe4a21fb07034d2d38528",
       "base": "6978bce8df1d2fb4efae45bdd8f310d0d07cc752",
