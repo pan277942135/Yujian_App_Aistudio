@@ -403,15 +403,21 @@ apply the usual Project Master/log/evidence transaction. A locally verified
 fix does not close a release or Runtime Evidence Gate. Never make a new
 dynamic-state file into a parallel master or upload restricted metadata.
 
-## Android functional rounds
+## Android scoped verification V1.0
 
-Follow `harness/FAST_DEVELOPMENT.md`. Checkpoint the frozen plan digest, effective N, task,
-artifact identity, round number, open and changed issue IDs, coverage, evidence reference,
-decision and remaining budgets after each sweep and before interruption. Keep the cumulative
-ledger with the original private evidence. Use the existing Main evidence transaction for a
-sanitized summary. An authorized product branch never writes Main state. Resume from the same
-plan and ledger, including previous failure budgets. JOINT_DIAGNOSIS sets human_required=true
-and halts autonomous repair pending the user's decision. A functional pass grants no release.
+Use [FAST_DEVELOPMENT.md](FAST_DEVELOPMENT.md) for new work. Freeze the tier, 1–3 targets,
+impacted cases and exclusions with reasons (explicit full scope for E). Preserve plan digest,
+first divergence, exact source, artifact identity when built, run and evidence references,
+actual elapsed time, changed, open and pending IDs, counts, decision and remaining budgets.
+Keep functional, visual, performance, data and handset results independent. Checkpoint the
+sanitized summary at delivery/interruption via the existing Main transaction. Keep original
+private ledgers and evidence outside Git. Product branches do not write Main state.
+
+Resume incomplete evidence in place on the same candidate. A blocked check stays pending
+without consuming a product attempt. Continue unrelated safe work. Never mutate sealed rows,
+reset budgets, carry PASS to changed code, or turn a scoped pass into release authority.
+JOINT_DIAGNOSIS sets human_required=true for the affected scope until a recorded decision.
+Preserve prior ledgers under their original rules, including the exact approved_recovery.
 
 For the single registered fast_development.task_sweep_override, apply the separate
 three-round limit to the full history, including work before recovery. The

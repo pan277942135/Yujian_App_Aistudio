@@ -38,8 +38,14 @@ execution_policy:
       remaining: 2
       ledger_sha256: 7846082ffae48cd6f0a2729518608d8f6924acc9156abc46e26943a17d94c1aa
     max_stagnant_comparisons: 2
-    emulator_required: true
-    full_retest_after_batch: true
+    version: '1.0'
+    default_scope: IMPACTED_ONLY
+    max_focus: 3
+    tiers: {A: HOST, B: UI, C: MOTION, D: BUSINESS, E: EXPLICIT_FULL}
+    automatic_full_sweep: false
+    full_sweep_default_rounds: 1
+    require_real_entry: [B, C, D, E]
+    pending_counts_as_failure: false
     on_unresolved_limit: JOINT_DIAGNOSIS
     procedure: harness/FAST_DEVELOPMENT.md
     evaluator: scripts/check_functional_rounds.py

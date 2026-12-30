@@ -86,6 +86,7 @@ layers:
     authority:
       state_machine: harness/PHASE_TASK_STATE_MACHINE.yaml
       contract_registry: harness/UNIFIED_CONTRACT_REGISTRY.yaml
+      functional_policy_version: '1.0'
       functional_regression: harness/PHASE_TASK_STATE_MACHINE.yaml#execution_policy.fast_development
       runtime_gate: scripts/run_android_runtime_gate.sh
       recognition_runtime_gate: scripts/run_recognition_frozen_emulator_gate.sh
@@ -99,6 +100,7 @@ layers:
     authority:
       state_machine: harness/PHASE_TASK_STATE_MACHINE.yaml
       protocol: harness/STATE_UPDATE_PROTOCOL.md
+      functional_policy_version: '1.0'
       functional_regression: harness/PHASE_TASK_STATE_MACHINE.yaml#execution_policy.fast_development
       agent_bootstrap: AGENTS.md
       work_checkpoint: main:WORK_EXECUTION_STATE.json

@@ -1,5 +1,7 @@
-"""Regression tests for bounded, full-scope emulator sweeps. No AVD required."""
+"""Regression tests for scoped verification and historical full sweeps. No AVD required."""
 import json
+from pathlib import Path
+import yaml
 import unittest
 from scripts.check_functional_rounds import digest, evaluate, unique
 
@@ -142,3 +144,128 @@ class FunctionalRounds(unittest.TestCase):
         plan["max_rounds"] = 4
         with self.assertRaisesRegex(ValueError, "changed frozen"):
             evaluate(ledger, policy)
+
+
+MACHINE = yaml.safe_load((Path(__file__).resolve().parents[1] /
+                          "harness/PHASE_TASK_STATE_MACHINE.yaml").read_text(encoding="utf-8"))
+V1 = dict(MACHINE["execution_policy"]["fast_development"],
+          attempt_limit=MACHINE["retry_policy"]["maximum_attempts"])
+
+
+def focused(*runs, tier="D", **changes):
+    data = fixture(*runs)
+    plan = data["plan"]
+    plan["cases"]["c"] = "adjacent"
+    plan.update(policy_version="1.0", focus=["F1"], tier=tier,
+                roles=dict(a="positive", b="negative", c="adjacent"))
+    plan.update(changes)
+    for row in data["rounds"]:
+        row["results"]["c"] = dict(status="PASS", evidence="return case")
+        row.update(plan_sha256=evaluate(dict(data, rounds=[]), V1)["plan_sha256"],
+                   diagnosis="cause", hypothesis="fix", fix_evidence="diff")
+        if tier == "A":
+            del row["apk_sha256"], row["emulator"]
+            row.update(host_ref="module tests")
+        else:
+            row.update(device=row.pop("emulator"), real_entry_ref="production entry")
+        if tier == "B":
+            row.update(baseline_ref="prototype", before_ref="old", after_ref="new")
+        if tier == "C":
+            row.update(clip_ref="clip", keyframes_ref="frames")
+    return data
+
+
+class ScopedVerification(unittest.TestCase):
+    def test_host_needs_no_avd_and_never_grants_release(self):
+        data = focused(("", ""), tier="A")
+        report = evaluate(data, V1)
+        self.assertEqual(report["decision"], "HOST_PASS")
+        self.assertFalse(report["release_authorized"])
+        del data["rounds"][0]["host_ref"]
+        with self.assertRaises(ValueError):
+            evaluate(data, V1)
+
+    def test_real_entry_and_visual_evidence(self):
+        for tier, keys in (("B", ["baseline_ref", "before_ref", "after_ref"]),
+                           ("C", ["clip_ref", "keyframes_ref"]), ("D", [])):
+            for key in keys + ["device", "apk_sha256", "real_entry_ref"]:
+                with self.subTest(tier=tier, key=key):
+                    data = focused(("", ""), tier=tier)
+                    self.assertEqual(evaluate(data, V1)["decision"], "SCOPED_PASS")
+                    del data["rounds"][0][key]
+                    with self.assertRaises((KeyError, ValueError)):
+                        evaluate(data, V1)
+
+    def test_no_implicit_full_or_override(self):
+        self.assertEqual(evaluate(focused(), V1)["decision"], "RUN_SCOPE")
+        for args in (dict(tier="E"), dict(max_rounds=6), dict(backlog={"a": "hide"}),
+                     dict(tier="E", authorization_ref="owner", backlog={"x": "hide"}),
+                     dict(focus=["1", "2", "3", "4"]), dict(roles={}), dict(policy_version="2"),
+                     dict(task=V1["task_sweep_override"]["task"]),
+                     dict(task=V1["approved_recovery"]["task"])):
+            with self.assertRaises(ValueError):
+                evaluate(focused(**args), V1)
+        data = focused(("x", ""), tier="E", authorization_ref="owner")
+        self.assertEqual(evaluate(data, V1)["reasons"], ["ROUND_LIMIT"])
+
+    def test_historical_exclusions_are_visible_but_separate(self):
+        pending = {str(i): "independent freeze" for i in range(1599)}
+        report = evaluate(focused(("x", "y"), ("", "y"), ("", ""), backlog=pending), V1)
+        self.assertEqual(len(report["backlog"]), 1599)
+        self.assertEqual([r["total"] for r in report["history"]], [3]*3)
+        self.assertEqual(report["decision"], "SCOPED_PASS")
+
+    def test_unavailable_before_build(self):
+        data = focused(("", ""))
+        row = data["rounds"][0]
+        del row["device"], row["apk_sha256"], row["real_entry_ref"]
+        for result in row["results"].values():
+            result.update(status="NOT_RUN", reason="no KVM")
+        report = evaluate(data, V1)
+        self.assertEqual(report["decision"], "PENDING_EVIDENCE")
+        self.assertEqual(report["remaining"], 3)
+        self.assertEqual(report["attempts"], {})
+
+    def test_missing_retest_does_not_close_or_burn_failure_budget(self):
+        data = focused(("x", "x"), ("", "-"))
+        report = evaluate(data, V1)
+        self.assertEqual(report["decision"], "PENDING_EVIDENCE")
+        self.assertEqual(report["attempts"], {"x": 1})
+        self.assertEqual(report["history"][-1]["open_ids"], ["x"])
+        self.assertEqual(report["history"][-1]["pending_ids"], ["b"])
+        self.assertFalse(report["human_required"])
+
+    def test_different_symptoms_do_not_trigger_false_stagnation(self):
+        report = evaluate(focused(("x", "-"), ("y", "-"), ("z", "-"),
+                                  max_rounds=4, authorization_ref="owner"), V1)
+        self.assertEqual(report["decision"], "FIX_SCOPE")
+        self.assertEqual(report["history"][-1]["stagnant_comparisons"], 0)
+
+    def test_same_failure_and_history_cap(self):
+        report = evaluate(focused(("x", ""), ("x", ""), ("x", ""),
+                                  max_rounds=5, authorization_ref="owner"), V1)
+        self.assertEqual(report["decision"], "JOINT_DIAGNOSIS")
+        self.assertEqual(report["reasons"], ["SAME_SYMPTOM", "FAILURE_BUDGET"])
+        inherited = focused(("x", ""), prior_attempts={"x": 2}, history_ref="first failure")
+        self.assertIn("FAILURE_BUDGET", evaluate(inherited, V1)["reasons"])
+
+    def test_no_downgrade_or_candidate_reuse(self):
+        for change in ("version", "source_sha", "apk_sha256", "digest", "omit"):
+            data = focused(("x", ""), ("", ""))
+            first, second = data["rounds"]
+            if change == "version":
+                del data["plan"]["policy_version"]
+            elif change == "digest":
+                data["plan"]["focus"] = ["F2"]
+            elif change == "omit":
+                del second["results"]["a"]
+            else:
+                second[change] = first[change]
+            with self.assertRaises(ValueError):
+                evaluate(data, V1)
+
+    def test_safety_stop_overrides_clear_or_blocked(self):
+        for pair in (("", ""), ("-", "")):
+            data = focused(pair)
+            data["rounds"][0]["stop_reason"] = "P0_DATA_LOSS"
+            self.assertTrue(evaluate(data, V1)["human_required"])

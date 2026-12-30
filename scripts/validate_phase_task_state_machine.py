@@ -192,8 +192,16 @@ def main() -> int:
         errors.append("fast_development.default_max_rounds must be a positive integer")
     if (fast.get("scope") != "ANDROID_PRODUCT_DEVELOPMENT"
             or fast.get("max_stagnant_comparisons") != 2
-            or fast.get("emulator_required") is not True
-            or fast.get("full_retest_after_batch") is not True
+            or fast.get("version") != "1.0"
+            or fast.get("default_scope") != "IMPACTED_ONLY"
+            or fast.get("max_focus") != 3 or limit != 3
+            or fast.get("tiers") != dict(A="HOST", B="UI", C="MOTION", D="BUSINESS", E="EXPLICIT_FULL")
+            or fast.get("automatic_full_sweep") is not False
+            or type(fast.get("full_sweep_default_rounds")) is not int
+            or fast.get("full_sweep_default_rounds") != 1
+            or fast.get("require_real_entry") != ["B", "C", "D", "E"]
+            or fast.get("pending_counts_as_failure") is not False
+            or "emulator_required" in fast or "full_retest_after_batch" in fast
             or fast.get("on_unresolved_limit") != "JOINT_DIAGNOSIS"
             or fast.get("procedure") != "harness/FAST_DEVELOPMENT.md"
             or fast.get("evaluator") != "scripts/check_functional_rounds.py"
@@ -201,10 +209,12 @@ def main() -> int:
         errors.append("incomplete fast development or failure budget policy")
     ref = "harness/PHASE_TASK_STATE_MACHINE.yaml#execution_policy.fast_development"
     contracts = load(ROOT / "harness/UNIFIED_CONTRACT_REGISTRY.yaml")
-    if any(doc.get("functional_regression_policy") != ref for doc in (matrix, contracts)):
+    if any(doc.get("functional_regression_policy") != ref or doc.get("functional_policy_version") != "1.0"
+           for doc in (matrix, contracts)):
         errors.append("functional regression index drift")
     for layer in ("05_evidence_gate", "06_automatic_recovery"):
-        if registry["layers"][layer]["authority"].get("functional_regression") != ref:
+        authority = registry["layers"][layer]["authority"]
+        if authority.get("functional_regression") != ref or authority.get("functional_policy_version") != "1.0":
             errors.append(f"{layer}: missing functional regression binding")
     if policy.get("auto_recovery_enabled") is not True:
         errors.append("execution_policy.auto_recovery_enabled must be true")

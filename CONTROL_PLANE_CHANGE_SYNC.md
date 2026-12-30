@@ -89,3 +89,9 @@ Fast Android development is cross-cutting. The Feature Matrix, Unified Contract 
 Evidence Gate and Automatic Recovery reference the same execution policy under
 `harness/PHASE_TASK_STATE_MACHINE.yaml`. Update its procedure, checker, regression tests
 and checkpoint protocol together. Do not import private run ledgers as static policy.
+
+V1.0 governs new daily verification. Synchronize its version across layers 02, 03, 04,
+05 and 06. Check the scoped and historical paths with
+`python3 -m unittest discover -s tests -p 'test_functional_rounds.py'`.
+A rule update cannot reopen stopped tasks, renumber failures, enlarge a budget, relabel
+old evidence or override integration, security, data integrity or publication controls.

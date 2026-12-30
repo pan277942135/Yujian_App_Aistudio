@@ -97,3 +97,5 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_fish_flow_admission.py' -v
       - name: Work checkpoint and contract alias regression
         run: python -m unittest discover -s tests -p 'test_work_execution_state_provenance.py' -v
+      - name: Scoped verification and historical ledger regression
+        run: python -m unittest discover -s tests -p 'test_functional_rounds.py' -v

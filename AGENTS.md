@@ -27,21 +27,26 @@ Product work is Mainline-only by default. The only branch exception is an exact 
 - Keep the Detector, Classifier, SlimSAM model weights/specification, Mask quality gates, Photo/Session/Attempt identity contract, real-mask geometry and FishPath invariants, frozen Orb/waterlight effects, and existing Timing/Evidence system authority intact. Do not claim a reproduced device failure, performance value, runtime, or evidence result without observing it.
 - Do not resume the prior R2.3 closure as a separate active Work; carry forward its exact Aistudio code, reports, tests, and unresolved verification into the registered R2.4 Goal.
 
-## Fast Android development (default for each product task)
+## Android development and acceptance V1.0
 
-Read `harness/FAST_DEVELOPMENT.md` before planning and on resume. Freeze all in-scope functional
-cases and adjacent regressions. Run every case on the emulator, log all defects, repair in batches
-and rerun the entire suite on each new candidate. Run `scripts/check_functional_rounds.py` on the
-cumulative private ledger before each repair and handoff. A smoke test alone is insufficient.
-Stop when clear or return to the user for joint diagnosis at the configured limit or earlier
-failure gate. Never reset budgets, claim skipped checks, or start optional visual loops.
-Preserve stricter task, software, integration and release requirements.
+On start and resume read [渔见 AI｜高效开发与精准验收规范 V1.0](harness/FAST_DEVELOPMENT.md).
+For new work choose A host, B visual, C motion or D business. Freeze 1–3 user outcomes,
+reproduce the first divergence, then verify the smallest positive, negative and adjacent cases.
+Use real entry evidence for B–D. E full regression, long jobs and multi-round campaigns require
+explicit scope and authorization. Never inherit an unrelated historical sweep as a daily default.
+Use versioned private ledgers with `scripts/check_functional_rounds.py` for Android product work.
+Preserve frozen stops, first failures and per-gate budgets across resumes. Keep unrelated blockers
+visible and continue independent work. A scoped pass grants no visual, handset or release approval.
+Retain applicable contract, source, safety, integration, CI, branch and release requirements.
 
 ## Android environment and verification
 
 Use JDK 21, Android SDK Platform 35, Build Tools 35.0.0, Platform Tools / ADB, and the Gradle Wrapper version declared by this checkout. Set `JAVA_HOME`, `ANDROID_HOME`, `ANDROID_SDK_ROOT`, `ANDROID_USER_HOME`, `GRADLE_USER_HOME`, and `PATH` from the saved Cloud setup instructions. Do not reinstall components that are already present.
 
-After admission passes, run the required Gradle checks from the repository root:
+After admission use targeted module tests and incremental builds from the repository root.
+Policy/tool-only changes run affected checks. Reuse verified exact-source results. Track CI
+asynchronously and require its result wherever mandated. The following is the full software
+checklist for explicit integration, release or a task that requires it:
 
 ```bash
 ./gradlew --version
