@@ -6,11 +6,11 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: 3b187e2fb228130b96de047b9743936710290422
+  execution_baseline_sha: 0f33cf2e1c951d3267875c67b9aff3ebdec188cf
   current_branch: main
   current_pr: null
   base_sha: bb613358b135dda9e43dc0111a2016498a84149d
-  control_plane_revision: 3b187e2fb228130b96de047b9743936710290422
+  control_plane_revision: 0f33cf2e1c951d3267875c67b9aff3ebdec188cf
   state_origin: R2.4 Work state rebuilt from verified Aistudio Main 8f4c1fb6d6f20bf29d289f6067d505f9a0b5b9c8; the preserved
     R2.4 product source, tests and APK evidence are from 2925d0dd1d1d14e61083c1e365bcdea4d25ec148. The in-place R2.5 continuation
     source is ba117c58d278c4979d9e6c550a88f90cb36b9817. The independent control-plane revision is 72a5a08df80a308f0cc8b9da0c33679e8c0d3601.
@@ -138,7 +138,7 @@ runtime_gates:
     api36: FAIL
     huawei: DEVICE_PENDING
   exact_head:
-    sha: 3b187e2fb228130b96de047b9743936710290422
+    sha: 0f33cf2e1c951d3267875c67b9aff3ebdec188cf
     api36: NOT_RUN
     huawei: DEVICE_PENDING
   historical_pre_r8:
@@ -387,10 +387,18 @@ current_work:
   id: YUJIAN_V24_R8
   phase: P6
   task_id: YUJIAN_V24_R8
-  exact_head: 3b187e2fb228130b96de047b9743936710290422
-  status: VALIDATING
+  exact_head: 0f33cf2e1c951d3267875c67b9aff3ebdec188cf
+  status: BLOCKED
   stage: NIGHT_1229_T4_R3
 blockers:
+- id: NIGHT_1229_JOINT_DIAGNOSIS
+  severity: VERIFICATION
+  status: BLOCKED
+  area: NIGHT_1229
+  condition: T4 stopped after R03. T1 and T3 stops remain. All original budgets and evidence are retained.
+  affected_gate: NIGHT_1229_T4
+  independent_work_may_continue: true
+  resolution: Await explicit owner decision. V1.0 applies to new scoped work only.
 - id: API36_FUNCTIONAL_VALIDATION_PENDING
   severity: VERIFICATION
   status: VALIDATING
@@ -472,6 +480,10 @@ protected_invariants:
   - Upstream PASS/runtime/APK/CI evidence is not Aistudio evidence.
   - No source_sha may self-reference its containing state checkpoint.
 next_actions:
+- id: NIGHT_1229_REVIEW_ONLY
+  owner: Work
+  status: BLOCKED
+  action: Preserve 20 open issues and the original stop. No automatic test, repair or release.
 - id: YUJIAN_V24_R16_1_M4_RESUME
   owner: Work
   status: PAUSED_BY_USER

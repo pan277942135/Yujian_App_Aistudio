@@ -4,18 +4,19 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "3b187e2fb228130b96de047b9743936710290422",
+  "control_plane_revision": "0f33cf2e1c951d3267875c67b9aff3ebdec188cf",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
-  "status": "VALIDATING",
-  "source_sha": "3b187e2fb228130b96de047b9743936710290422",
-  "checkpoint_updated_at": "2026-12-30T00:36:51Z",
-  "next_action": "Validate T4 R03 on the local QA candidate, preserve T1 hard stops and preserve cumulative caps, stop after R03 or earlier mandatory stop.",
+  "status": "BLOCKED",
+  "source_sha": "0f33cf2e1c951d3267875c67b9aff3ebdec188cf",
+  "checkpoint_updated_at": "2026-12-30T02:11:24Z",
+  "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
+    "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
     "Previous 157-case work stopped. Results do not carry over. Preserve its remaining issues and budgets.",
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
@@ -24,8 +25,8 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "3b187e2fb228130b96de047b9743936710290422",
-    "status": "VALIDATING",
+    "exact_head": "0f33cf2e1c951d3267875c67b9aff3ebdec188cf",
+    "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
   "requested_task_id": "YUJIAN_V24_R8",
@@ -3128,6 +3129,27 @@
     }
   ],
   "evidence": {
+    "PRECISE_ACCEPTANCE_V1": {
+      "policy": "harness/FAST_DEVELOPMENT.md",
+      "revision": "0f33cf2e1c951d3267875c67b9aff3ebdec188cf",
+      "change": "Control plane only. No product or device result promoted.",
+      "previous_product_sha": "3b187e2fb228130b96de047b9743936710290422",
+      "report": "https://github.com/pan277942135/Yujian_QA_Evidence/blob/e9e5ea63f5998ec36968ec5fc61d3d95e6c0e72f/NIGHT_1229/N1229-43d28a9/FINAL.md",
+      "previous_decision": "JOINT_DIAGNOSIS",
+      "human_required": true,
+      "rounds_used": {
+        "T1": 2,
+        "T2": 1,
+        "T3": 1,
+        "T4": 3
+      },
+      "open_issues": {
+        "P0": 5,
+        "P1": 9,
+        "P2": 6
+      },
+      "release": false
+    },
     "CAPTURE_R27_FIX_01_BRANCH_REGISTRATION": {
       "control_plane_revision": "c82e335a66538d2c7d17bfc7bcfe4a104c062de5",
       "prior_main": "aa6846639b579649f6df993ec08ff2c23a6b8a53",
