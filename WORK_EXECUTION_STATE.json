@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "f3b47e8726ae0ccf9738adde11ab38a7b9f7a794",
-  "checkpoint_updated_at": "2026-12-30T06:37:06Z",
+  "source_sha": "fecf8d1a5e3112455174c8d8145083c0776ceceb",
+  "checkpoint_updated_at": "2026-12-30T08:00:46Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "f3b47e8726ae0ccf9738adde11ab38a7b9f7a794",
+    "exact_head": "fecf8d1a5e3112455174c8d8145083c0776ceceb",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,19 @@
     }
   ],
   "evidence": {
+    "LOCATION_R31": {
+      "revision": "fecf8d1a5e3112455174c8d8145083c0776ceceb",
+      "base": "0ee2b19a2d894fb381f5e1f8da4093f3f991dd90",
+      "contract": "Yujian_Visual_QA@e5b3d0c4b9fdd9d9be43066a50cf3ee8c93879ec/LOCATION_R31",
+      "tier": "D",
+      "decision": "JOINT_DIAGNOSIS",
+      "plan_sha256": "99cd4c6dd5d1f2f72619c75333e36ada43f69c87872493c1072536ff1a43c502",
+      "verified_patch_sha256": "87f2e89680794ab0312308091296de815f3a51ee3edb8f75c916ae314d7c09b6",
+      "ordinary_debug_sha256": "0ea142d3401e1bc246ca98a5ffaed233dbebcd8971cff4ada7448bf77208d6e7",
+      "authorization": "Owner explicitly directed direct Main integration with unresolved findings and requested the diagnostic report. No release or further round authorized.",
+      "result": "3 of 3 rounds consumed. 5 PASS, 2 FAIL, 7 BLOCKED. 24 host and 7 device tests passed. No-key build confirmed.",
+      "limitations": "LOC_ASK_AGAIN and LOC_PROMPT_Y remain. See harness/reports/LOCATION_R31/STATUS.md. Preserve independent stop decisions."
+    },
     "CAPTURE_R27_LIFE_R1_RECOVERY_2R": {
       "revision": "f3b47e8726ae0ccf9738adde11ab38a7b9f7a794",
       "base": "99ab0a9d0bc27fc7873c630a91e27a3eb72de432",
