@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "6da05cc918e488e9e849e22e8e9ae70252bd0191",
-  "checkpoint_updated_at": "2026-12-30T09:08:16Z",
+  "source_sha": "3b9f72e8f8a708066ecea08efa000fbeccca6342",
+  "checkpoint_updated_at": "2026-12-30T09:33:22Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "6da05cc918e488e9e849e22e8e9ae70252bd0191",
+    "exact_head": "3b9f72e8f8a708066ecea08efa000fbeccca6342",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,41 @@
     }
   ],
   "evidence": {
+    "SPECIES_R2": {
+      "revision": "3b9f72e8f8a708066ecea08efa000fbeccca6342",
+      "base": "05763e8634108fb35d9258a8bc641c6ba7919816",
+      "contract": "Yujian_Visual_QA@afc1be14f8ede0486f25fcdb587de571c98e5d50/SPECIES_R2",
+      "decision": "PENDING_EVIDENCE",
+      "remaining": 1,
+      "candidate_apk_sha256": "bcdfc67c5ccdcb1092f7cf2c7f220c750108e25e663b6ef0e4bb6a424401f153",
+      "host": "37 targeted JVM tests including 147 search vectors. Production APK API36 guest high, medium and low, cold reads and history. No release.",
+      "scope": "R1 shared chooser and recent standard history. R2 history window insets. R3 compact landscape and status contrast. Reused unchanged results.",
+      "counts": {
+        "PASS": 9,
+        "FAIL": 0,
+        "BLOCKED": 6,
+        "NOT_RUN": 0
+      },
+      "ui": "720x1600, 280dpi. Common grid 12, offline directory 20. History footer label bottom 1600 clipped to 1519 clear.",
+      "limits": "Five directory-only strings without classifier index. No authenticated server, Chinese composing IME or Huawei. manual_unknown reserved labels do not distinguish literal matches. Prior FlowFishTest.kt:216 on base. Previous gates retained.",
+      "cases": {
+        "S01": "PASS",
+        "S02": "PASS",
+        "S03": "PASS",
+        "S04": "中文粘贴、拼音、首字母和搜索键有证据，缺中文组字",
+        "S05": "147向量通过，中文组字中旧项点击实证缺失",
+        "S06": "PASS",
+        "S07": "PASS",
+        "S08": "PASS",
+        "S09": "PASS",
+        "S10": "20/21及换行通过，未取得组字、超长旧名样本",
+        "S11": "缺隔离账号与真实可重试失败状态",
+        "S12": "无隔离登录账号与目录外原记录",
+        "S13": "PASS",
+        "S14": "相邻记录保留，缺交替改时间地点、B面样本",
+        "S15": "PASS"
+      }
+    },
     "CAPTURE_R27_DUAL_FRAME_R1": {
       "revision": "6da05cc918e488e9e849e22e8e9ae70252bd0191",
       "base": "eb196e57fe6c3ed85534a3967d17354fb1206d16",
