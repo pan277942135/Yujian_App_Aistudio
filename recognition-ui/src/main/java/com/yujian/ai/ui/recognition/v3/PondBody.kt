@@ -138,7 +138,7 @@ internal class PondScene(val body:PondBody,val texture:Bitmap,val front:Bitmap,v
                 a.id==s.scene && a.version==s.revision && a.sha256==s.sceneSha && b.sha256==s.cardHash
             }
             val water=RealmPairs.playable.single { it.scene.id==s.scene }
-            val layer=requireNotNull(master.pondFinish?.takeIf { it.complete }) { "NO_SAFE_DISPLAY" }
+            val layer=requireNotNull(master.pondFinish?.takeIf { it.complete || (master.canArchive && it.animationReady) }) { "NO_SAFE_DISPLAY" }
             require(master.raw.width==s.cut.width.toInt() && master.raw.height==s.cut.height.toInt())
             val raw=master.workRaw
             require(raw.width==layer.workImage.width && raw.height==layer.workImage.height)

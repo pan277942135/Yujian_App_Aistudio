@@ -963,7 +963,7 @@ fun FishRecordDetailScreen(
                                             Box(Modifier.fillMaxWidth().height((surface.formTop*columnWidthPx/393f/dp).dp)) {
                                                 heroMedia()
                                                 ImmersiveHeading(surface,info.speciesName,
-                                                    Modifier.fillMaxSize().alpha(metaAlpha).immersiveWater(surface),
+                                                    Modifier.fillMaxSize().alpha(metaAlpha).immersiveWater(surface, pond),
                                                     { open(CatchEditTarget.SPECIES) })
                                             }
                                             ImmersiveFacts(ResultFields(date,false,
@@ -973,18 +973,18 @@ fun FishRecordDetailScreen(
                                                 onPlace = { open(CatchEditTarget.LOCATION) },
                                                 onTime = { open(CatchEditTarget.TIME) })
                                         } else {
-                                        if (editor == null) Box(Modifier.fillMaxWidth().alpha(0f)) { heroMedia() }
-                                        else heroMedia()
-                                        if (editor != null)
-                                        FishRecordMetadata(
-                                            editor?.preview ?: record, fullWidth, metaAlpha, { startWhole() },
-                                            editor = editor,
-                                            onQuickEdit = { target ->
-                                                if (!flipMoving && !activeTransition) {
-                                                    if (editor == null) startQuick(target) else editor.choose(target)
-                                                }
-                                            },
-                                        )
+                                            if (editor == null) Box(Modifier.fillMaxWidth().alpha(0f)) { heroMedia() }
+                                            else heroMedia()
+                                            if (editor != null)
+                                                FishRecordMetadata(
+                                                    editor?.preview ?: record, fullWidth, metaAlpha, { startWhole() },
+                                                    editor = editor,
+                                                    onQuickEdit = { target ->
+                                                        if (!flipMoving && !activeTransition) {
+                                                            if (editor == null) startQuick(target) else editor.choose(target)
+                                                        }
+                                                    },
+                                                )
                                         }
                                     }
                                 }

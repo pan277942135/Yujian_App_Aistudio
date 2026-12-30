@@ -9,9 +9,28 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import kotlin.math.*
 
 /** Static optical layers in the unscrolled photo coordinate system. No displacement of source pixels. */
-fun Modifier.immersiveWater(window: ImmersiveWindow) = drawWithCache {
+fun Modifier.immersiveWater(window: ImmersiveWindow, pond: PondSession? = null) = drawWithCache {
     val paint = WaterGeometry(window,size)
-    onDrawBehind { paint.draw(this) }
+    // Once the pond owns the fish, its moving pixels no longer occupy the original
+    // photo's exclusion rectangle. Keep the crest geometry anchored during the handoff.
+    onDrawBehind {
+        val subject = pond?.master
+        val still = pond?.stillPlan
+        when {
+            pond?.presenting == true -> paint.draw(this, false)
+            still == null || subject == null || subject.raw.isRecycled -> paint.draw(this)
+            else -> {
+                // Protect the static fish, not empty water in the corners of its old bounding box.
+                // DST_OUT must never erase the photograph or the background below this overlay.
+                val c = drawContext.canvas.nativeCanvas
+                val saved = c.saveLayer(0f,0f,size.width,size.height,null)
+                try {
+                    paint.draw(this, false)
+                    AquaWater.protectMasterSubject(c,subject,still,size.width)
+                } finally { c.restoreToCount(saved) }
+            }
+        }
+    }
 }
 
 // The page underneath the moving water boundary has a single, unbroken colour.
@@ -69,8 +88,11 @@ internal class WaterGeometry(private val window: ImmersiveWindow, size: androidx
         (a.line-a.rise).toFloat()*k,size.height)
     val settle = Brush.verticalGradient(listOf(Color.Transparent,Color(0xffc9f9f6)),
         size.height-10*k,size.height)
-    fun draw(scope: androidx.compose.ui.graphics.drawscope.DrawScope) = with(scope) {
-        clipPath(safe) {
+    fun draw(scope: androidx.compose.ui.graphics.drawscope.DrawScope, protectPhoto: Boolean = true) = with(scope) {
+        if (protectPhoto) clipPath(safe) { drawWater(this) } else drawWater(this)
+    }
+    private fun drawWater(scope: androidx.compose.ui.graphics.drawscope.DrawScope) {
+        with(scope) {
             drawRect(front)
             drawPath(basin,deep)
             drawPath(crest,Color(0x2541e9ff),style = Stroke(34*k))

@@ -3214,19 +3214,20 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                 it.ownerKey == (active?.userId ?: "guest:$guestId")
                                         }?.statistics
                                         if (!stillCurrent()) return@launch
-                                        val master = frameForAttempt?.master
                                         val identity = ScanOwner(resultSnapshot.key.recognitionSessionId,saveAttemptId,
                                             selected.imageId,selected.photoSha256,selected.photoIdentity?.photoContentVersion ?: 0L)
+                                        val delivered = FishScanResultHandoff.asset(identity)
+                                        val master = frameForAttempt?.master ?: delivered
                                         suspend fun prepareB() = withContext(Dispatchers.IO) {
                                             if (master == null) return@withContext false
                                             runCatching {
-                                                require(master.spec.maskSha == frameForAttempt.verifiedMaskSha &&
+                                                require((master.spec.maskSha == frameForAttempt?.verifiedMaskSha || master === delivered) &&
                                                     master.spec.owner == identity)
                                                 master.stage(activityContext,saveOwnerScope,draft.clientRecordId,identity,sourceFile)
                                             }.onFailure { Log.w("FishScan","R14_PREPARE_FAILED",it) }.isSuccess
                                         }
                                         markSave("stageStart")
-                                        val staged = if (verification != null || master?.derivedOnly==true) false else prepareB()
+                                        val staged = prepareB()
                                         if (!stillCurrent()) return@launch
                                         markSave("repositoryStart")
                                         val saveResult = runCatching {
@@ -3244,31 +3245,28 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                             uncertainRecord = null
                                             val createdRecord = saveResult.getOrThrow()
                                             val committedAt = SystemClock.uptimeMillis()
-                                            if (master?.derivedOnly==true) {
-                                                // Derived only. Never delay the save receipt for image compression.
-                                                scope.launch derived@{
-                                                    if (!sameOwner() || !prepareB() || !sameOwner()) return@derived
-                                                    withContext(Dispatchers.IO) {
-                                                        runCatching {
-                                                            require(createdRecord.clientRecordId==null ||
-                                                                createdRecord.clientRecordId==draft.clientRecordId)
-                                                            val store=RealmMaster.archive(activityContext)
-                                                            val bound=store.resolve(saveOwnerScope,createdRecord.id,
-                                                                draft.clientRecordId,createdRecord.imageUrl)
-                                                            if (bound!=null) master.attachDisplay(activityContext,bound)
-                                                        }.onFailure { Log.w("FishScan","V131_DISPLAY_SKIPPED") }
-                                                    }
-                                                }
-                                            } else if (master != null && (staged || prepareB())) {
-                                                withContext(Dispatchers.IO) {
+                                            // Stage is the crash recovery point. Confirm exactly one record using its client key.
+                                            if (master != null) {
+                                                val bound = if (!staged || !sameOwner()) null else withContext(Dispatchers.IO) {
                                                     runCatching {
-                                                        require(createdRecord.clientRecordId == null ||
-                                                            createdRecord.clientRecordId == draft.clientRecordId)
+                                                        require(createdRecord.clientRecordId == draft.clientRecordId ||
+                                                            createdRecord.clientRecordId == null && !master.derivedOnly)
                                                         val entry = RealmMaster.archive(activityContext).resolve(saveOwnerScope,
                                                             createdRecord.id,draft.clientRecordId,createdRecord.imageUrl)
-                                                        check(entry?.spec == master.spec)
-                                                        Log.i("FishScan","R14_BOUND "+master.spec.scene)
-                                                    }.onFailure { Log.w("FishScan","R14_BIND_PENDING",it) }
+                                                        requireNotNull(entry).also { check(it.spec == master.spec) }
+                                                    }.onFailure { Log.w("FishScan","R14_BIND_PENDING",it) }.getOrNull()
+                                                }
+                                                if (!stillCurrent()) return@launch
+                                                if (bound == null) {
+                                                    Toast.makeText(activityContext,"鱼获已保存，鱼境待恢复，请在详情重试",Toast.LENGTH_LONG).show()
+                                                } else {
+                                                    markSave("baseBound")
+                                                    if (master.derivedOnly) scope.launch {
+                                                        if (sameOwner()) withContext(Dispatchers.IO) {
+                                                            runCatching { master.attachDisplay(activityContext,bound) }
+                                                                .onFailure { Log.w("FishScan","Optional edit skipped") }
+                                                        }
+                                                    }
                                                 }
                                             }
                                             // V3.2 R2 §08 + V2.2: freeze the B face using the exact attempt

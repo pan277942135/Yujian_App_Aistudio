@@ -63,7 +63,8 @@ object ResultPhotoCompositionStore {
             .put("level",o.level).put("p",o.p).put("s",o.s).put("x",o.x).put("y",o.y)
             .put("crop",JSONArray(o.crop.values())).toString()
         context.applicationContext.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
-            .edit().putString(id,digest(payload)+payload).apply()
+            .edit().putString(id,digest(payload)+payload).commit().also { check(it) }
+        android.util.Log.i("Realm29","A committed schema=2")
     }
 
     fun load(context: Context, owner: String, recordId: String, clientRecordId: String?,
@@ -73,6 +74,7 @@ object ResultPhotoCompositionStore {
         val id = key(owner,recordId,clientRecordId)
         val raw = prefs.getString(id,null)
         if (raw == null) {
+            android.util.Log.i("Realm29","A schema=2 miss")
             // V1 has no owner or media digest. Only a verified archive can establish that binding.
             val legacy = prefs.getString("$recordId|${clientRecordId.orEmpty()}",null) ?: return null
             val old = JSONObject(legacy)
@@ -99,7 +101,17 @@ object ResultPhotoCompositionStore {
         }
         val window = ImmersiveWindow(row.getInt("width"),row.getInt("height"),row.box("primary"),row.box("extra"),
             row.getString("level"),row.getDouble("p"),row.getDouble("s"),row.getDouble("x"),row.getDouble("y"))
-        require(window.valid() && row.box("crop") == window.crop)
+        require(window.valid()) { "INVALID_PLAN" }
+        val stored = requireNotNull(row.box("crop"))
+        // JSONObject normalizes negative zero on Android. Compare numeric values, never relax
+        // the geometry check by accepting a similar rectangle.
+        require(stored.values().zip(window.crop.values()).all { (a,b) -> a - b == 0.0 }) { "CROP" }
+        android.util.Log.i("Realm29","A hit schema=2 exact=${stored == window.crop}")
         PhotoCompositionSpec((393/window.p).toFloat(),window.crop.toRect(),window)
+    }.onFailure {
+        android.util.Log.w("Realm29","A rejected " + when(it.message) {
+            "CROP", "INVALID_PLAN" -> it.message
+            else -> it.javaClass.simpleName
+        })
     }.getOrNull()
 }

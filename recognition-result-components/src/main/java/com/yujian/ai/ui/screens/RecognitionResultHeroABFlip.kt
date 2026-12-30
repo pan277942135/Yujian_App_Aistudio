@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -132,9 +133,9 @@ fun ResultHeroABFace(
                 filterQuality = FilterQuality.Medium,
             )
         }
-        val scene = handoff?.realm
+        val scene = handoff?.realm ?: pond?.boundMaster?.background?.asImageBitmap()
         val tNorm = state.turn.value.coerceIn(0f, 1f)
-        val master = handoff?.master
+        val master = handoff?.master ?: pond?.boundMaster
         val candidatePlan = inheritedPlan ?: handoff?.displayPlan
         val fallbackSubject = protectedSubject.takeIf { it.isTrusted }
             ?: handoff?.protectedSubject?.takeIf { it.isTrusted }
@@ -191,7 +192,7 @@ fun ResultHeroABFace(
                 activePlan = if(pond?.active==true) frontPlan else master.spec.card(w, h, 0f)
             } else {
                 centered(scene, max(w / scene.width, h / scene.height))
-                handoff.cutout?.let { fish ->
+                handoff?.cutout?.let { fish ->
                     centered(fish, min(w / fish.width * .89f, h / fish.height * .88f), .487f)
                 }
             }

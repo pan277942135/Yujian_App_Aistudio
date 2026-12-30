@@ -48,6 +48,7 @@ class RealmMaster private constructor(
         val axis=input.rawDirection?.takeUnless { it.conflict }
         val base=UnderwaterFinish(input.isolated,shade,null,false,null,axis,input.rawTurn,
             workRaw,input.support,input.isolated===raw)
+        foundation = Prepared(base,null,null,"STATIC",null,null)
         val (path,why)=prepareSwim(base,0)
         if (path==null) {
             V131.note(spec.owner.attempt,"baseReject" to why)
@@ -177,7 +178,37 @@ class RealmMaster private constructor(
     private val recovery=PoseRecovery()
     internal var motionInput:MotionInput?=null
     internal val approved get() = options==null || !motionRejected && finish?.animationReady==true && swim!=null
-    internal val canArchive get()=options==null || finish?.complete==true && motionInput?.archiveAllowed==true
+    @Volatile internal var proof: RealmBase? = null
+        private set
+    @Volatile private var nextDisplay: UnderwaterFinish? = null
+    @Volatile private var encoded: ByteArray? = null
+    private val rawGeneration = raw.generationId
+    private val eligibility get() = RealmEligibility(proof != null && !raw.isRecycled &&
+        raw.generationId == rawGeneration,finish?.complete == true,motionInput?.archiveAllowed == true)
+    internal val canArchive get() = options == null || eligibility.display
+
+    // Freeze pixels before presentation. The optional editor cannot mutate this endpoint.
+    internal fun seal(input: MotionInput) {
+        if (options == null || !input.support.independent || raw !== input.isolated) return
+        proof = optionalVisual(spec.owner.attempt,"baseSeal") {
+            try { RealmBase.seal(input,spec) }
+            catch (e: IllegalArgumentException) {
+                if (BuildConfig.DEBUG) Log.w("Realm29","seal rejected ${e.message}")
+                null
+            }
+        }
+        if (BuildConfig.DEBUG) Log.d("Realm29","verified=$canArchive legacy=${eligibility.legacy} isolated=${raw !== input.raw}")
+    }
+
+    internal fun encodeBase() {
+        if (proof == null || !canArchive || encoded != null) return
+        val bytes = ByteArrayOutputStream()
+        if (raw.compress(Bitmap.CompressFormat.PNG,100,bytes) && canArchive) encoded = bytes.toByteArray()
+    }
+
+    internal fun enterResult() {
+        if (proof != null && finish == null) finish = foundation?.layer
+    }
     internal val motion get() = swim?.takeUnless { motionRejected }
     internal val actionRoute get()=when {
         recovery.static -> null
@@ -613,7 +644,7 @@ class RealmMaster private constructor(
 
     internal suspend fun enhance(photo: Bitmap, start: Long, cancelled: () -> Boolean):String {
         fun elapsed() = android.os.SystemClock.elapsedRealtimeNanos() - start
-        fun expired() = cancelled() || (options!=null && locked) || (options==null && !withinEnhancementBudget(elapsed()))
+        fun expired() = cancelled() || (options==null && !withinEnhancementBudget(elapsed()))
         var outcome = "BODY_PREPARATION_REJECTED"
         fun prepareCandidate() {
             V131.note(spec.owner.attempt,"queueUs" to elapsed()/1000)
@@ -638,6 +669,10 @@ class RealmMaster private constructor(
                 val key=spec.owner.attempt
                 if (!result.animationReady || expired()) return
                 val fixed=base ?: return
+                if (result.complete && result.image !== raw && canArchive && motionInput?.permits(result.image, ::expired) == true) {
+                    nextDisplay = result
+                    if (BuildConfig.DEBUG) Log.d("Realm29","reviewed edit late=$locked")
+                }
                 val repaired=result.image!==fixed.layer.image && edited?.repaired==true
                 if (repaired) stageCandidate(fixed.copy(layer=result),elapsed(),2)
                 val axis=result.direction?.axis
@@ -809,6 +844,8 @@ class RealmMaster private constructor(
         c.drawBitmap(finish?.shadow ?: shade,null,p.map(shadowBox).android(),paint)
     }
 
+    internal val fallbackSeconds = androidx.compose.runtime.mutableFloatStateOf(0f)
+    private val drift by lazy { RealmDrift() }
     fun subject(c:Canvas,p:RealmPlan,weight:Float,time:Float=5000f) {
         if (weight>0f) {
             consumed=true
@@ -817,6 +854,11 @@ class RealmMaster private constructor(
         }
         val wet=finish?.image ?: this.wet
         val dst=p.map(spec.fish).android()
+        val base = proof
+        if (base != null && weight == 1f && fallbackSeconds.floatValue > 0f) {
+            drift.draw(c,finish?.workImage ?: workRaw,dst,base,fallbackSeconds.floatValue)
+            return
+        }
         if (weight > 0f && motion?.decorationAllowed!=false) trim?.let { edge ->
             val border = RectF(dst)
             border.inset(-edge.pad * dst.width() / workRaw.width, -edge.pad * dst.height() / workRaw.height)
@@ -981,8 +1023,11 @@ class RealmMaster private constructor(
 
     val derivedOnly get() = options!=null
     fun attachDisplay(context:Context, entry:RealmArchive.Entry) {
-        val result=finish ?: return
-        if (options==null || !result.complete || entry.spec!=spec) return
+        val result = nextDisplay ?: finish ?: return
+        if (options==null || !result.complete || entry.spec!=spec || result.image === raw || !canArchive) return
+        val seal = proof ?: return
+        if (!seal.encode().contentEquals(entry.proof)) return
+        seal.validate(result.image,spec,false)
         val db=archive(context)
         if(db.layer(entry,RealmArchive.DISPLAY_VERSION)!=null) return
         val data=ByteArrayOutputStream()
@@ -992,28 +1037,20 @@ class RealmMaster private constructor(
 
     fun stage(context:Context,account:String,client:String,source:ScanOwner,normalized:File) {
         require(source==spec.owner && !raw.isRecycled)
-        if (options!=null) {
-            val layer=requireNotNull(finish)
-            require(layer.complete && !layer.image.isRecycled && layer.image.width==raw.width &&
-                layer.image.height==raw.height && spec.maskSha.isNotBlank() && spec.cardHash.isNotBlank())
-        }
-        val png=ByteArrayOutputStream()
-        check(raw.compress(Bitmap.CompressFormat.PNG,100,png))
         val db=archive(context)
         val version=if (account.startsWith("guest:")) db.mediaVersion(account,normalized.absolutePath)
             .substringAfterLast("#") else ""
         val saved = if (trim == null && options==null) spec.copy(material="A") else spec
         if (options!=null) {
-            val layer=requireNotNull(finish?.takeIf { it.complete })
-            val rawPng=png.toByteArray()
-            val display=if(layer.image===raw) rawPng else {
-                png.reset()
-                check(layer.image.compress(Bitmap.CompressFormat.PNG,100,png))
-                png.toByteArray()
-            }
-            db.prepare(account,client,source,saved,rawPng,version,display)
+            require(canArchive)
+            val seal = requireNotNull(proof)
+            encodeBase()
+            db.prepare(account,client,source,saved,requireNotNull(encoded),version,proof=seal.encode())
+            if (BuildConfig.DEBUG) Log.i("Realm29","base durable bytes=${encoded?.size}")
             return
         }
+        val png=ByteArrayOutputStream()
+        check(raw.compress(Bitmap.CompressFormat.PNG,100,png))
         db.prepare(account,client,source,saved,png.toByteArray(),version)
         finish?.let { layer ->
             runCatching {
@@ -1049,14 +1086,25 @@ class RealmMaster private constructor(
                 else FishRealmAssetLoader(context).load(it) as? FishRealmAssetResult.Ready ?: return null
             }
             if (s.cardHash.isNotEmpty() && s.cardHash != second?.scene?.sha256) return null
+            val seal = entry.proof?.let(RealmBase::decode)
+            seal?.validate(raw,s)
             val master=prepare(s,ready.image.asAndroidBitmap(),raw,true,second)
+            master.proof = seal
             if (master.options!=null) {
                 if (!V131.presentation || second==null) return null
-                val payload=archive(context).layer(entry,RealmArchive.DISPLAY_VERSION) ?: return null
-                val image=BitmapFactory.decodeByteArray(payload,0,payload.size) ?: return null
-                if (image.width!=raw.width || image.height!=raw.height) return null
-                master.finish=UnderwaterFinish.from(image,s)
-                master.trim=RealmTrim.create(requireNotNull(master.finish).workImage,s.material)
+                val edit = runCatching {
+                    val bytes = archive(context).layer(entry,RealmArchive.DISPLAY_VERSION) ?: return@runCatching null
+                    val image = requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size))
+                    require(image.width==raw.width && image.height==raw.height)
+                    seal?.validate(image,s,false)
+                    image
+                }.getOrNull()
+                master.finish = if (seal != null) seal.layer(edit ?: raw,s,edit != null)
+                    else UnderwaterFinish.from(edit ?: return null,s)
+                master.trim=optionalVisual(s.owner.attempt,"restoredTrim") {
+                    RealmTrim.create(requireNotNull(master.finish).workImage,s.material)
+                }
+                if (BuildConfig.DEBUG) Log.i("Realm29","restore sealed=${seal!=null} enhanced=${edit!=null} dir=${seal?.reason}")
             } else if (BuildConfig.R22) runCatching {
                 // A saved display is immutable. Previous renderers have the same
                 // attachment format, binding and dimensions. Never recompute an old catch.
@@ -1087,7 +1135,9 @@ class RealmMaster private constructor(
                 Rect(crop.left,crop.top,crop.right,crop.bottom),stage.photo,a.photoWidth,a.photoHeight,
                 a.cutoutSrcPx,stage.map(a.fishBounds),stage.map(a.centroid),1,
                 V131.options(stage.owner.attempt)?.takeIf { it.enabled && locked.duration==7800 }?.token ?: locked.material,locked.back?.scene?.sha256.orEmpty())
-            return prepare(spec,locked.image.asAndroidBitmap(),a.fishCutout.asAndroidBitmap(),false,locked.back,input?.isolated).also {
+            val pixels = input?.isolated ?: a.fishCutout.asAndroidBitmap()
+            return prepare(spec,locked.image.asAndroidBitmap(),pixels,false,locked.back,input?.isolated).also {
+                if (input != null) it.seal(input)
                 it.route = locked.route
                 it.handoffMs = locked.duration - 520f
                 it.ceiling = stage.viewport.shutter.y - stage.viewport.diameter

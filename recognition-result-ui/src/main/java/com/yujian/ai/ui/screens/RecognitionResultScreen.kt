@@ -407,13 +407,16 @@ fun RecognitionResultScreen(
     var evidenceExportError by remember(revealHandoff?.key) { mutableStateOf<String?>(null) }
     val preferences = remember(context) { OwnerLocationPreferences(context) }
     val placeOwner = remember(draftKey) { preferences.currentOwnerKey() }
-    val turnReady = owned?.let { frame ->
-        resultRealmReady(com.yujian.ai.ui.recognition.v3.RealmMaster.enhancementEnabled,
-            frame.realm != null, frame.master?.spec?.owner,
-            com.yujian.ai.ui.recognition.v3.ScanOwner(frame.session.orEmpty(), frame.attemptId.orEmpty(),
-                frame.imageId, frame.photoSha.orEmpty(), frame.version))
-    } == true
-    val pond = rememberPond(owned?.master?.takeIf { turnReady },placeOwner to draftKey,revealMotionPolicy.reduceMotion)
+    val realmOwner = if (image != null && attempt != null) com.yujian.ai.ui.recognition.v3.ScanOwner(
+        attempt.recognitionSessionId, attempt.recognitionAttemptId, image.imageId, image.photoSha256,
+        image.photoIdentity?.photoContentVersion ?: 0L) else null
+    val resultMaster = remember(realmOwner, owned, FishScanResultHandoff.publicationEpoch) {
+        owned?.master ?: realmOwner?.let(FishScanResultHandoff::asset)
+    }
+    val turnReady = realmOwner != null && resultRealmReady(
+        com.yujian.ai.ui.recognition.v3.RealmMaster.enhancementEnabled,
+        owned?.realm != null || resultMaster?.derivedOnly == true, resultMaster?.spec?.owner,realmOwner)
+    val pond = rememberPond(resultMaster?.takeIf { turnReady },placeOwner to draftKey,revealMotionPolicy.reduceMotion)
     fun togglePond() {
         if (!turnReady) return
         pond.toggle(face.toggleTarget(),!face.busy && face.turn.value==1f) { back ->
@@ -1365,7 +1368,7 @@ fun RecognitionResultScreen(
             if (showOriginalViewer) {
                     com.yujian.ai.ui.recognition.v3.FullScreenOriginalPhotoViewer(
                         bitmap = heroImageBitmap,
-                        realm = owned?.master?.takeIf { face.turn.value == 1f },
+                        realm = resultMaster?.takeIf { face.turn.value == 1f },
                         contentDescription = "$selectedName 原照",
                         onDismiss = { showOriginalViewer = false },
                     )

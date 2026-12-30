@@ -118,7 +118,7 @@ internal class MotionInput private constructor(
     /** A repair may fill a real gap but never a location removed for isolation. */
     fun permits(image:Bitmap,expired:()->Boolean={false}):Boolean {
         if(image.isRecycled || image.width!=raw.width || image.height!=raw.height || expired()) return false
-        if(image===isolated || forbidden.isEmpty) return true
+        if(forbidden.isEmpty) return true
         val row=IntArray(image.width)
         var i=forbidden.nextSetBit(0)
         while(i>=0) {
@@ -138,8 +138,11 @@ internal class MotionInput private constructor(
         WaveIsolation.project(forbidden,raw.width,raw.height,width,height,
             bounds.left,bounds.top,bounds.right,bounds.bottom)
 
+    fun fence() = forbidden.clone() as BitSet
+    private val isolatedGeneration = isolated.generationId
     private val generation=raw.generationId
-    fun matches(key:ScanOwner,bitmap:Bitmap,sha:String)=owner==key && bitmap===raw &&
+    fun matches(key:ScanOwner,bitmap:Bitmap,sha:String)=owner==key && (bitmap===raw || bitmap===isolated) &&
+        !isolated.isRecycled && isolated.generationId==isolatedGeneration &&
         !raw.isRecycled && raw.generationId==generation && sha==maskSha
 
     companion object {

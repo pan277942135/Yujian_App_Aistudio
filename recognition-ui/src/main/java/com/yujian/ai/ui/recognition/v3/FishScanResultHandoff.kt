@@ -109,13 +109,35 @@ object FishScanResultHandoff {
         return candidate
     }
 
+    // Independent delivery. A claim remains an actual canvas receipt, never an asset notification.
+    private val deliveries = linkedMapOf<ScanOwner, Pair<Any, RealmMaster?>>()
+
+    internal fun register(owner: ScanOwner): Any = synchronized(framesByAttempt) {
+        val token = Any()
+        deliveries[owner] = token to deliveries[owner]?.second
+        while (deliveries.size > 3) deliveries.remove(deliveries.keys.first())
+        token
+    }
+
+    internal fun offer(token: Any?, master: RealmMaster) = synchronized(framesByAttempt) {
+        val owner = master.spec.owner
+        if (token != null && deliveries[owner]?.first === token && master.canArchive && master.proof != null) {
+            deliveries[owner] = token to master
+            publication.value = publication.value + 1
+        }
+    }
+
+    fun asset(owner: ScanOwner): RealmMaster? = synchronized(framesByAttempt) {
+        deliveries[owner]?.second?.takeIf { it.spec.owner == owner && it.canArchive }
+    }
+
     fun clearAttempt(attemptId: String) {
-        synchronized(framesByAttempt) { framesByAttempt.remove(attemptId); consumed.remove(attemptId) }
+        synchronized(framesByAttempt) { deliveries.keys.removeAll { it.attempt == attemptId }; framesByAttempt.remove(attemptId); consumed.remove(attemptId) }
         if (frame?.attemptId == attemptId) frame = null
     }
 
     fun clear() {
         frame = null
-        synchronized(framesByAttempt) { framesByAttempt.clear(); consumed.clear() }
+        synchronized(framesByAttempt) { deliveries.clear(); framesByAttempt.clear(); consumed.clear() }
     }
 }

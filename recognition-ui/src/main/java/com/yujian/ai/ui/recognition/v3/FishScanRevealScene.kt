@@ -360,11 +360,12 @@ fun FishScanRevealScene(
         val attemptScope=this
         launch(Dispatchers.Default) { watch.observe(renderHost) }
         var sceneReadyAtMs = -1L
+        val assetTicket = scanKey?.let(FishScanResultHandoff::register)
         val sceneJob = launch {
             val locked = optionalVisual(attemptKey,"sceneLoad") {
                 withContext(Dispatchers.IO) {
                     FishRealmRuntime.lockForAttempt(appContext,attemptKey,SystemClock.uptimeMillis(),
-                        latestViewport.first.toInt(),latestViewport.second.toInt(),reduceMotion)
+                        latestViewport.first.toInt(),latestViewport.second.toInt(),reduceMotion && !V131.enabled(attemptKey))
                 }
             }
             ensureActive()
@@ -647,6 +648,24 @@ fun FishScanRevealScene(
                 speciesName = prediction.top1.speciesName
                 alias = scientificName(prediction.top1.speciesKey).orEmpty()
             }
+            // A trusted silhouette may exist without a success reveal. Do not run inference again.
+            suspend fun deliverWithoutReveal(prepared: FishScanRenderAssets, drive: MotionInput) {
+                if (!drive.support.independent || drive.owner != latestOwner) return
+                val plate = original ?: return
+                if (plate.stage.owner != drive.owner) return
+                val scene = sceneLocked?.forViewport(plate.stage.viewport) ?: return
+                val base = withContext(Dispatchers.Default) {
+                    optionalVisual(attemptKey,"assetOnly") {
+                        RealmMaster.build(plate.stage,prepared,scene,drive.maskSha,drive)?.also {
+                            it.motionInput = drive
+                            it.prepareBase()
+                            it.enterResult()
+                        }
+                    }
+                } ?: return
+                ensureActive()
+                if (drive.owner == latestOwner && !terminal.get()) FishScanResultHandoff.offer(assetTicket,base)
+            }
             // Only a trusted classification may play the reveal; medium/low confidence keeps the
             // real photo path + candidate correction and never shows a success glow.
             if (prediction == null || resolveRecognitionResultState(prediction) != RecognitionUiState.RESULT_HIGH) {
@@ -664,6 +683,27 @@ fun FishScanRevealScene(
                 }
                 V101Receipt.note(attemptKey,"检测" to result.detectorRun.detections.size,
                     "分类" to prediction?.let { resolveRecognitionResultState(it).name })
+                val box = result.assessment.primary
+                if (prediction != null && box != null && subject?.status == SubjectStatus.READY &&
+                    subject.trustedContourGeometry?.isComplete() == true && scanKey != null && V131.enabled(attemptKey)) {
+                    val queued = maskAssets
+                    val asset = if (queued == null) prepareAssets(subject) else queued.await()
+                    if (asset != null) {
+                        val drive = withContext(Dispatchers.Default) {
+                            val job = coroutineContext[Job]
+                            optionalVisual(attemptKey,"confirmedAsset") {
+                                val bytes = subject.immutableBinaryMask?.copyToByteArray()
+                                try {
+                                    val boxes = result.detectorRun.detections
+                                    val decision = NaturalCapture.evaluate(asset,box,boxes,subject.productionEvidence?.detectorBbox,bytes)
+                                    MotionInput.prepare(scanKey,selected.bitmap,asset,subject.geometry?.maskSha256.orEmpty(),
+                                        box,boxes,decision) { job?.isActive != true }
+                                } finally { bytes?.fill(0) }
+                            }
+                        }
+                        if (drive != null) deliverWithoutReveal(asset,drive)
+                    }
+                }
                 maskAssets?.cancel()
                 finishWait(cause)
                 finishOnce(result)
@@ -744,7 +784,7 @@ fun FishScanRevealScene(
                 } finally { bytes?.fill(0) }
             } else null
             val drive=if (V131.enabled(attemptKey) && prepared!=null && input!=null &&
-                scanKey!=null && subject!=null && !currentReduce) timers.foregroundBudget("motion",::remaining) {
+                scanKey!=null && subject!=null) timers.foregroundBudget("motion",::remaining) {
                 withContext(Dispatchers.Default) {
                     val work=coroutineContext[Job]
                     optionalVisual(attemptKey,"motionSource") {
@@ -896,6 +936,7 @@ fun FishScanRevealScene(
             if (currentReduce || sceneLocked == null && !V131.enabled(attemptKey) || r4Ink == null ||
                 r4Ink.text!=prediction.top1.speciesName.filterNot(Char::isWhitespace) || r4Ink.strokes.isEmpty() || shutterImage == null) {
                 if(prepared==null) { finishWait("RESOURCE_UNAVAILABLE"); finishOnce(result); return@LaunchedEffect }
+                if (drive != null) deliverWithoutReveal(prepared,drive)
                 scanOnly(when {
                     currentReduce -> "REDUCED"
                     sceneLocked==null && !V131.enabled(attemptKey) -> "SCENE_UNAVAILABLE"
@@ -948,6 +989,9 @@ fun FishScanRevealScene(
                                 val master=it
                                 master.markEligibility("PREPARING")
                                 master.prepareBase()
+                                attemptScope.launch(Dispatchers.IO) {
+                                    optionalVisual(attemptKey,"encodeBase") { master.encodeBase() }
+                                }
                                 // Rasterizing the wave does not depend on repaired pixels.
                                 // Keep the original presentation deadline and never await enhancements.
                                 val begin = SystemClock.elapsedRealtimeNanos()
@@ -970,6 +1014,7 @@ fun FishScanRevealScene(
                     candidate?.master?.retirePending()
                     continue
                 }
+                candidate?.master?.let { FishScanResultHandoff.offer(assetTicket,it) }
                 if (!early && candidate?.master!=null && !prepareLayer(candidate.master,plate)) continue
                 val limit = stage.bounce(prepared.fishBounds,prepared.centroid)
                 safePeak = limit.peak
@@ -1295,9 +1340,10 @@ fun FishScanRevealScene(
             val handoffAssets = assets
             var publishedAt: Long? = null
             if (handoffAssets != null || noContour) {
-                val detached=wave?.onPhoto==false && wave?.master?.canArchive==true &&
+                val detached=(wave?.onPhoto==false || wave?.master?.proof!=null) && wave?.master?.canArchive==true &&
                     (realm?.back!=null || !V131.enabled(attemptKey))
-                val fish=handoffAssets?.fishCutout?.takeIf { detached }
+                if (detached) wave?.master?.enterResult()
+                val fish=wave?.master?.raw?.asImageBitmap()?.takeIf { detached }
                 if (BuildConfig.DEBUG) Log.d("B1", "standalone=${wave?.onPhoto==false} archive=${wave?.master?.canArchive} reviewed=${wave?.master?.motionInput?.archiveAllowed} scene=${realm?.back!=null}")
                 val finalPlan = latestTargetPlan ?: PhotoDisplayPlanner.solve(
                     PhotoDisplayRequest(

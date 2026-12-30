@@ -53,11 +53,14 @@ internal class PondRequest(ready:Boolean) {
 }
 
 class PondSession internal constructor(internal val master:RealmMaster?, internal val reduced:Boolean) {
-    internal var prepared:PondScene?=null
-    internal val request=PondRequest(master==null || !PageMatte.enabled || reduced)
+    val boundMaster get() = master
+    internal var requested by mutableStateOf(false)
+    internal var prepared by mutableStateOf<PondScene?>(null)
+    internal val request=PondRequest(master?.proof != null || master==null || !PageMatte.enabled || reduced)
     internal var leftFront=false
     internal var scene by mutableStateOf<PondScene?>(null)
     internal var time by mutableStateOf(PondTime(reduced))
+    internal var stillPlan by mutableStateOf<RealmPlan?>(null)
     internal var presenting by mutableStateOf(false)
     internal var expanded by mutableStateOf(false)
     internal var closing by mutableStateOf(false)
@@ -68,6 +71,7 @@ class PondSession internal constructor(internal val master:RealmMaster?, interna
     val active get()=scene!=null
     fun toggle(toBack:Boolean,stable:Boolean,change:(Boolean)->Unit) {
         if(closing) return
+        requested=toBack
         if(toBack) {
             request.request {
                 if(!active) {
@@ -104,6 +108,7 @@ class PondSession internal constructor(internal val master:RealmMaster?, interna
         return true
     }
     fun stop() {
+        requested=false
         request.cancel()
         presenting=false
         expanded=false
@@ -178,6 +183,11 @@ fun rememberPond(master:RealmMaster?,identity:Any?,reduced:Boolean):PondSession 
             Log.i("PondR2","Static fallback $reason")
         }
         ensureActive()
+        if (master.proof != null) Log.i("Realm29", "pond=" + when {
+            session.prepared != null -> "TURN"
+            master.proof?.head == null -> "IN_PLACE"
+            else -> "LIGHT_MESH"
+        })
         session.request.complete()
     }
     DisposableEffect(session) { onDispose { session.finish() } }
@@ -200,6 +210,32 @@ fun PondLayer(session:PondSession,stable:Boolean,front:Boolean,enabled:Boolean,h
         LaunchedEffect(owner,session,enabled,session.request.terminal) {
             if(enabled && session.request.terminal) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 session.request.dispatch(true)
+            }
+        }
+    }
+    // An ordinary flip never waits on the optional GL prefetch. Adopt it only at a stable B.
+    val master = session.master
+    // A stationary B can precede the first GL frame or remain on screen under reduced motion.
+    // Mirror the exact held/card endpoint used in RealmMaster.flip, including its photo anchor.
+    val still = if (stable && !front && master != null && hero != null && hero.width >= 2 && hero.height >= 2) {
+        if (session.active) plan?.toRealmPlan(master.spec) ?: master.spec.immersed(hero.width,hero.height)
+        else master.spec.card(hero.width,hero.height)
+    } else null
+    SideEffect { session.stillPlan = still }
+    val back = !front && stable && session.requested && !session.reduced
+    LaunchedEffect(session,back,session.prepared) {
+        if (back && !session.active && session.prepared!=null && !session.closing) {
+            session.scene = session.prepared
+        }
+    }
+    if (back && !session.active && master?.proof!=null && enabled) {
+        val owner = LocalLifecycleOwner.current
+        LaunchedEffect(session,owner) {
+            owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                val first = withFrameNanos { it }
+                try {
+                    while (isActive) withFrameNanos { master.fallbackSeconds.floatValue=(it-first)/1e9f }
+                } finally { master.fallbackSeconds.floatValue=0f }
             }
         }
     }

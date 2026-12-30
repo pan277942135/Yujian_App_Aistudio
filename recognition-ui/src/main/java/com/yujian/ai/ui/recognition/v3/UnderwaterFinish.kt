@@ -9,8 +9,7 @@ import kotlin.math.*
 internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint: Bitmap?, val complete: Boolean,
     val review: RepairReview.Report? = null, val direction: SwimEvidence.Decision? = null, val turn:Float? = null,
     val workImage:Bitmap = image, val support:VisibleSupport?=null, val originalSafe:Boolean=true, val repaired:Boolean=false) {
-    // complete retains the old persistence contract. A motion-only endpoint
-    // cannot acquire archive rights by being selected for the scan.
+    // Editing quality is independent of the sealed native base.
     val animationReady get()=support?.independent ?: complete
     companion object {
         val variant: Int get() = BodyRepair.VERSION*4 +
@@ -274,7 +273,7 @@ internal class UnderwaterFinish(val image: Bitmap, val shadow: Bitmap, val glint
                     "finalReview" to actual.reason)
                 val layer=from(image,spec)
                 image.prepareToDraw()
-                return UnderwaterFinish(image,layer.shadow,null,input.archiveAllowed && raw===sourceCutout,reviewed.copy(overlay=null,profile=null),
+                return UnderwaterFinish(image,layer.shadow,null,complete && residual==0,reviewed.copy(overlay=null,profile=null),
                     direction,turn,layer.workImage,actual,!contaminated && input.support.independent,added>0 || replaced>0)
             }
             V101Receipt.note(key,"判向us" to (android.os.SystemClock.elapsedRealtimeNanos()-checkedAt)/1000,
