@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "7d96c74f61a93d0bf0a8639036c41c6636b248a0",
-  "checkpoint_updated_at": "2026-12-30T21:52:50Z",
+  "source_sha": "a0e958d50cb5ffcacad920f33485d821ea1c945d",
+  "checkpoint_updated_at": "2026-12-30T21:56:23Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "7d96c74f61a93d0bf0a8639036c41c6636b248a0",
+    "exact_head": "a0e958d50cb5ffcacad920f33485d821ea1c945d",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,17 @@
     }
   ],
   "evidence": {
+    "CANCEL_EXIT_R1": {
+      "revision": "a0e958d50cb5ffcacad920f33485d821ea1c945d",
+      "release": false,
+      "base": "f3c02228ba098b0dcf20b7e288a9465b7aef3b84",
+      "scope": "D4 preparation back only. Prior history preserved. Other D4 assertions not signed off.",
+      "before": "Q square via gallery, API 36. 1459ms wait then CANCELLED, SIGSEGV in ART interpreter at reveal invokeSuspend 1ms later. Adjacent normal run reported ART instruction limit exceeded (151900).",
+      "change": "Separate suspend body from outer cancellation and finally continuation. Preserve exceptions, existing child ownership and timing.",
+      "host": "25 targeted tests passed",
+      "apk_sha256": "5d43f4337379ab9915fbebffc3ddfa5d07ca0108a230e0713004d46449d0a11c",
+      "after": "Same Q via picker, cancel at 1136ms, same process survived. No stale result in capture. Not a proof of ART internals or full stability."
+    },
     "CI_LOCK_R1": {
       "revision": "7d96c74f61a93d0bf0a8639036c41c6636b248a0",
       "release": false,
