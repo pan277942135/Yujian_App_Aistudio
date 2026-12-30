@@ -4,15 +4,15 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "0b652e55e8071fc0b58110c1327081be97ca7049",
+  "control_plane_revision": "2eba43d363d6d134454466b3ee189ba878ece132",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "0b652e55e8071fc0b58110c1327081be97ca7049",
-  "checkpoint_updated_at": "2026-12-30T02:37:44Z",
+  "source_sha": "2eba43d363d6d134454466b3ee189ba878ece132",
+  "checkpoint_updated_at": "2026-12-30T03:05:05Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "0b652e55e8071fc0b58110c1327081be97ca7049",
+    "exact_head": "2eba43d363d6d134454466b3ee189ba878ece132",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,19 @@
     }
   ],
   "evidence": {
+    "VISUAL_DEV_V1_1": {
+      "revision": "2eba43d363d6d134454466b3ee189ba878ece132",
+      "tool": "tools/visual_dev/README.md",
+      "brief": "tools/visual_dev/START.md",
+      "verification": "tools/visual_dev/CHANGELOG.md",
+      "policy_version": "1.0",
+      "android_input": "3ecc2b1a57cf52501547a0be4812828dd65e87d3",
+      "scope": "Tooling only. Isolated home glass Debug export and ordinary restore. No product candidate or release.",
+      "host_checks": "26 toolkit and 22 functional-round tests",
+      "android_bridge": "Cloud API 36. First PNG series missed 5 s at P95 5.489 s. Optimized hot 10/10 P95 4.037 s. Kotlin 5/5 P95 30.076 s. Ordinary first image 18.041 s. Matched default ROI and restored package.",
+      "limits": "No handset or other page certification. No product sign-off. Preserve previous rounds and stops.",
+      "human_required": true
+    },
     "VISUAL_DEV_V1": {
       "revision": "0b652e55e8071fc0b58110c1327081be97ca7049",
       "tool": "tools/visual_dev/README.md",
