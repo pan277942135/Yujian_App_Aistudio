@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "fecf8d1a5e3112455174c8d8145083c0776ceceb",
-  "checkpoint_updated_at": "2026-12-30T08:00:46Z",
+  "source_sha": "967a4b9a7cc41473e7bc40bf12484d59de9c6338",
+  "checkpoint_updated_at": "2026-12-30T08:18:43Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "fecf8d1a5e3112455174c8d8145083c0776ceceb",
+    "exact_head": "967a4b9a7cc41473e7bc40bf12484d59de9c6338",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,19 @@
     }
   ],
   "evidence": {
+    "TIME_R2": {
+      "revision": "967a4b9a7cc41473e7bc40bf12484d59de9c6338",
+      "base": "19db01428c072f75f5ec41ff28357bcb4a1403de",
+      "contract": "Yujian_Visual_QA@4c1e8b88de57159b903308c95e7e6ec02be2322a/TIME_R2",
+      "tier": "D",
+      "decision": "PENDING_EVIDENCE",
+      "plan_sha256": "be5421ab9483a6bbdc41b5893a88d02de9e7fc52042ccb27db5e0ec0f9cf7d9f",
+      "verified_patch_sha256": "0dac2493a0f1ebea808b69606d836ac4de7403a5589a90169543d6e0e13b8497",
+      "ordinary_debug_sha256": "27bc6530a54b7de9d81f06b4c6eaf33ac4f210e3d1f2ec77853f7510762c376f",
+      "authorization": "Owner directed completion and direct main integration before R28-B.1. Software handoff only.",
+      "result": "One ordinary candidate. {'PASS': 13, 'FAIL': 0, 'BLOCKED': 5, 'NOT_RUN': 0}. 43 targeted host tests and 6 device tests passed. Replaced transient container assertion with the selected date after the first harness miss. Album, date wheel, month grid, year wheel, confirm, cancel, persisted guest record and failure retry verified.",
+      "limitations": "Evidence pending for T01, T15, T16, T17, T18. No physical Huawei or signed-in acceptance. No release. Preserve previous stops."
+    },
     "LOCATION_R31": {
       "revision": "fecf8d1a5e3112455174c8d8145083c0776ceceb",
       "base": "0ee2b19a2d894fb381f5e1f8da4093f3f991dd90",
