@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "64db61774c7a16ddd726f7dff2fe8538f75923c9",
-  "checkpoint_updated_at": "2026-12-30T22:09:28Z",
+  "source_sha": "49a75e430c9c2dad6cec2eb86925664bf557c7da",
+  "checkpoint_updated_at": "2026-12-30T22:13:04Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "64db61774c7a16ddd726f7dff2fe8538f75923c9",
+    "exact_head": "49a75e430c9c2dad6cec2eb86925664bf557c7da",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,17 @@
     }
   ],
   "evidence": {
+    "HISTORY_R1": {
+      "revision": "49a75e430c9c2dad6cec2eb86925664bf557c7da",
+      "release": false,
+      "base": "b1391c3",
+      "scope": "STORY_CURSOR and NOTE_INPUT, API36",
+      "decision": "TARGETED_PASS",
+      "unit": 5,
+      "device_cursor": "301 -> 3",
+      "note": "11 -> 7 before, 11 -> 11 after through guest detail",
+      "apk_sha256": "c6b9a5ae8fab9214e7bbb32a64cc5355a1f037b6fc890c23b3d0fdbbddb6a877"
+    },
     "CROSS_R1": {
       "revision": "64db61774c7a16ddd726f7dff2fe8538f75923c9",
       "release": false,
