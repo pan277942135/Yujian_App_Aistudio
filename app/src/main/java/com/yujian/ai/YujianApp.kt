@@ -3420,16 +3420,16 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                 it.photoIdentity == selected.imageId &&
                                                     it.photoVersion == (selected.photoIdentity?.photoContentVersion ?: 0L)
                                             }
-                                            // R25.2-01: persist the exact approved Result composition so Detail /
-                                            // reopened records can never pick a different crop window.
-                                            resolvedPlan?.let {
-                                                ResultPhotoCompositionStore.save(
-                                                    context = activityContext,
-                                                    recordId = createdRecord.id,
-                                                    clientRecordId = createdRecord.clientRecordId,
-                                                    sourceVersion = createdRecord.imageUrl,
-                                                    plan = it,
-                                                )
+                                            if (resolvedPlan != null && stillCurrent() &&
+                                                (createdRecord.clientRecordId == null || createdRecord.clientRecordId == draft.clientRecordId)) {
+                                                withContext(Dispatchers.IO) {
+                                                    runCatching {
+                                                        ResultPhotoCompositionStore.save(activityContext,saveOwnerScope,
+                                                            createdRecord.id,createdRecord.clientRecordId,createdRecord.imageUrl,
+                                                            identity,sourceFile,resolvedPlan)
+                                                    }.onFailure { Log.w("FishScan","Composition cache not written") }
+                                                }
+                                                if (!stillCurrent()) return@launch
                                             }
                                             val crop = resolvedPlan?.normalizedCropRectOrNull() ?: frameForAttempt?.sharedCropRect?.let {
                                                 androidx.compose.ui.geometry.Rect(it.left/selected.bitmap.width,it.top/selected.bitmap.height,
@@ -3451,6 +3451,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                     announce = home,
                                                     isFirstCatch = isFirstCatchSave,
                                                     master = master,
+                                                    startOnBack = faceState.turn.value == 1f && master != null,
                                                     sourceAtDraw = {
                                                         val latest = faceState.displayPlan
                                                         faceState.bounds?.takeIf { bounds ->

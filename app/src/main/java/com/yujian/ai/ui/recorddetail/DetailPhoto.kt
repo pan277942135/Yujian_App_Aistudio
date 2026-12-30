@@ -27,7 +27,7 @@ internal fun DrawScope.drawDetailPhoto(bitmap: Bitmap, image: Rect): Boolean {
 
 @Composable
 internal fun Modifier.detailPhoto(plan: PhotoDisplayPlan?): Modifier {
-    if (plan == null) return this
+    if (plan == null || plan.immersive != null) return this
     val source = rememberGraphicsLayer()
     val soft = rememberGraphicsLayer()
     val clear = rememberGraphicsLayer()

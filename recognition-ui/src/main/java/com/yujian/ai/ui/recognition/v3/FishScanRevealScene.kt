@@ -122,6 +122,8 @@ fun FishScanRevealScene(
     var targetCropRect by remember(scanKey) { mutableStateOf<Rect?>(null) }
     var resolvedProtectedSubject by remember(scanKey) { mutableStateOf(ProtectedSubjectGeometry()) }
     var viewportOrigin by remember(scanKey) { mutableStateOf(Offset.Zero) }
+    var mainBox by remember(scanKey) { mutableStateOf<Rect?>(null) }
+    var allBoxes by remember(scanKey) { mutableStateOf<Rect?>(null) }
     var resultHeroPlan by remember(scanKey) { mutableStateOf<PhotoDisplayPlan?>(null) }
 
     val timeline = remember(scanKey) { GalleryLight.claim(scanKey) }
@@ -254,38 +256,15 @@ fun FishScanRevealScene(
                 )
             }
         }
-        val fallbackPlan = remember(
-            selected?.imageId,
-            selected?.photoSha256,
-            selected?.bitmap?.width,
-            selected?.bitmap?.height,
-            selected?.sourceExifOrientation,
-            vpW,
-            maxHeroPx,
-            minHeroPx,
-            activeProtectedSubject,
-        ) {
-            val bmp = selected?.bitmap
-            if (bmp != null && bmp.width > 0 && bmp.height > 0) {
-                PhotoDisplayPlanner.solve(
-                    PhotoDisplayRequest(
-                        photoIdentity = selected.imageId,
-                        photoVersion = selected.photoIdentity?.photoContentVersion ?: 0L,
-                        uprightWidthPx = bmp.width,
-                        uprightHeightPx = bmp.height,
-                        exifOrientation = selected.sourceExifOrientation,
-                        stage = PhotoDisplayStage.REVEAL_K11,
-                        availableWidthPx = vpW,
-                        maxAvailableHeightPx = maxHeroPx,
-                        minHeroHeightPx = minHeroPx,
-                        protectedSubject = activeProtectedSubject,
-                    ),
-                )
-            } else {
-                null
+        val fallbackPlan = remember(scanKey, selected?.imageId, vpW, activeProtectedSubject, mainBox, allBoxes) {
+            selected?.let { photo ->
+                val request = PhotoDisplayRequest(photo.imageId, photo.photoIdentity?.photoContentVersion ?: 0L,
+                    photo.bitmap.width, photo.bitmap.height, photo.sourceExifOrientation,
+                    PhotoDisplayStage.REVEAL_K11, vpW, maxHeroPx, protectedSubject = activeProtectedSubject)
+                immersiveWindow(request,mainBox,allBoxes).project(request)
             }
         }
-        val activeTargetPlan = resultHeroPlan ?: fallbackPlan
+        val activeTargetPlan = resultHeroPlan?.takeIf { it.planId == fallbackPlan?.planId } ?: fallbackPlan
         val latestTargetPlan by rememberUpdatedState(activeTargetPlan)
         val latestMaxHeroPx by rememberUpdatedState(maxHeroPx)
         val latestMinHeroPx by rememberUpdatedState(minHeroPx)
@@ -692,6 +671,9 @@ fun FishScanRevealScene(
             }
 
             val primary = result.assessment.primary
+            mainBox = primaryBox(primary)
+            allBoxes = PhotoDisplayPlanner.protectedSubjectFromDetections(result.detectorRun.detections,primary)
+                .normalizedEnvelope
             if (!result.ready || primary == null) {
                 maskAssets?.cancel()
                 finishWait("PRIMARY_UNAVAILABLE")
@@ -1044,7 +1026,7 @@ fun FishScanRevealScene(
                 edgeMs.longValue=waitMs.longValue-FlowR2MainLight.edgeClock(0f)
             }
             while (true) {
-                val target = resultHeroPlan
+                val target = resultHeroPlan?.takeIf { it.planId == latestTargetPlan?.planId }
                 val pending = launch.missing(
                     photo = photoDraw.isCompleted && original?.stage?.owner == scanKey &&
                         currentView == original?.stage?.viewport,
@@ -1316,6 +1298,7 @@ fun FishScanRevealScene(
                 val detached=wave?.onPhoto==false && wave?.master?.canArchive==true &&
                     (realm?.back!=null || !V131.enabled(attemptKey))
                 val fish=handoffAssets?.fishCutout?.takeIf { detached }
+                if (BuildConfig.DEBUG) Log.d("B1", "standalone=${wave?.onPhoto==false} archive=${wave?.master?.canArchive} reviewed=${wave?.master?.motionInput?.archiveAllowed} scene=${realm?.back!=null}")
                 val finalPlan = latestTargetPlan ?: PhotoDisplayPlanner.solve(
                     PhotoDisplayRequest(
                         photoIdentity = selected.imageId,
@@ -1499,7 +1482,7 @@ fun FishScanRevealScene(
             // until the actual handoff. The interactive Result still owns edits.
             if (noContour || assets != null && activeMaskBounds != null) {
                 val fields = remember(
-                    captureTime,
+                    fallbackPlan, captureTime,
                     heightOverWidth,
                     alias,
                     selected.source,
@@ -1523,6 +1506,7 @@ fun FishScanRevealScene(
                         photoIdentity = selected.imageId,
                         photoVersion = selected.photoIdentity?.photoContentVersion ?: 0L,
                         exifOrientation = selected.sourceExifOrientation,
+                        approved = fallbackPlan, immersive = true,
                         protectedSubject = activeProtectedSubject,
                     )
                 }

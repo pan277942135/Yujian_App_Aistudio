@@ -2,71 +2,98 @@ package com.yujian.ai.ui.recorddetail
 
 import android.content.Context
 import androidx.compose.ui.geometry.Rect
-import com.yujian.ai.ui.recognition.v3.PhotoCompositionSpec
-import com.yujian.ai.ui.recognition.v3.PhotoDisplayPlan
+import com.yujian.ai.ui.recognition.v3.*
 import org.json.JSONObject
+import org.json.JSONArray
+import java.io.File
+import java.security.MessageDigest
 
-/**
- * R25.2-01: persisted composition handoff from the approved Result A photo.
- * Detail rebuilds exactly this normalized crop + hero aspect at its own width instead of
- * asking [com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner] to pick a new crop window.
- */
+/** A derived cache. Never stores a photo path or participates in business-save success. */
 object ResultPhotoCompositionStore {
     private const val PREFS = "result_photo_composition_v1"
+    private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
+    private fun digest(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).hex()
+    private fun key(owner: String, record: String, client: String?) =
+        "v2."+digest(listOf(owner,record,client.orEmpty()).joinToString { "${it.length}:$it" })
 
-    fun save(
-        context: Context,
-        recordId: String,
-        clientRecordId: String?,
-        sourceVersion: String?,
-        plan: PhotoDisplayPlan,
-    ) {
-        val spec = plan.canonicalComposition()
-        if (!spec.isValid || recordId.isBlank()) return
-        val payload = JSONObject()
-            .put("recordId", recordId)
-            .put("clientRecordId", clientRecordId.orEmpty())
-            .put("sourceVersion", sourceVersion.orEmpty())
-            .put("photoIdentity", plan.photoIdentity)
-            .put("photoVersion", plan.photoVersion)
-            .put("heroAspect", spec.heroAspect.toDouble())
-            .put("left", spec.cropNorm.left.toDouble())
-            .put("top", spec.cropNorm.top.toDouble())
-            .put("right", spec.cropNorm.right.toDouble())
-            .put("bottom", spec.cropNorm.bottom.toDouble())
-            .put("planId", plan.planId)
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(key(recordId, clientRecordId), payload.toString())
-            .apply()
+    internal fun content(file: File): String {
+        require(file.isAbsolute && file.isFile && file.length() > 0)
+        val hash = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(32768)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                hash.update(buffer,0,n)
+            }
+        }
+        return hash.digest().hex()
     }
 
-    fun load(
-        context: Context,
-        recordId: String,
-        clientRecordId: String?,
-        sourceVersion: String?,
-    ): PhotoCompositionSpec? {
-        if (recordId.isBlank()) return null
-        val json = context.applicationContext
-            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(key(recordId, clientRecordId), null)
-            ?.let { runCatching { JSONObject(it) }.getOrNull() }
-            ?: return null
-        val storedVersion = json.optString("sourceVersion")
-        if (sourceVersion.isNullOrBlank() || storedVersion != sourceVersion) return null
-        val spec = PhotoCompositionSpec(
-            heroAspect = json.optDouble("heroAspect", 0.0).toFloat(),
-            cropNorm = Rect(
-                json.optDouble("left", 0.0).toFloat(),
-                json.optDouble("top", 0.0).toFloat(),
-                json.optDouble("right", 1.0).toFloat(),
-                json.optDouble("bottom", 1.0).toFloat(),
-            ),
-        )
-        return spec.takeIf { it.isValid }
+    private fun JSONObject.box(name: String): FishBox? {
+        if (isNull(name)) return null
+        val a = getJSONArray(name)
+        require(a.length() == 4)
+        return FishBox(a.getDouble(0),a.getDouble(1),a.getDouble(2),a.getDouble(3))
     }
 
-    private fun key(recordId: String, clientRecordId: String?) =
-        "$recordId|${clientRecordId.orEmpty()}"
+    // Both callers are on Dispatchers.IO. Bind only after the repository confirms this save.
+    fun save(context: Context, owner: String, recordId: String, clientRecordId: String?,
+             sourceVersion: String, identity: ScanOwner, original: File, plan: PhotoDisplayPlan) {
+        val o = plan.immersive ?: return
+        if (!o.valid() || owner.isBlank() || recordId.isBlank() || sourceVersion.isBlank() ||
+            plan.photoIdentity != identity.image || plan.photoVersion != identity.version ||
+            identity.sha.isBlank() || identity.attempt.isBlank() || identity.session.isBlank()) return
+        val id = key(owner,recordId,clientRecordId)
+        val guest = owner.startsWith("guest:")
+        val bytes = if (guest) content(File(sourceVersion.removePrefix("file://"))) else identity.sha
+        if (guest && bytes != content(original)) return
+        val payload = JSONObject().put("schema",2).put("id",id)
+            .put("media",bytes).put("identity",digest(identity.image)).put("version",identity.version)
+            .put("plan",plan.planId).put("source",plan.protectedSubjectGeometry.source.name)
+            .put("orientation",plan.exifOrientation).put("width",o.width).put("height",o.height)
+            .put("primary",o.primary?.let { JSONArray(it.values()) })
+            .put("extra",o.extra?.let { JSONArray(it.values()) })
+            .put("level",o.level).put("p",o.p).put("s",o.s).put("x",o.x).put("y",o.y)
+            .put("crop",JSONArray(o.crop.values())).toString()
+        context.applicationContext.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+            .edit().putString(id,digest(payload)+payload).apply()
+    }
+
+    fun load(context: Context, owner: String, recordId: String, clientRecordId: String?,
+             sourceVersion: String): PhotoCompositionSpec? = runCatching {
+        if (owner.isBlank() || recordId.isBlank() || sourceVersion.isBlank()) return null
+        val prefs = context.applicationContext.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
+        val id = key(owner,recordId,clientRecordId)
+        val raw = prefs.getString(id,null)
+        if (raw == null) {
+            // V1 has no owner or media digest. Only a verified archive can establish that binding.
+            val legacy = prefs.getString("$recordId|${clientRecordId.orEmpty()}",null) ?: return null
+            val old = JSONObject(legacy)
+            val bound = RealmMaster.archive(context).resolve(owner,recordId,clientRecordId,sourceVersion) ?: return null
+            if (old.getString("recordId") != recordId || old.getString("clientRecordId") != clientRecordId.orEmpty() ||
+                old.getString("sourceVersion") != sourceVersion || old.getString("photoIdentity") != bound.spec.owner.image ||
+                old.getLong("photoVersion") != bound.spec.owner.version) return null
+            return PhotoCompositionSpec(old.getDouble("heroAspect").toFloat(),Rect(
+                old.getDouble("left").toFloat(),old.getDouble("top").toFloat(),
+                old.getDouble("right").toFloat(),old.getDouble("bottom").toFloat())).takeIf { it.isValid }
+        }
+        val payload = raw.substring(64)
+        require(raw.take(64) == digest(payload))
+        val row = JSONObject(payload)
+        require(row.getInt("schema") == 2 && row.getString("id") == id)
+        require(row.getInt("orientation") in 0..8 && row.getString("plan").isNotBlank())
+        if (owner.startsWith("guest:")) {
+            require(row.getString("media") == content(File(sourceVersion.removePrefix("file://"))))
+        } else {
+            val binding = RealmMaster.archive(context).resolve(owner,recordId,clientRecordId,sourceVersion)
+                ?.spec?.owner ?: return null
+            require(row.getString("media") == binding.sha && row.getString("identity") == digest(binding.image)
+                && row.getLong("version") == binding.version)
+        }
+        val window = ImmersiveWindow(row.getInt("width"),row.getInt("height"),row.box("primary"),row.box("extra"),
+            row.getString("level"),row.getDouble("p"),row.getDouble("s"),row.getDouble("x"),row.getDouble("y"))
+        require(window.valid() && row.box("crop") == window.crop)
+        PhotoCompositionSpec((393/window.p).toFloat(),window.crop.toRect(),window)
+    }.getOrNull()
 }

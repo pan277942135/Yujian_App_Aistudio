@@ -71,8 +71,9 @@ fun ResultHeroABFace(
 ) {
     val platesVersion by AquaWater.platesVersionFlow.collectAsState()
     val inheritedPlan = LocalPhotoDisplayPlan.current ?: displayPlan
+    val edge = com.yujian.ai.ui.recognition.v3.rememberEdge(photo.asAndroidBitmap(), inheritedPlan)
     // The pending face and contour fallback supply their own mask. Never stack two fades.
-    val pageTransfer = PageMatte.enabled && !choiceEdge && !enableForegroundWaterMembrane && handoff?.master != null
+    val pageTransfer = inheritedPlan?.immersive == null && PageMatte.enabled && !choiceEdge && !enableForegroundWaterMembrane && handoff?.master != null
     Canvas(modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
         .onGloballyPositioned {
             val rootPos = it.positionInRoot()
@@ -151,7 +152,7 @@ fun ResultHeroABFace(
             minHeroHeightPx = h,
             protectedSubject = fallbackSubject,
         )
-        val sharedCropPlan = handoff?.sharedCropRect?.let { crop ->
+        val sharedCropPlan = handoff?.sharedCropRect?.takeIf { candidatePlan == null }?.let { crop ->
             val pw = photo.width.toFloat().coerceAtLeast(1f)
             val ph = photo.height.toFloat().coerceAtLeast(1f)
             val normCrop = Rect(
@@ -171,7 +172,7 @@ fun ResultHeroABFace(
         val resolvedPlan = candidatePlan?.takeIf {
             abs(it.heroRect.width - w) < 1.5f && abs(it.heroRect.height - h) < 1.5f
         } ?: sharedCropPlan ?: PhotoDisplayPlanner.solve(fallbackRequest)
-        state.displayPlan = resolvedPlan
+        // Only the measured A surface can publish a permanent plan.
         val frontPlan = master?.spec?.let { resolvedPlan.toRealmPlan(it) }
         var activePlan: RealmPlan? = null
         val activeFace: WaterFace
@@ -197,7 +198,9 @@ fun ResultHeroABFace(
         } else {
             activeFace = if (tNorm > 0.001f) WaterFace.TURNING else WaterFace.FRONT
             val drawRect = resolvedPlan.imageDrawRect
-            if (!pageTransfer && activeFace == WaterFace.FRONT && !enableForegroundWaterMembrane) {
+            if (resolvedPlan.immersive != null) {
+                com.yujian.ai.ui.recognition.v3.drawImmersiveOriginal(drawContext.canvas.nativeCanvas, photo.asAndroidBitmap(), resolvedPlan, edge)
+            } else if (!pageTransfer && activeFace == WaterFace.FRONT && !enableForegroundWaterMembrane) {
                 val protection = com.yujian.ai.ui.recognition.v3.HeroSubjectProtection.resolve(
                     heroWidthPx = w,
                     heroHeightPx = h,

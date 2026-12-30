@@ -123,6 +123,13 @@ internal fun FishScanRevealOverlay(
         resultHeroRect?.let { PageTransfer(it.width,it.height,view.width,view.height) }
     }
     val returnPaint=remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) }
+    val edge = rememberEdge(photo.asAndroidBitmap(),targetPhotoPlan)
+    val waterGeometry = remember(targetPhotoPlan?.planId) {
+        targetPhotoPlan?.immersive?.let { window ->
+            val width = targetPhotoPlan.viewportWidthPx
+            WaterGeometry(window,androidx.compose.ui.geometry.Size(width,window.formTop*width/393f))
+        }
+    }
     val inkCoat=remember(wave?.master,environment) {
         FlowInk.from(wave?.master?.background ?: environment?.asAndroidBitmap())
     }
@@ -421,7 +428,9 @@ internal fun FishScanRevealOverlay(
             try {
                 native.translate(stageCard.left,stageCard.top)
                 transfer.draw(native,master,{targetPhotoPlan},{0f}) {
-                    native.drawBitmap(photo.asAndroidBitmap(),null,android.graphics.RectF(
+                    if (targetPhotoPlan?.immersive != null) {
+                        drawImmersiveOriginal(native,photo.asAndroidBitmap(),targetPhotoPlan,edge)
+                    } else native.drawBitmap(photo.asAndroidBitmap(),null,android.graphics.RectF(
                         dstLeft-stageCard.left,dstTop-stageCard.top,
                         dstLeft-stageCard.left+dstW,dstTop-stageCard.top+dstH),returnPaint)
                 }
@@ -694,13 +703,19 @@ internal fun FishScanRevealOverlay(
 
         }
 
+        if (waterGeometry != null && realH > 100f) {
+            val canvas = drawContext.canvas.nativeCanvas
+            val layer = canvas.saveLayerAlpha(0f,0f,w,h,(255*R13.ease(100f,395f,realH)).toInt())
+            waterGeometry.draw(this)
+            canvas.restoreToCount(layer)
+        }
         // Both clocks feed one ink pass. Only a completed native draw can acknowledge the title.
         val showInk = if (local != null) local >= 4850f else frame.rScaledMs >= 100f
         val center = Offset(inkRect.center.x, inkRect.center.y)
         val completeInk = showInk && inkAsset != null && inkAsset.text.isNotBlank() &&
             inkCoat.draw(drawContext.canvas.nativeCanvas,android.graphics.RectF(
                 center.x-inkDrawW/2,center.y-inkDrawH/2,center.x+inkDrawW/2,center.y+inkDrawH/2),
-                local ?: 0f,photoOnly,realmOut) {
+                local ?: 0f,photoOnly,realmOut,waterGeometry != null && realH > 185f) {
                 drawInkName(
                     inkAsset, center.x, center.y, inkDrawW, inkDrawH, frame.rScaledMs, 1f,
                     haloAlpha = if(local!=null) photoInkRim(inkCoat.darkInk(photoOnly,realmOut),realH) else 4f * cardEase * (1f - cardEase) * R13.glow(sEl),

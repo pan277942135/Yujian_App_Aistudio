@@ -1,4 +1,6 @@
 package com.yujian.ai.ui.recorddetail
+
+import com.yujian.ai.ui.recognition.v3.*
 import com.yujian.ai.ui.recognition.v3.rememberPond
 import com.yujian.ai.ui.recognition.v3.PondLayer
 import com.yujian.ai.ui.feedback.*
@@ -312,13 +314,17 @@ fun FishRecordDetailScreen(
             }
             is FishRecordDetailUiState.Success -> {
                 val record = uiState.record
-                val acceptedComposition = remember(ownerScope, record.id, record.clientRecordId, record.imageUrl) {
-                    ResultPhotoCompositionStore.load(
-                        context = context,
-                        recordId = record.id,
-                        clientRecordId = record.clientRecordId,
-                        sourceVersion = record.imageUrl,
-                    )
+                var loaded by remember(ownerScope,record.id,record.clientRecordId,record.imageUrl) {
+                    mutableStateOf(false)
+                }
+                var acceptedComposition by remember(ownerScope,record.id,record.clientRecordId,record.imageUrl) {
+                    mutableStateOf<PhotoCompositionSpec?>(null)
+                }
+                LaunchedEffect(ownerScope,record.id,record.clientRecordId,record.imageUrl) {
+                    acceptedComposition = withContext(Dispatchers.IO) {
+                        ResultPhotoCompositionStore.load(context,ownerScope,record.id,record.clientRecordId,record.imageUrl)
+                    }
+                    loaded = true
                 }
                 val lifecycleOwner = LocalLifecycleOwner.current
                 var master by remember(ownerScope,record.id,record.clientRecordId,record.imageUrl) {
@@ -530,6 +536,22 @@ fun FishRecordDetailScreen(
                         cachedIntrinsic != null -> cachedIntrinsic
                         else -> null
                     }
+                }
+                val saved = acceptedComposition?.immersive
+                val fallbackWindow = remember(ownerScope, record.id,record.imageUrl,loaded,
+                    localDims,intrinsicSizePx,record.compositionHint,saved) {
+                    val dims = localDims?.let { it.widthPx to it.heightPx } ?: intrinsicSizePx ?: uprightDims
+                    val hint = record.compositionHint?.takeIf { it.isValid && !it.ambiguous && it.confidence >= .45f &&
+                        it.coordinateSpace == "DISPLAY_ORIENTED" }
+                    if (!loaded || saved != null || dims == null) null else {
+                        val main = hint?.let { Rect(it.left,it.top,it.right,it.bottom).fishBox() }
+                        val mask = detailProtectedSubject.normalizedEnvelope?.takeIf { detailProtectedSubject.isTrusted }?.fishBox()
+                        ImmersiveWindow.auto(dims.first,dims.second,main ?: mask,mask?.takeIf { main != null })
+                    }
+                }
+                val browse = saved ?: fallbackWindow
+                val planCache = remember(ownerScope,record.id,record.imageUrl,browse) {
+                    object { var value: PhotoDisplayPlan? = null }
                 }
                 val fullWidth = geometry.heroWidthDp + 2 * geometry.horizontalMarginDp
                 var measured by remember(ownerScope, record.id, record.imageUrl) { mutableStateOf<PhotoEndpoint?>(null) }
@@ -761,8 +783,10 @@ fun FishRecordDetailScreen(
                     val viewport = DetailLayout(columnWidthPx / dp, rootH / dp, navPx / dp)
                     val ime = detailImeBottomPx / dp
                     val bottom = maxOf(viewport.nav, ime, viewport.keypad * padProgress)
-                    val maxHeroPx = (viewport.hero(editProgress, padProgress, ime, editor?.noteActive == true) * dp)
+                    val editHeight = (viewport.hero(editProgress, padProgress, ime, editor?.noteActive == true) * dp)
                         .roundToInt().coerceAtLeast(1).toFloat()
+                    val surface = browse.takeIf { editor == null }
+                    val maxHeroPx = surface?.let { (it.p*columnWidthPx/393).roundToInt().toFloat() } ?: editHeight
                     val fallbackPx = columnWidthPx.roundToInt().coerceAtLeast(1)
                     val dims = uprightDims ?: (fallbackPx to fallbackPx)
                     val request = PhotoDisplayRequest(
@@ -776,14 +800,22 @@ fun FishRecordDetailScreen(
                         minHeroHeightPx = maxHeroPx,
                         protectedSubject = detailProtectedSubject,
                     )
-                    val sourcePlan = acceptedComposition?.let { PhotoDisplayPlanner.solveCanonical(request, it) }
-                        ?: PhotoDisplayPlanner.solve(request)
-                    val detailDisplayPlan = sourcePlan.forDetail(maxHeroPx, statusPx + 45 * dp,
-                        dp, acceptedComposition != null)
+                    val detailDisplayPlan = if (surface != null) {
+                        planCache.value?.takeIf { it.viewportWidthPx == columnWidthPx } ?: surface.project(request).also {
+                            planCache.value = it
+                            if (com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d("B1",
+                                "detail saved=${saved!=null} ${surface.level} p=${surface.p} s=${surface.s} x=${surface.x} y=${surface.y} draw=${it.imageDrawRect}")
+                        }
+                    } else if (editor != null && uprightDims != null) {
+                        val sourcePlan = acceptedComposition?.let { PhotoDisplayPlanner.solveCanonical(request,it) }
+                            ?: PhotoDisplayPlanner.solve(request)
+                        sourcePlan.forDetail(maxHeroPx,statusPx+45*dp,dp,acceptedComposition != null)
+                    } else null
                     val heroHeightDp = with(density) { maxHeroPx.toDp() }
                     val contentPlaceables = subcompose("detail_content") {
                         CompositionLocalProvider(LocalDetailLayout provides viewport, LocalKeyProgress provides padProgress, LocalEditProgress provides editProgress) {
-                        Box(Modifier.fillMaxSize().detailBounds("root")) {
+                        Box(Modifier.fillMaxSize().detailBounds("root")
+                            .then(if (surface != null) Modifier.immersiveBasin() else Modifier)) {
                             val toggleFace: () -> Unit = {
                                 if (editor == null && !returningFromBside && !activeTransition && !showOriginalViewer)
                                     pond.toggle(!showingBside,pondAtBack && !flipMoving) { showingBside=it }
@@ -846,6 +878,7 @@ fun FishRecordDetailScreen(
                                             }
                                         },
                                         onTargetPhotoRectChanged = { rectPx, cornerPx ->
+                                            if (detailDisplayPlan == null) return@FishRecordHeroCard
                                             detailHeroBoundsRoot = rectPx
                                             val pose = PhotoEndpoint.fromPlan(
                                                 box = rectPx,
@@ -908,7 +941,30 @@ fun FishRecordDetailScreen(
                             ) {
                                 item(key = "hero") {
                                     Column(Modifier.fillMaxWidth()) {
-                                        heroMedia()
+                                        if (surface != null) {
+                                            val info = FishRecordDetailPresentation.heroMetadata(record)
+                                            val date = FishRecordEditTime.presentation(record.capturedAt)?.dateTime
+                                                ?.replace("年","-")?.replace("月","-")?.replace("日","")
+                                                ?: FishRecordDetailPresentation.capturedAt(record).orEmpty()
+                                            fun open(target: CatchEditTarget) {
+                                                if (!flipMoving && !activeTransition) startQuick(target)
+                                            }
+                                            Box(Modifier.fillMaxWidth().height((surface.formTop*columnWidthPx/393f/dp).dp)) {
+                                                heroMedia()
+                                                ImmersiveHeading(surface,info.speciesName,
+                                                    Modifier.fillMaxSize().alpha(metaAlpha).immersiveWater(surface),
+                                                    { open(CatchEditTarget.SPECIES) })
+                                            }
+                                            ImmersiveFacts(ResultFields(date,false,
+                                                record.lengthCm?.toString().orEmpty(),record.weightKg?.toString().orEmpty(),
+                                                info.location.orEmpty()),null,Modifier.alpha(metaAlpha),
+                                                editMetric = { open(if (it) CatchEditTarget.LENGTH else CatchEditTarget.WEIGHT) },
+                                                onPlace = { open(CatchEditTarget.LOCATION) },
+                                                onTime = { open(CatchEditTarget.TIME) })
+                                        } else {
+                                        if (editor == null) Box(Modifier.fillMaxWidth().alpha(0f)) { heroMedia() }
+                                        else heroMedia()
+                                        if (editor != null)
                                         FishRecordMetadata(
                                             editor?.preview ?: record, fullWidth, metaAlpha, { startWhole() },
                                             editor = editor,
@@ -918,21 +974,27 @@ fun FishRecordDetailScreen(
                                                 }
                                             },
                                         )
+                                        }
                                     }
                                 }
                                 item(key = "story") {
                                     Box(
-                                        Modifier.padding(horizontal = ((if (editor != null) 20 else 28) * viewport.scale).dp)
+                                        Modifier.padding(horizontal = ((if (editor != null) 20 else 19) * viewport.scale).dp)
                                             .graphicsLayer {
                                                 alpha = noteAlpha
                                                 translationY = (1f - noteAlpha) * noteRisePx
                                             },
                                     ) {
                                         if (editor != null) Column { editor.note() }
-                                        else AboutCatchSection(
-                                            story = FishRecordDetailPresentation.story(record),
-                                            onEdit = { if (!flipMoving) startQuick(CatchEditTarget.STORY) },
-                                        )
+                                        else {
+                                            val editStory = { if (!flipMoving) startQuick(CatchEditTarget.STORY) }
+                                            GlassNote(Modifier.testTag("detail_note_edit_button"),editStory,false) {
+                                                Text(FishRecordDetailPresentation.story(record) ?: "记录这一刻的感受…",
+                                                    Modifier.weight(1f).clickable(onClick = editStory).padding(vertical = 10.dp),
+                                                    maxLines = 1,overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                    color = androidx.compose.ui.graphics.Color(0xff063e45))
+                                            }
+                                        }
                                     }
                                 }
                                 if (editor == null) {

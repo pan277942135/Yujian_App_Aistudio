@@ -151,6 +151,10 @@ data class ResultFields(
     val exifOrientation: Int = 1,
     val protectedSubject: ProtectedSubjectGeometry? = null,
     val timeRevision: Int = 0,
+    val immersive: Boolean = false,
+    val approved: PhotoDisplayPlan? = null,
+    val mainBox: Rect? = null,
+    val additional: Rect? = null,
 )
 
 data class ResultEdits(
@@ -244,12 +248,14 @@ fun ResultSurface(
     val t = FishScanHandoffTrack
 
     BoxWithConstraints(Modifier.fillMaxSize()
+        .then(if (fields.immersive && pending == null && !readOnly) Modifier.immersiveBasin() else Modifier)
         .onGloballyPositioned { layout.viewport = it }.field("viewport")
         .then(if (readOnly || frame?.overlayOwnsInk == true) Modifier.clearAndSetSemantics {} else Modifier)
     ) {
         val density = LocalDensity.current
         val u = (maxWidth.value / 420f).coerceIn(0.75f, 1.4f)
         val stableWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val laneWidth = maxWidth
         val ime = WindowInsets.ime
         val navigation = WindowInsets.navigationBars
         val statusTop = WindowInsets.statusBars.getTop(density)
@@ -269,6 +275,22 @@ fun ResultSurface(
         val stableHeight = if (imeBottom == 0) currentHeight else maxOf(stable, currentHeight)
         val nameWidth = maxWidth * (if (speciesName.codePointCount(0, speciesName.length) <= 2) .33f else .58f)
         val nameHeight = (maxWidth * .166f * density.fontScale.coerceIn(1f, 1.14f)).coerceIn(50.dp, 84.dp)
+        val approved = remember(fields.immersive,fields.approved,fields.photoIdentity,fields.photoVersion,
+            fields.uprightWidthPx, fields.uprightHeightPx,fields.exifOrientation,fields.protectedSubject,
+            fields.mainBox,fields.additional,stableWidthPx,pending != null) {
+            if (!fields.immersive || pending != null) null else {
+                val request = PhotoDisplayRequest(fields.photoIdentity,fields.photoVersion,
+                    fields.uprightWidthPx,fields.uprightHeightPx,fields.exifOrientation,
+                    PhotoDisplayStage.RESULT_A,stableWidthPx,stableHeight.toFloat(),
+                    protectedSubject = fields.protectedSubject ?: ProtectedSubjectGeometry())
+                val prior = fields.approved?.takeIf { it.immersive != null && it.photoIdentity == fields.photoIdentity &&
+                    it.photoVersion == fields.photoVersion && it.exifOrientation == fields.exifOrientation &&
+                    it.uprightWidthPx == fields.uprightWidthPx && it.uprightHeightPx == fields.uprightHeightPx }
+                prior?.takeIf { it.viewportWidthPx == stableWidthPx } ?:
+                    (prior?.immersive ?: immersiveWindow(request,fields.mainBox,fields.additional)).project(request)
+            }
+        }
+        val window = approved?.immersive
         val measureHolder = remember { object { var latestPlan: PhotoDisplayPlan? = null } }
         var lastReportedPlanId by remember { mutableStateOf<String?>(null) }
 
@@ -294,6 +316,10 @@ fun ResultSurface(
                 if(plan!=null && plan.planId!=lastReportedPlanId) {
                     lastReportedPlanId=plan.planId
                     onHeroPlanResolved?.invoke(plan)
+                    if (com.yujian.ai.recognition.ui.BuildConfig.DEBUG && plan.immersive != null) {
+                        val o = plan.immersive
+                        android.util.Log.d("B1","measure=$readOnly id=${plan.planId} ${o.level} ${o.width}x${o.height} p=${o.p} s=${o.s} x=${o.x} y=${o.y} main=${o.primary} extra=${o.extra} draw=${plan.imageDrawRect} source=${plan.protectedSubjectGeometry.source}")
+                    }
                 }
             }) { subConstraints ->
                 val formConstraints = subConstraints.copy(
@@ -304,6 +330,64 @@ fun ResultSurface(
                 val formPlaceables = subcompose("form") {
                 if (pending != null) {
                     Column(Modifier.fillMaxWidth().navigationBarsPadding().rfOutgoing(selection,false)) { pending() }
+                } else if (window != null) {
+                    Column(Modifier.fillMaxWidth().field("form").navigationBarsPadding()) {
+                        ImmersiveFacts(fields,actions.takeIf { enabled },
+                            onFocus = { edit(ResultEditor.METRICS) },
+                            metricModifier = Modifier.editorBounds(ResultEditor.METRICS)
+                                .track(t.metrics,2).field("metrics",t.metrics),
+                            factModifier = Modifier.track(t.location,3),
+                            placeModifier = Modifier.field("place",t.location),
+                            timeModifier = Modifier.field("time",t.location))
+                        if (locationPrompt != null) locationPrompt()
+                        var noteActive by remember { mutableStateOf(false) }
+                        GlassNote(Modifier.padding(horizontal = laneWidth*.05f)
+                            .editorBounds(ResultEditor.NOTE).track(t.note,5).field("note",t.note),
+                            if (enabled) actions?.voice else null,true) {
+                            var story by rememberSaveable(fields.photoIdentity,fields.photoVersion,
+                                stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(fields.story)) }
+                            if (story.text != fields.story) story = TextFieldValue(fields.story,TextRange(fields.story.length))
+                            BasicTextField(story,{ proposed ->
+                                val accepted = limitStoryEdit(story,proposed)
+                                if (accepted.text != proposed.text) actions?.storyOverflow?.invoke()
+                                if (accepted.text != story.text) actions?.story?.invoke(accepted.text)
+                                story = accepted
+                            },Modifier.weight(1f).testTag("result-story").onFocusChanged {
+                                noteActive = it.isFocused
+                                if (noteActive) edit(ResultEditor.NOTE)
+                            }.padding(vertical = 10.dp),enabled = enabled,
+                                minLines = if (noteActive) 3 else 1,maxLines = if (noteActive) 5 else 1,
+                                textStyle = TextStyle(color = ink,fontSize = 15.sp,lineHeight = 21.sp),
+                                decorationBox = { input ->
+                                    Box {
+                                        if (story.text.isEmpty()) Text("记录这次鱼获的难忘时刻…",color = mutedInk,fontSize = 14.sp,maxLines = 1)
+                                        input()
+                                    }
+                                })
+                        }
+                        RfBar(fields.error,errorLabel,actions?.error)
+                        val gap = with(density) { stableHeight.toDp() } - laneWidth*(window.formTop/393f) -
+                            (76*laneWidth.value/393f).dp - 48.dp - 48.dp - 114.dp
+                        Spacer(Modifier.height(gap.coerceIn(12.dp,82.dp)))
+                        Row(Modifier.padding(horizontal = laneWidth*.05f).fillMaxWidth().track(t.buttons,6),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (!verifyOnly) for (home in listOf(false,true)) {
+                                val saving = fields.savingHome == home
+                                val text = if (saving) rfTitle(6) else if (home) "保存鱼获" else "保存并补充"
+                                val shape = RoundedCornerShape(32.dp)
+                                Box(Modifier.weight(1f).heightIn(min = 56.dp)
+                                    .field(if (home) "save" else "save-more",t.buttons)
+                                    .savePress(saving).clip(shape)
+                                    .background(if (home) Color(0xffffe595) else Color(0x55ffffff))
+                                    .border(1.dp,Color.White,shape).tap(text) { focus.clearFocus();actions?.save?.invoke(home) }
+                                    .testTag(if (home) "result-save-home" else "result-save-more"),
+                                    contentAlignment = Alignment.Center) {
+                                    Text(text,color = ink,fontSize = 18.sp,fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                    }
                 } else
                     Column(
                         modifier = Modifier
@@ -729,7 +813,7 @@ fun ResultSurface(
                     normalizedEnvelope = fields.protectedBoundsNorm,
                     source = fields.protectedSource,
                 )
-                val heroPlan = PhotoDisplayPlanner.solve(
+                val heroPlan = approved ?: PhotoDisplayPlanner.solve(
                     PhotoDisplayRequest(
                         photoIdentity = fields.photoIdentity,
                         photoVersion = fields.photoVersion,
@@ -762,7 +846,17 @@ fun ResultSurface(
                     }
                 }.map { it.measure(Constraints.fixed(subConstraints.maxWidth, heroHeightPx)) }
 
-                val totalHeightPx = heroHeightPx + measuredFormHeightPx
+                val formY = window?.let { (it.formTop*stableWidthPx/393f).roundToInt() } ?: heroHeightPx
+                val headings = if (window == null) emptyList() else subcompose("heading") {
+                    val layer = Modifier.fillMaxSize().graphicsLayer { alpha = FishScanHandoffTrack.ease(t.edit,h) }
+                    ImmersiveHeading(window,speciesName,
+                        if (readOnly) layer else layer.immersiveWater(window),
+                        if (enabled) actions?.species else null) { modifier ->
+                        val slot = modifier.onGloballyPositioned { layout.title = it }.field("title")
+                        name?.invoke(if (frame?.overlayOwnsInk == true) slot.drawWithContent {} else slot)
+                    }
+                }.map { it.measure(Constraints.fixed(subConstraints.maxWidth,formY)) }
+                val totalHeightPx = formY + measuredFormHeightPx
                 // Read insets in measure, in the same frame as the keyboard. The system can
                 // resize the window or overlay it. Navigation padding is already in the form.
                 val overlap = ResultGeometry.overlap(stableHeight, currentHeight, ime.getBottom(this))
@@ -771,13 +865,14 @@ fun ResultSurface(
                 val lift = if (ime.getBottom(this) > 0 && target != null && form != null &&
                     form[target.top] != AlignmentLine.Unspecified && form[target.bottom] != AlignmentLine.Unspecified
                 ) ResultGeometry.lift(
-                    heroHeightPx + form[target.top] - anchor, heroHeightPx + form[target.bottom] - anchor,
+                    formY + form[target.top] - anchor, formY + form[target.bottom] - anchor,
                     currentHeight - overlap, statusTop, 8.dp.roundToPx(),
                 ) else 0
                 val extra = (overlap - navigation.getBottom(this)).coerceAtLeast(0)
                 layout(subConstraints.maxWidth, (totalHeightPx + extra - lift).coerceAtLeast(0)) {
                     heroPlaceables.forEach { it.placeRelative(0, -lift) }
-                    formPlaceables.forEach { it.placeRelative(0, heroHeightPx - lift) }
+                    headings.forEach { it.placeRelative(0,-lift) }
+                    formPlaceables.forEach { it.placeRelative(0, formY - lift) }
                 }
             }
         }
@@ -793,11 +888,13 @@ fun resultInkWidth(aspect: Float, slotWidth: Float, slotHeight: Float): Float =
         minOf(slotWidth, slotHeight * aspect) else 0f
 
 @Composable
-fun ResultInkTitle(text: String, ink: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, geometry: ResultInkGeometry? = null, onInkDraw: (() -> Unit)?=null) {
+fun ResultInkTitle(text: String, ink: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier, geometry: ResultInkGeometry? = null, white: Boolean = false, onInkDraw: (() -> Unit)?=null) {
     val bitmap = remember(ink) { ink?.let { runCatching { it.asAndroidBitmap() }.getOrNull() } }
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         if (bitmap != null && !bitmap.isRecycled) {
-            val paint = remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) }
+            val paint = remember(white) { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+                if (white) colorFilter = android.graphics.PorterDuffColorFilter(android.graphics.Color.WHITE,android.graphics.PorterDuff.Mode.SRC_IN)
+            } }
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize().semantics { contentDescription = text }) {
                 val spec = geometry ?: ResultInkGeometry(bitmap.width, bitmap.height, Rect.Zero, 0f)
                 val dst = spec.destination(Rect(Offset.Zero, size))
@@ -812,6 +909,8 @@ fun ResultInkTitle(text: String, ink: androidx.compose.ui.graphics.ImageBitmap?,
         } else {
             InkSpeciesTitle(
                 text = text, height = maxHeight, maxWidthDp = maxWidth.value,
+                topColor = if (white) Color.White else Color(0xff082e3b),
+                bottomColor = if (white) Color.White else Color(0xff07495b),
                 modifier = Modifier,
             )
         }

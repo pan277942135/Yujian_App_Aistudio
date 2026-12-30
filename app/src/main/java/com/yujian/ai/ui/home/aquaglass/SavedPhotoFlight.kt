@@ -47,7 +47,7 @@ data class PhotoEndpoint(
             membraneAlpha: Float = 1f,
         ): PhotoEndpoint {
             val sx = box.width / plan.heroRect.width.coerceAtLeast(1f)
-            val sy = box.height / plan.heroRect.height.coerceAtLeast(1f)
+            val sy = if (plan.immersive != null) sx else box.height / plan.heroRect.height.coerceAtLeast(1f)
             val d = plan.imageDrawRect
             val image = Rect(
                 left = box.left + d.left * sx,
@@ -224,6 +224,7 @@ class SavedPhotoFlight(
     val announce: Boolean,
     val isFirstCatch: Boolean = false,
     val master: RealmMaster? = null,
+    val startOnBack: Boolean = false,
     val transaction: FlowR2VisualSave? = null,
     val onVisual: ((FlowR2VisualFlightEvent) -> Unit)? = null,
     private val sourceAtDraw: (() -> PhotoEndpoint?)? = null,
@@ -421,7 +422,18 @@ fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
         val protection = HeroSubjectProtection.resolve(box.width, box.height, local.image, flight.master)
         var painted = false
         translate(box.left, box.top) {
-            HeroEdgeBlendBand.drawWithBottomFade(
+            val back = flight.master?.takeIf { flight.startOnBack && q < 1f }
+            if (back != null) {
+                val canvas = drawContext.canvas.nativeCanvas
+                val checkpoint = canvas.save()
+                canvas.clipRect(0f,0f,box.width,box.height)
+                val scale = local.image.width / back.spec.photo.width
+                val poseA = com.yujian.ai.ui.recognition.v3.RealmPlan(scale,
+                    local.image.topLeft - back.spec.photo.topLeft * scale)
+                back.resultTurn(canvas,flight.bitmap,box.width,box.height,1f-q,poseA)
+                canvas.restoreToCount(checkpoint)
+                painted = true
+            } else HeroEdgeBlendBand.drawWithBottomFade(
                 drawContext.canvas.nativeCanvas, box.width, box.height, band, protection,
             ) { painted = drawSharedSource(flight.bitmap, local) }
         }

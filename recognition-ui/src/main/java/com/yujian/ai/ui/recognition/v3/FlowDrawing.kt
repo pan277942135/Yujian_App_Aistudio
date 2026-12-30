@@ -84,14 +84,14 @@ internal class FlowInk(private val dark:Boolean) {
     private val coat=Paint().apply { xfermode=PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
     private val matrix=Matrix()
     private val beam=LinearGradient(-1f,0f,1f,0f,intArrayOf(0x00ffffef,0xffffffef.toInt(),0x00ffffef),null,Shader.TileMode.CLAMP)
-    fun draw(c:Canvas,box:RectF,local:Float,photoOnly:Boolean,realmOut:Float,paintInk:()->Boolean):Boolean {
+    fun draw(c:Canvas,box:RectF,local:Float,photoOnly:Boolean,realmOut:Float,white:Boolean=false,paintInk:()->Boolean):Boolean {
         val saved=c.saveLayer(box,null)
         try {
             val drawn=paintInk()
             if(!drawn) return false
-            if(paleInk(photoOnly,dark,realmOut)) {
+            if(white || paleInk(photoOnly,dark,realmOut)) {
                 coat.shader=null
-                coat.color=0xffe4fff8.toInt()
+                coat.color=if (white) Color.WHITE else 0xffe4fff8.toInt()
                 coat.alpha=255
                 c.drawRect(box,coat)
             }

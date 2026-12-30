@@ -167,6 +167,7 @@ fun FishRecordHeroCard(
     val platesVersion by AquaWater.platesVersionFlow.collectAsState()
     val metadata = FishRecordDetailPresentation.heroMetadata(record)
     val heroCornerDp = 0.dp
+    val edge = com.yujian.ai.ui.recognition.v3.rememberEdge(original,displayPlan)
     val heroShape = RoundedCornerShape(heroCornerDp)
     val density = LocalDensity.current
     val context = LocalContext.current
@@ -368,9 +369,9 @@ fun FishRecordHeroCard(
                             else -> Modifier
                         })
                         .pondUnderlay(pond)
-                        .pageMatte(master, viewportWidthPx, viewportHeightPx, { displayPlan }, {
+                        .then(if (displayPlan?.immersive != null) Modifier else Modifier.pageMatte(master, viewportWidthPx, viewportHeightPx, { displayPlan }, {
                             if (layeredFlipReady) localT.value else if (renderSimpleBside) 620f else 0f
-                        }, pond)
+                        }, pond))
                         .then(if (onDismissInput != null) Modifier.clickable(onClick = onDismissInput) else if (canFlip && onOpenOriginal != null) {
                             Modifier.realmGestures(!suppressPhoto, showBside, onFlip, onOpenOriginal, pond)
                         } else Modifier.clickable(
@@ -523,10 +524,18 @@ fun FishRecordHeroCard(
                                         band = blendBand,
                                         protection = protection,
                                     ) {
-                                        painted = drawDetailPhoto(original, targetPose.image)
+                                        painted = if (activeDisplay?.immersive != null && !original.isRecycled) {
+                                        com.yujian.ai.ui.recognition.v3.drawImmersiveOriginal(drawContext.canvas.nativeCanvas,
+                                            original, activeDisplay,edge)
+                                        true
+                                    } else drawDetailPhoto(original, targetPose.image)
                                     }
                                 } else {
-                                    painted = drawDetailPhoto(original, targetPose.image)
+                                    painted = if (activeDisplay?.immersive != null && !original.isRecycled) {
+                                        com.yujian.ai.ui.recognition.v3.drawImmersiveOriginal(drawContext.canvas.nativeCanvas,
+                                            original, activeDisplay,edge)
+                                        true
+                                    } else drawDetailPhoto(original, targetPose.image)
                                 }
                                 if (painted && !suppressPhoto) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
                             }
@@ -740,10 +749,18 @@ fun FishRecordHeroCard(
                                     band = blendBand,
                                     protection = protection,
                                 ) {
-                                    painted = drawDetailPhoto(original, targetPose.image)
+                                    painted = if (activeDisplay?.immersive != null && !original.isRecycled) {
+                                        com.yujian.ai.ui.recognition.v3.drawImmersiveOriginal(drawContext.canvas.nativeCanvas,
+                                            original, activeDisplay,edge)
+                                        true
+                                    } else drawDetailPhoto(original, targetPose.image)
                                 }
                             } else {
-                                painted = drawDetailPhoto(original, targetPose.image)
+                                painted = if (activeDisplay?.immersive != null && !original.isRecycled) {
+                                        com.yujian.ai.ui.recognition.v3.drawImmersiveOriginal(drawContext.canvas.nativeCanvas,
+                                            original, activeDisplay,edge)
+                                        true
+                                    } else drawDetailPhoto(original, targetPose.image)
                             }
                             if (painted && !suppressPhoto) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
                         }

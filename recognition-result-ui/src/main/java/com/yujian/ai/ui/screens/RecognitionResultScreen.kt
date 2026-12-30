@@ -1209,13 +1209,13 @@ fun RecognitionResultScreen(
                 } else {
                     com.yujian.ai.ui.recognition.v3.ProtectedEnvelopeSource.NONE
                 }
-                val resultProtectedSubject = remember(owned, bbox, resultMaskBounds, resultMaskSource) {
+                val resultProtectedSubject = remember(owned, productionResult, bbox, resultMaskBounds, resultMaskSource) {
                     val handoffSubject = owned?.protectedSubject
                     val dets = productionResult?.detectorRun?.detections.orEmpty()
                     val primaryDet = productionResult?.assessment?.primary
                     when {
                         handoffSubject?.isTrusted == true -> handoffSubject
-                        owned?.master?.spec != null ->
+                        resultMaskBounds != null && owned?.master?.spec != null ->
                             com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner.protectedSubjectFromSpec(owned.master?.spec)
                         dets.isNotEmpty() || primaryDet != null ->
                             com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner.protectedSubjectFromDetections(dets, primaryDet)
@@ -1255,7 +1255,13 @@ fun RecognitionResultScreen(
                         photoIdentity=image?.imageId ?: "result",
                         photoVersion=image?.photoIdentity?.photoContentVersion ?: 0L,
                         exifOrientation=image?.sourceExifOrientation ?: android.media.ExifInterface.ORIENTATION_NORMAL,
-                        protectedSubject=resultProtectedSubject),
+                        protectedSubject=resultProtectedSubject,
+                        immersive = !pendingState, approved = owned?.displayPlan?.takeIf { !pendingState },
+                        mainBox = com.yujian.ai.ui.recognition.v3.primaryBox(productionResult?.assessment?.primary),
+                        additional = remember(productionResult) {
+                            com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner.protectedSubjectFromDetections(
+                                productionResult?.detectorRun?.detections.orEmpty(),productionResult?.assessment?.primary).normalizedEnvelope
+                        }),
                     actions=if (!active) null else ResultEdits(
                         { requestExit(PendingExitAction.BACK) },::openSpeciesSelector,::openLocation,
                         ::pickTime,{ lengthText=it; metadataValidationError=null },{ weightText=it; metadataValidationError=null },
@@ -1287,7 +1293,7 @@ fun RecognitionResultScreen(
                                 if (active) showOriginalViewer = true
                             }),
                             onBounds = { rect ->
-                                val crop = resolvedHeroPlan?.normalizedCropRectOrNull()?.let { n ->
+                                val crop = (resolvedHeroPlan ?: owned?.displayPlan)?.normalizedCropRectOrNull()?.let { n ->
                                     com.yujian.ai.ui.identify.NormalizedSourceRect(n.left, n.top, n.right, n.bottom)
                                 } ?: owned?.sharedCropRect?.let {
                                     com.yujian.ai.ui.identify.NormalizedSourceRect(
@@ -1317,7 +1323,7 @@ fun RecognitionResultScreen(
                         val movingSlot = slot.rfName(clock, sourceCenter, titleCenter)
                             .onPlaced { movingName.coordinates = it }
                         com.yujian.ai.ui.recognition.v3.ResultInkTitle(selectedName, ink, movingSlot,
-                            geometry = owned?.inkGeometry?.takeIf { ink != null }) {
+                            geometry = owned?.inkGeometry?.takeIf { ink != null }, white = !pendingState) {
                             if(owned!=null && ink!=null) resultTransfer?.inkDrawn(owned)
                         }
                     })

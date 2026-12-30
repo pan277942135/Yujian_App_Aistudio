@@ -53,3 +53,5 @@ fun ImmersiveWindow.project(request: PhotoDisplayRequest): PhotoDisplayPlan {
 
 fun PhotoDisplayPlan.sourceFraction(point: Offset) = Offset(
     (point.x-imageDrawRect.left)/imageDrawRect.width,(point.y-imageDrawRect.top)/imageDrawRect.height)
+
+val ImmersiveWindow.formTop: Float get() = (anchors.metrics-36).toFloat()

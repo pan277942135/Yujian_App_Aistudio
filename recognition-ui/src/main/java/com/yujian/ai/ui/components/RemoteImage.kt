@@ -1,6 +1,9 @@
 package com.yujian.ai.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.nativeCanvas
+import com.yujian.ai.ui.recognition.v3.drawImmersiveOriginal
+import com.yujian.ai.ui.recognition.v3.rememberEdge
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Image
@@ -244,13 +247,16 @@ fun RemoteImage(
                 )
             }
         } else if (customDisplayPlan != null || customHeroSolver != null) {
+            val edge = rememberEdge(bitmap,customDisplayPlan)
             androidx.compose.foundation.Canvas(modifier = modifier.clipToBounds()) {
                 val w = size.width
                 val h = size.height
                 val plan = customDisplayPlan?.takeIf {
                     abs(it.heroRect.width - w) < 1.5f && abs(it.heroRect.height - h) < 1.5f
                 } ?: customHeroSolver?.invoke(w, h, imageBitmap.width, imageBitmap.height)
-                if (plan != null) {
+                if (plan?.immersive != null && bitmap != null && !bitmap.isRecycled && colorFilter == null) {
+                    drawImmersiveOriginal(drawContext.canvas.nativeCanvas,bitmap,plan,edge)
+                } else if (plan != null) {
                     val drawRect = plan.imageDrawRect
                     drawImage(
                         image = imageBitmap,
