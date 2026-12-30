@@ -40,9 +40,12 @@ visible and continue independent work. A scoped pass grants no visual, handset o
 Retain applicable contract, source, safety, integration, CI, branch and release requirements.
 
 For every new or resumed visual/motion task and Codex brief, use the
-[shared visual development toolkit](tools/visual_dev/README.md) and
-[brief template](tools/visual_dev/START.md) by default. Reuse a healthy reserved AVD
-and the actual production component. Prefer isolated Debug hot parameters with
+[shared visual development toolkit V1.1](tools/visual_dev/README.md) and
+[brief template](tools/visual_dev/START.md) by default. Freeze the target, reuse the reserved AVD
+and production component, compare the first frame and locate the first deviation.
+Prefer hot tuning, then incremental edits, ordinary entry confirmation, scoped
+acceptance and handoff. Code-only work does not require an emulator by default.
+Use isolated Debug parameters with
 frame, pixel and display receipts, then incremental builds for source changes.
 Return to the clean ordinary entry before sign-off. Track cloud and handset
 separately. The 5 s / 120 s feedback goals are diagnostics, never extra test

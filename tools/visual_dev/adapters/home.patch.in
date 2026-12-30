@@ -1,0 +1,93 @@
+diff --git a/app/src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassHeroCard.kt b/app/src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassHeroCard.kt
+--- a/app/src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassHeroCard.kt
++++ b/app/src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassHeroCard.kt
+@@ -395,7 +397,13 @@ internal fun AquaGlassHeroCard(
+     }
+
+     val cornerPx = geometry.radius
+-    val light = HomeR3Motion.glass(angle, geometry.width / 642f, LocalHomeR3.current?.still == true)
++    val pilot = glassPilot(centered)
++    val rawLight = HomeR3Motion.glass(if (pilot?.group == "LEAN") angle * pilot.knob else angle, geometry.width / 642f, LocalHomeR3.current?.still == true)
++    val light = when (pilot?.group) {
++        "AMBIENT" -> rawLight.copy(ambientBlur = rawLight.ambientBlur * pilot.knob)
++        "CONTACT" -> rawLight.copy(contactBlur = rawLight.contactBlur * pilot.knob)
++        else -> rawLight
++    }
+     val shadow = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
+     val silhouette = remember(geometry) {
+         android.graphics.Path().apply {
+@@ -462,9 +470,9 @@ internal fun AquaGlassHeroCard(
+                     }
+                     if (android.os.Build.VERSION.SDK_INT >= 28) {
+                         shadow.setShadowLayer(light.ambientBlur, light.ambientDx, light.ambientDy, 0x4C00191D)
+-                        native.drawRoundRect(0f, 0f, geometry.width.toFloat(), geometry.height.toFloat(), cornerPx, cornerPx, shadow)
++                        if (((pilot?.layers ?: 3) and 2) != 0) native.drawRoundRect(0f, 0f, geometry.width.toFloat(), geometry.height.toFloat(), cornerPx, cornerPx, shadow)
+                         shadow.setShadowLayer(light.contactBlur, light.contactDx, light.contactDy, 0x76001417)
+-                        native.drawRoundRect(0f, 0f, geometry.width.toFloat(), geometry.height.toFloat(), cornerPx, cornerPx, shadow)
++                        if (((pilot?.layers ?: 3) and 1) != 0) native.drawRoundRect(0f, 0f, geometry.width.toFloat(), geometry.height.toFloat(), cornerPx, cornerPx, shadow)
+                     } else {
+                         // Older hardware canvases cannot blur a path shadow. Two
+                         // restrained, offset silhouettes keep the direction readable.
+@@ -652,11 +660,17 @@ internal fun AquaGlassHeroCard(
+
+             // C0 remains keyed to the photo and geometry; drag updates only the light.
+             Box(Modifier.fillMaxSize().graphicsLayer { alpha = panelAlpha }) {
+-                AquaGlassUnifiedMaterial(c0Bitmap.takeIf { c0BitmapKey == materialKey }, geometry, light)
++                AquaGlassUnifiedMaterial(c0Bitmap.takeIf { c0BitmapKey == materialKey }, geometry, light, pilot) {
++                    val receipt = finalPhotoReceipt.get()
++                    if (pilot == null || !centered || !photoReady || suppressPhoto || inFlight ||
++                        receipt == null || receipt.recordId != item.recordId || receipt.bitmap !== planBitmap ||
++                        receipt.planHash != renderPlan?.planHash) null
++                    else "page=$physicalPage angle=$angle hash=$decodedDigest record=${homeAuditHash(item.recordId)} plan=${receipt.planHash}"
++                }
+             }
+
+             // ---- text, always last --------------------------------------------------------
+-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = panelAlpha }) {
++            Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (pilot?.text == false) 0f else panelAlpha }) {
+                 AquaGlassPanelText(
+                     item = item,
+                     layout = cardLayout,
+diff --git a/app/src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassUnifiedMaterial.kt b/app/src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassUnifiedMaterial.kt
+--- a/app/src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassUnifiedMaterial.kt
++++ b/app/src/main/java/com/yujian/ai/ui/home/aquaglass/AquaGlassUnifiedMaterial.kt
+@@ -62,9 +62,14 @@ internal fun AquaGlassUnifiedMaterial(
+     c0: Bitmap?,
+     geometry: AquaGlassCardGeometryPx,
+     light: HomeR3Motion.Light,
++    pilot: PilotValue? = null,
++    proof: (() -> String?)? = null,
+ ) {
++    val factor = pilot?.scale ?: 1.00f
++    val applied = if (factor == 1f) light else light.copy(power = light.power * factor)
++    val sent = remember(pilot, c0) { java.util.concurrent.atomic.AtomicBoolean() }
+     val home = LocalHomeR3.current
+-    val sourceCode = if (home == null) PROGRAM else home.glass
++    val sourceCode = if (home == null) PROGRAM else remember(home.glass, pilot?.group, pilot?.knob) { pilotSource(home.glass, pilot) }
+     val program: AquaGlassMaterialProgram? = remember(sourceCode) {
+         if (Build.VERSION.SDK_INT >= 33 && sourceCode != null) {
+             AquaGlassMaterialShaderFactory33.createOrNull(sourceCode)
+@@ -114,7 +119,7 @@ internal fun AquaGlassUnifiedMaterial(
+             ) {
+                 val ok = runCatching {
+                     if (Build.VERSION.SDK_INT >= 33 && home != null) {
+-                        program.setR3Light(light)
++                        program.setR3Light(applied)
+                     }
+                     val saveCount = native.save()
+                     try {
+@@ -135,6 +140,14 @@ internal fun AquaGlassUnifiedMaterial(
+                     }
+                 }.isSuccess
+                 if (ok) {
++                    if (pilot != null && home?.glass != null && !sent.get()) {
++                        val receipt = proof?.invoke()
++                        if (receipt != null && sent.compareAndSet(false, true)) {
++                            android.util.Log.i("VisualHome", "component=home_glass id=${pilot.run} scale=$factor path=AGSL layers=${pilot.layers} text=${pilot.text} group=${pilot.group} knob=${pilot.knob} " +
++                                "w=${geometry.width} h=${geometry.height} panel=${geometry.panelTop} " +
++                                "power=${applied.power} ns=${System.nanoTime()} $receipt")
++                        }
++                    }
+                     if (hardwareReported.compareAndSet(false, true)) {
+                         android.util.Log.i("KF00AquaGlass", "material_draw=AGSL panel=${geometry.panelVisible} edge=1")
+                     }

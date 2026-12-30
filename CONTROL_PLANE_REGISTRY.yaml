@@ -88,6 +88,11 @@ layers:
       contract_registry: harness/UNIFIED_CONTRACT_REGISTRY.yaml
       functional_policy_version: '1.0'
       functional_regression: harness/PHASE_TASK_STATE_MACHINE.yaml#execution_policy.fast_development
+      visual_development:
+        version: '1.1'
+        guide: tools/visual_dev/README.md
+        brief: tools/visual_dev/START.md
+        policy: harness/FAST_DEVELOPMENT.md
       runtime_gate: scripts/run_android_runtime_gate.sh
       recognition_runtime_gate: scripts/run_recognition_frozen_emulator_gate.sh
       state_protocol: harness/STATE_UPDATE_PROTOCOL.md

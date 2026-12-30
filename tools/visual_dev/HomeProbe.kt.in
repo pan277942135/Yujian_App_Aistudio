@@ -1,74 +1,58 @@
 package com.yujian.ai.ui.home.aquaglass
 
-import android.view.View
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalView
-import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.withContext
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import com.yujian.ai.visualdiagnostics.findActivity
+import kotlinx.coroutines.*
 
-// Isolated debug export only. No exported component, broadcast, network or persistent product setting.
-internal class HomeProbe(private val view: View) {
-    private val folder = view.context.filesDir
-    private var nonce = ""
-    private var queued = ""
-    var scale by mutableStateOf(1f)
-        private set
-
-    suspend fun observe() = withContext(Dispatchers.IO) {
-        val input = File(folder, "yj-visual.in")
-        val process = android.os.Process.myPid().toString()
-        while (isActive) {
-            val fields = runCatching { input.readText().trim().split(" ") }.getOrNull()
-            if (fields != null && fields.size == 3 && fields[0] == process &&
-                fields[1] != nonce && fields[1].matches(Regex("[a-f0-9]{24}"))) {
-                val value = fields[2].toFloatOrNull()
-                if (value != null && value in 0.75f..1.25f) {
-                    withContext(Dispatchers.Main.immediate) {
-                        nonce = fields[1]
-                        scale = value
-                        view.invalidate()
-                    }
-                }
-            }
-            delay(80)
+internal data class PilotValue(val run: String, val scale: Float?, val layers: Int = 3, val text: Boolean = true, val group: String = "NONE", val knob: Float = 1f)
+internal fun pilotValue(line: String): PilotValue? {
+    val packet = line.trimEnd().split(' ', limit = 2)
+    if (packet.size != 2 || packet[0].toIntOrNull() != android.os.Process.myPid()) return null
+    val f = packet[1].split(' ')
+    if (!(f.size == 3 && f[0] == "1" || f.size == 5 && f[0] == "2" || f.size == 7 && f[0] == "3") || !Regex("[a-zA-Z0-9_-]{1,48}").matches(f[1])) return null
+    if (f.size == 3 && f[2] == "default") return PilotValue(f[1], null)
+    val scale = f[2].toFloatOrNull() ?: return null
+    if (!scale.isFinite() || scale !in .75f..1.25f) return null
+    if (f.size >= 5) {
+        val layer = f[3].toIntOrNull()?.takeIf { it in 0..3 } ?: return null
+        if (f[4] !in listOf("0", "1")) return null
+        if (f.size == 7) {
+            val knob = f[6].toFloatOrNull()?.takeIf { it.isFinite() && it in .75f..1.25f } ?: return null
+            if (f[5] !in listOf("EDGE","REFRACT","TINT","BLUR","CONTACT","AMBIENT","LEAN")) return null
+            return PilotValue(f[1], scale, layer, f[4] == "1", f[5], knob)
         }
+        return PilotValue(f[1], scale, layer, f[4] == "1")
     }
-
-    // Called only after a successful production AGSL draw. Wait through a subsequent
-    // hardware frame so that the renderer has submitted the changed display list.
-    @android.annotation.TargetApi(33)
-    fun drawn() {
-        val id = nonce
-        if (id.isEmpty() || queued == id || !view.isHardwareAccelerated) return
-        queued = id
-        val value = scale
-        view.postOnAnimation {
-            if (id == nonce && view.isAttachedToWindow) {
-                view.viewTreeObserver.registerFrameCommitCallback {
-                    if (id == nonce) runCatching {
-                        val tmp = File.createTempFile("yjv", ".tmp", folder)
-                        tmp.writeText("$id $value AGSL")
-                        tmp.renameTo(File(folder, "yj-visual.out"))
-                    }
-                }
-                view.invalidate()
-            }
-        }
-    }
+    return PilotValue(f[1], scale)
 }
 
 @Composable
-internal fun rememberHomeProbe(): HomeProbe {
-    val view = LocalView.current
-    val probe = remember(view) { HomeProbe(view) }
-    LaunchedEffect(probe) { probe.observe() }
-    return probe
+internal fun glassPilot(centered: Boolean): PilotValue? {
+    val context = LocalContext.current
+    if (!centered || context.findActivity()?.intent?.getBooleanExtra("visual_dev", false) != true) return null
+    val file = remember(context) { java.io.File(context.filesDir, "yj-visual.in") }
+    return produceState<PilotValue?>(null, file) {
+        while (isActive) {
+            value = withContext(Dispatchers.IO) {
+                try {
+                    if (file.length() in 1L..128L) pilotValue(file.readText()) else null
+                } catch (_: java.io.IOException) { null }
+            }
+            delay(80)
+        }
+    }.value
+}
+
+internal fun pilotSource(code: String?, p: PilotValue?): String? {
+    if (code == null || p == null || p.knob == 1f) return code
+    val v = p.knob.toString()
+    return when (p.group) {
+        "EDGE" -> code.replace("e=max(1.,uEdge)", "e=max(1.,uEdge*$v)").replace("width=max(1.,s)", "width=max(1.,s)*$v")
+        "REFRACT" -> code.replace("p-n*e*.78*band", "p-n*e*.78*$v*band")
+        "TINT" -> code.replace("ambient,blur,.18*glass", "ambient,blur,.18*$v*glass")
+        "BLUR" -> code.replace("float glass=clamp", """blur=mix(blur,.5*(float3(uBlur.eval((low+float2(24.,0.))*uBlurScale).rgb)+float3(uBlur.eval((low-float2(24.,0.))*uBlurScale).rgb)),($v-1.)*2.);
+            float glass=clamp""")
+        else -> code
+    }
 }

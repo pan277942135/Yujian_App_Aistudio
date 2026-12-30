@@ -1,61 +1,64 @@
-"""Prepare a disposable debug source export. Never edit the active git worktree."""
+"""Export tracked HEAD and instrument the real R3 components outside the checkout."""
+
 import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import subprocess
 import tempfile
+from pathlib import Path
 
-PKG = Path('com/yujian/ai/ui/home/aquaglass')
-SOURCE = Path('app/src/main/java') / PKG / 'AquaGlassUnifiedMaterial.kt'
-HELPER = Path('app/src/debug/java') / PKG / 'HomeProbe.kt'
+HERE = Path(__file__).resolve().parent
+PKG = Path("com/yujian/ai/ui/home/aquaglass")
+SOURCE = Path("app/src/main/java") / PKG / "AquaGlassUnifiedMaterial.kt"
+HERO = SOURCE.with_name("AquaGlassHeroCard.kt")
+HELPER = Path("app/src/debug/java") / PKG / "HomeProbe.kt"
 
 
-def instrument(source):
-    for anchor, replacement in [
-        ('val home = LocalHomeR3.current',
-         'val probe = rememberHomeProbe()\n    val home = LocalHomeR3.current'),
-        ('program.setR3Light(light)',
-         'program.setR3Light(light.copy(power = light.power * probe.scale))'),
-        ('if (ok) {\n                    if (hardwareReported',
-         'if (ok) {\n                    if (home != null && Build.VERSION.SDK_INT >= 33) probe.drawn()'
-         '\n                    if (hardwareReported'),
-    ]:
-        if source.count(anchor) != 1:
-            raise ValueError('Review changed production symbol before staging: ' + anchor)
-        source = source.replace(anchor, replacement)
-    return source
+def inject(target):
+    for rel in (SOURCE, HERO, HELPER):
+        if not (target / rel).resolve().is_relative_to(target):
+            raise ValueError("unsafe export")
+    for rel, key in [(SOURCE, "program.setR3Light(light)"), (HERO, "AquaGlassUnifiedMaterial(")]:
+        if (target / rel).read_text().count(key) != 1:
+            raise ValueError("review changed production symbol " + key)
+    patch = HERE / "adapters/home.patch.in"
+    for opts in (["--check"], []):
+        subprocess.run(["git", "apply", "--no-index", *opts, str(patch)], cwd=target, check=True)
+    helper = target / HELPER
+    helper.parent.mkdir(parents=True, exist_ok=True)
+    with helper.open("x") as out:
+        out.write((HERE / "HomeProbe.kt.in").read_text())
+
+
+def fingerprints(target):
+    return {
+        str(p): hashlib.sha256((target / p).read_bytes()).hexdigest()
+        for p in (SOURCE, HERO, HELPER)
+    }
 
 
 def stage(target):
-    root = Path(subprocess.check_output(['git', 'rev-parse', '--show-toplevel'], text=True).strip())
-    if target.is_relative_to(root) or target.exists():
-        raise ValueError('use a new directory outside the repository')
-    sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+    target = target.resolve()
+    if target.exists() or any((p / ".git").exists() for p in target.parents):
+        raise ValueError("use a new directory outside Git")
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     target.mkdir(mode=0o700, parents=True)
     with tempfile.TemporaryFile() as archive:
-        subprocess.run(['git', 'archive', sha], stdout=archive, check=True)
+        subprocess.run(["git", "archive", sha], stdout=archive, check=True)
         archive.seek(0)
-        subprocess.run(['tar', '-xf', '-', '-C', target], stdin=archive, check=True)
-    src = target / SOURCE
-    helper = target / HELPER
-    if not src.resolve().is_relative_to(target) or not helper.resolve().is_relative_to(target):
-        raise ValueError('unsafe export')
-    patched = instrument(src.read_text())
-    helper.parent.mkdir(parents=True, exist_ok=True)
-    with helper.open('x') as out:
-        out.write(Path(__file__).with_name('HomeProbe.kt.in').read_text())
-    src.write_text(patched)
-    record = dict(source=sha, debug_only=True, files={
-        str(p.relative_to(target)): hashlib.sha256(p.read_bytes()).hexdigest()
-        for p in (src, helper)})
-    (target / 'visual-stage.json').write_text(json.dumps(record, indent=2))
+        subprocess.run(["tar", "-xf", "-", "-C", target], stdin=archive, check=True)
+    signing = Path("debug.keystore").resolve()
+    if signing.is_file():
+        (target / "debug.keystore").symlink_to(signing)
+    inject(target)
+    record = dict(source=sha, debug_only=True, files=fingerprints(target))
+    (target / "visual-stage.json").write_text(json.dumps(record, indent=2))
     print(json.dumps(record))
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser()
-    parser.add_argument('export', type=Path)
-    stage(parser.parse_args().export.resolve())
+    parser.add_argument("export", type=Path)
+    stage(parser.parse_args().export)
