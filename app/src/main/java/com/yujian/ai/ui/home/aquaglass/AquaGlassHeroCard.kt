@@ -100,7 +100,7 @@ internal fun AquaGlassHeroCard(
     val hasLength = item.catch.lengthCm?.let { it.isFinite() && it > 0f } == true
     val cardH = layout.heroHeightDp - if (!hasWeight && !hasLength) cardW * 18f / 278f else 0f
     val cardScale = (cardW / (AquaGlassReference.HERO_W_PX / AquaGlassReference.PX_PER_DP)).coerceIn(0.84f, 1.30f)
-    val titleStyle = AquaGlassType.heroTitle.copy(color = androidx.compose.ui.graphics.Color(0xFF00363D), fontSize = (18 * cardW / 270).sp)
+    val titleStyle = AquaGlassType.heroTitle.copy(color = androidx.compose.ui.graphics.Color(0xFF002B32), fontSize = (18 * cardW / 270).sp)
     val dateStyle = AquaGlassType.heroLocation.copy(color = androidx.compose.ui.graphics.Color(0xFF093B42), fontSize = (11 * cardW / 270).sp)
     val metricStyle = AquaGlassType.heroMetric.copy(fontSize = (13 * cardW / 270).sp)
     val unitStyle = AquaGlassType.heroUnit.copy(fontSize = (13 * cardW / 270).sp)
@@ -329,7 +329,9 @@ internal fun AquaGlassHeroCard(
     // A GPU readback can stall the RenderThread even for a hidden pager neighbour.
     // Keep a matching material, but leave fresh captures off the shared-photo path.
     val deferReadback = incoming?.departing == true || landing != null || suppressPhoto
-    LaunchedEffect(photoReady, drawnSize, planBitmap, materialKey, deferReadback, c0Frames) {
+    // An offscreen page can exhaust its frame budget before the photo is drawn.
+    // Retry on focus changes. A valid C0 still returns before requesting any work.
+    LaunchedEffect(photoReady, drawnSize, planBitmap, materialKey, deferReadback, c0Frames, centered) {
         val source = planBitmap
         val planHash = renderPlan?.planHash
         if (!photoReady || source == null || renderPlan == null || planHash == null) {
@@ -692,7 +694,7 @@ private fun AquaGlassPanelText(
     val w = layout.heroWidthDp
     val refS = w / AquaGlassReference.HERO_W_PX
     val cardScale = (w / (AquaGlassReference.HERO_W_PX / AquaGlassReference.PX_PER_DP)).coerceIn(0.84f, 1.30f)
-    val titleStyle = AquaGlassType.heroTitle.copy(color = androidx.compose.ui.graphics.Color(0xFF00363D), fontSize = (18 * w / 270).sp)
+    val titleStyle = AquaGlassType.heroTitle.copy(color = androidx.compose.ui.graphics.Color(0xFF002B32), fontSize = (18 * w / 270).sp)
     val dateStyle = AquaGlassType.heroLocation.copy(color = androidx.compose.ui.graphics.Color(0xFF093B42), fontSize = (11 * w / 270).sp)
     val metricBaseStyle = AquaGlassType.heroMetric.copy(fontSize = (13 * w / 270).sp)
     val unitBaseStyle = AquaGlassType.heroUnit.copy(fontSize = (13 * w / 270).sp)

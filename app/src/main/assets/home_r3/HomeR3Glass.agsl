@@ -72,7 +72,9 @@ half4 main(float2 p) {
     pane+=float3(.056,.032,.023)*f.x + .089*bell((v-1.)*4.2);
     pane-=float3(.071,.054,.049)*bell((v-.42)*2.2);
     float sheen=bell((f.x-.61+.27*(v-.3)-uR3Light.w*.056)*5.1);
-    pane+=sheen*float3(.166,.116,.064) + .037*bell((f.x-.94)*22.);
+    // Diffuse the warm caustic in the frosted band without darkening the date field.
+    float scatter=1.-.36*bell((f.x-.5)/.19);
+    pane+=sheen*scatter*float3(.166,.116,.064) + .037*bell((f.x-.94)*22.);
     pane=clamp(pane,float3(.47,.61,.61),float3(.96,.974,.95));
     pane+=(hash21(floor(p))-.5)*.007;
     float base=smoothstep(-.8,.8,waterY);
@@ -88,17 +90,22 @@ half4 main(float2 p) {
     float posLight=clamp(.50+.5*dot(n,normalize(float2(.62,-.785))),0.,1.);
     float3 under=float3(uUnder.eval(clamp(p-n*e*.78*band,float2(.5),uSize-.5)*uUnderScale).rgb);
     float3 body=mix(under,mix(aqua*.42,float3(1.,.97,.86),posLight),.72);
-    float groove=bell((d+4.6*s)/(1.24*width));
+    float groove=bell((d+4.6*s)/(1.42*width));
     float inner=bell((d+7.65*s)/(1.16*width));
-    float line=bell((d+1.58*s)/(.91*width));
-    float stripe=bell((f.x-uR3Light.x)/.064)*bell(f.y/.045);
+    float line=bell((d+1.58*s)/(1.03*width));
+    float stripe=bell((f.x-uR3Light.x)/(.064+.006*abs(uR3Light.w)))*bell(f.y/.045);
     float bend=bell((f.y-uR3Light.y)/.067)*bell((1.-f.x)/.055);
-    float sun=uR3Light.z*(stripe+.73*bend);
+    float sun=1.12*uR3Light.z*(stripe+.73*bend);
     float back=.21*bell((f.x-.21)/.16)*bell((1.-f.y)/.042);
-    body=mix(body,float3(.019,.164,.18),groove*(.77-.44*posLight));
+    body=mix(body,float3(.019,.164,.18),groove*(.69-.38*posLight));
     body+=float3(.67,.94,1.)*inner*(.48-.19*posLight);
     body+=float3(.89,1.,1.)*line*(.09+.26*posLight+back+.18*smoothstep(.95,1.,f.y));
     body+=float3(1.,.91,.7)*sun*(.49*band+.68*inner+.64*line);
+    // A clipped additive lobe loses all its colour over bright photos. Blend
+    // only the illuminated part of the curved bezel towards transmitted sunlight.
+    float warmth=.80*smoothstep(.06,1.,sun);
+    body=mix(clamp(body,0.,1.),float3(.999,.955,.812),warmth);
+    body+=.019*warmth*inner;
     float bead=clamp(.72*band+.4*line+.61*inner+.36*groove+.33*sun*band,0.,1.);
     float a=bead+panel*(1.-bead);
     float3 rgb=clamp(body,0.,1.)*bead+clamp(pane,0.,1.)*panel*(1.-bead);

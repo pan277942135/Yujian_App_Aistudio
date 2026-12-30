@@ -138,8 +138,8 @@ internal object AquaGlassReference {
     val ALBUM_TITLE_COLOR = Color(0xFF004B52)
     val ALBUM_ALL_COLOR = Color(0xFF004B52)
     val HERO_TITLE_COLOR = Color(0xFF004B52)
-    val HERO_METRIC_COLOR = Color(0xFF004B52)
-    val HERO_SECONDARY_COLOR = Color(0xFF275C65)
+    val HERO_METRIC_COLOR = Color(0xFF002B32)
+    val HERO_SECONDARY_COLOR = Color(0xFF053238)
     val HERO_LOCATION_COLOR = Color(0xFF275C65)
     val CTA_LABEL_COLOR = Color(0xFF004B52)
 
