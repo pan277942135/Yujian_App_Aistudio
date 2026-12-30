@@ -14,6 +14,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
@@ -149,5 +150,46 @@ class ResultSurfaceR253RuntimeTest {
         assertEquals("12.5", length)
         assertEquals("1.28", weightNode.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
         assertFalse(lengthNode.fetchSemanticsNode().config[SemanticsProperties.EditableText].text.isEmpty())
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun storyInsertAtLimitPreservesTailSelectionAndOverflowNotice() {
+        val tail = "鱼".repeat(297) + "尾"
+        var note by mutableStateOf("首" + tail)
+        var notices = 0
+        var tick by mutableStateOf(0)
+        composeRule.setContent {
+            YujianTheme {
+                Box(Modifier.size(360.dp, 720.dp)) {
+                    ResultSurface(
+                        fields = ResultFields(time = "20:4$tick", galleryDefault = false, story = note),
+                        actions = ResultEdits(
+                            back = {}, species = {}, place = {}, date = {}, length = {}, weight = {},
+                            story = { note = it }, voice = {}, save = {}, error = null,
+                            storyOverflow = { notices++ },
+                        ),
+                        h = 1f, hero = { Box(it.background(Color.DarkGray)) },
+                    )
+                }
+            }
+        }
+        val editor = composeRule.onNodeWithTag("result-story")
+        editor.performScrollTo().performTextInputSelection(TextRange(1))
+        editor.performTextInput("🙂新")
+        composeRule.runOnIdle {
+            assertEquals("首🙂" + tail, note)
+            assertEquals(1, notices)
+            tick++
+        }
+        assertEquals(TextRange(3), editor.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+        editor.performTextInput("再")
+        composeRule.runOnIdle {
+            assertEquals("首🙂" + tail, note)
+            assertEquals(2, notices)
+        }
+        editor.performTextInputSelection(TextRange(1, 3))
+        editor.performTextInput("浪")
+        composeRule.runOnIdle { assertEquals("首浪" + tail, note) }
     }
 }

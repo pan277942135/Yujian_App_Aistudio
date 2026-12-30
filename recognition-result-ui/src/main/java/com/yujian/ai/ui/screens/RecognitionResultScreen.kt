@@ -1208,9 +1208,9 @@ fun RecognitionResultScreen(
                     actions=if (!active) null else ResultEdits(
                         { requestExit(PendingExitAction.BACK) },::openSpeciesSelector,::openLocation,
                         ::pickTime,{ lengthText=it; metadataValidationError=null },{ weightText=it; metadataValidationError=null },
-                        { if (it.codePointCount(0,it.length) > 300) lightNotice = 13
-                        storyText=it.takeUnicodeCodePoints(300) },::dictate,
-                        { save(if(it) RecognitionSaveDestination.HOME else RecognitionSaveDestination.MEMORY) },inlineErrorAction),
+                        { storyText = it },::dictate,
+                        { save(if(it) RecognitionSaveDestination.HOME else RecognitionSaveDestination.MEMORY) },
+                        inlineErrorAction, storyOverflow = { lightNotice = 13 }),
                     locationPrompt = null,
                     h=440f,
                     hero={ modifier ->
@@ -1430,7 +1430,11 @@ fun RecognitionResultScreen(
                     onSelectCandidate = { candidate ->
                         chooseSpecies(candidate.speciesKey,candidate.speciesName,null,false)
                     },
-                    onStoryTextChange = { storyText = it.takeUnicodeCodePoints(300) },
+                    onStoryTextChange = {
+                        val accepted = com.yujian.ai.ui.recognition.v3.limitStoryText(storyText, it)
+                        if (accepted != it) lightNotice = 13
+                        storyText = accepted
+                    },
                     onFieldChange = { if (it == ResultEditableField.LOCATION) openLocation() else editField = it },
                     onInfoLayoutReady = { resultInfoLayoutReady = it },
                     onInfoRenderReceipt = { resultInfoRenderReceipt = it },

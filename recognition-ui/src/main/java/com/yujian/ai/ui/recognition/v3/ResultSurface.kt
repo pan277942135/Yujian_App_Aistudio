@@ -156,6 +156,7 @@ data class ResultEdits(
     val back: () -> Unit, val species: () -> Unit, val place: () -> Unit, val date: () -> Unit,
     val length: (String) -> Unit, val weight: (String) -> Unit, val story: (String) -> Unit,
     val voice: () -> Unit, val save: (Boolean) -> Unit, val error: (() -> Unit)?,
+    val storyOverflow: () -> Unit = {},
 )
 
 /** Shared copy & source-visibility rules for Result and Detail info sections (R24 §02). */
@@ -614,10 +615,23 @@ fun ResultSurface(
                                 .padding(horizontal = 12.dp, vertical = 12.dp),
                             contentAlignment = Alignment.TopStart,
                         ) {
+                            var storyEdit by rememberSaveable(
+                                fields.photoIdentity, fields.photoVersion, stateSaver = TextFieldValue.Saver,
+                            ) { mutableStateOf(TextFieldValue(fields.story)) }
+                            if (storyEdit.text != fields.story) {
+                                // External restore or dictation starts a new composition.
+                                storyEdit = TextFieldValue(fields.story, TextRange(fields.story.length))
+                            }
                             BasicTextField(
-                                value = fields.story,
-                                onValueChange = { actions?.story?.invoke(it) },
-                                modifier = Modifier.fillMaxWidth()
+                                value = storyEdit,
+                                onValueChange = { proposed ->
+                                    val accepted = limitStoryEdit(storyEdit, proposed)
+                                    if (accepted.text != proposed.text) actions?.storyOverflow?.invoke()
+                                    val changed = accepted.text != storyEdit.text
+                                    storyEdit = accepted
+                                    if (changed) actions?.story?.invoke(accepted.text)
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("result-story")
                                     .layout { measurable, bounds ->
                                         val visible = currentHeight - ResultGeometry.overlap(
                                             stableHeight, currentHeight, ime.getBottom(this))
