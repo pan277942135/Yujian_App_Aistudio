@@ -164,22 +164,34 @@ class OwnerLocationPreferences internal constructor(
         place: SavedPlaceEntry,
         ownerKey: String = resolveOwnerKey(),
     ): List<SavedPlaceEntry> {
-        val cleanName = LocationInputValidator.cleanForSave(place.name) ?: return readAllRecents(ownerKey)
-        val cleanEntry = SavedPlaceEntry(cleanName, place.secondaryAddress.trim())
+        if (ownerKey != currentOwnerKey()) return emptyList()
+        if (!DeltaPlace.valid(place.name)) return readAllRecents(ownerKey)
+        val cleanName = DeltaPlace.clean(place.name)
+        // Never persist the address or coordinates from the picker session.
+        val cleanEntry = SavedPlaceEntry(cleanName)
         val targetKey = normalizePlaceKey(cleanName)
         val updated = (listOf(cleanEntry) + readAllRecents(ownerKey)
             .filterNot { normalizePlaceKey(it.name) == targetKey })
             .take(MAX_STORED_RECENTS)
         val array = JSONArray().apply {
             updated.forEach { entry ->
-                put(JSONObject().put("name", entry.name).put("address", entry.secondaryAddress))
+                put(JSONObject().put("name", entry.name))
             }
         }
         preferences.edit().putString(keyRecents(ownerKey), array.toString()).apply()
         return updated
     }
 
+    fun observeMode(ownerKey: String, changed: (LocationAutoFillMode) -> Unit): () -> Unit {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == keyAutoFill(ownerKey)) changed(getAutoFillMode(ownerKey))
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        return { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     fun clearRecents(ownerKey: String = resolveOwnerKey()) {
+        if (ownerKey != currentOwnerKey()) return
         preferences.edit().remove(keyRecents(ownerKey)).apply()
     }
 
@@ -350,6 +362,8 @@ class DraftLocationRequests(private val owner: String, private val draft: String
     data class Ticket internal constructor(internal val generation: Long, internal val automatic: Boolean)
 
     fun cancel() { generation++ }
+
+    fun current(ticket: Ticket) = ticket.generation == generation
 
     fun begin(automatic: Boolean, mode: LocationAutoFillMode, permission: LocationPermissionSnapshot): Ticket? {
         cancel()

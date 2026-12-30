@@ -146,7 +146,7 @@ fun rememberRecordEditor(
     var location by remember(record.id) { mutableStateOf(record.location.orEmpty()) }
     var story by remember(record.id) { mutableStateOf(record.story.orEmpty()) }
     var speciesSelectorVisible by remember { mutableStateOf(false) }
-    var locationDialog by remember { mutableStateOf(false) }
+    var locationDialog by remember(record.id) { mutableStateOf(false) }
     var pad by remember(record.id) { mutableStateOf<CatchEditTarget?>(null) }
     val requester = remember { FocusRequester() }
     var focusStory by remember { mutableStateOf(initialTarget == CatchEditTarget.STORY) }
@@ -161,6 +161,9 @@ fun rememberRecordEditor(
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val places = remember(context) { com.yujian.ai.privacy.OwnerLocationPreferences(context) }
     val placeOwner = remember(record.id) { places.currentOwnerKey() }
+    var selectedPlace by remember(record.id, placeOwner) {
+        mutableStateOf<com.yujian.ai.ui.recognition.result.RecognitionPlace?>(null)
+    }
     var listening by remember(record.id) { mutableStateOf(false) }
     val voice = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
@@ -301,10 +304,21 @@ fun rememberRecordEditor(
         com.yujian.ai.ui.screens.ResultLocationPickerSheet(
             value = location, resolving = false, currentLocationError = null,
             ownerKey = placeOwner, editingHistory = true,
-            onDismiss = { locationDialog = false }, onUseCurrentLocation = {},
-            onSelectPlace = { if (places.currentOwnerKey() == placeOwner) location = it.name; locationDialog = false },
-            onClearLocation = { location = ""; locationDialog = false },
-            onClearCurrentLocationError = {}, automatic = false, onAutomaticChange = {},
+            onDismiss = { locationDialog = false }, initial = selectedPlace,
+            onSelectPlace = {
+                if (places.currentOwnerKey() == placeOwner) {
+                    selectedPlace = it
+                    location = it.name
+                }
+                locationDialog = false
+            },
+            onClearLocation = {
+                if (places.currentOwnerKey() == placeOwner) {
+                    selectedPlace = null
+                    location = ""
+                }
+                locationDialog = false
+            },
         )
     }
 
@@ -331,6 +345,9 @@ fun rememberRecordEditor(
                     id, speciesName.trim(), capturedAt, length.toFloatOrNull(), weight.toFloatOrNull(), location, story,
                 )
                 if (runCatching { onSave(draft) }.getOrDefault(false) && session.live && places.currentOwnerKey() == placeOwner) {
+                    if (location != record.location.orEmpty() && com.yujian.ai.privacy.DeltaPlace.valid(location)) {
+                        places.commitRecentOnSave(com.yujian.ai.privacy.SavedPlaceEntry(location), placeOwner)
+                    }
                     keyboard?.hide()
                     onDismiss()
                 } else {

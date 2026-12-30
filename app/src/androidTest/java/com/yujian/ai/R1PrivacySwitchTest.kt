@@ -42,7 +42,7 @@ class R1PrivacySwitchTest {
                     onPrivacyPolicy = {}, onComingSoon = {}, onBack = {},
                 )
             }
-            compose.onNodeWithText("自动填写当前位置", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText("自动填写钓获地点", useUnmergedTree = true).assertIsDisplayed()
             val control = compose.onNodeWithTag("privacy_location_autofill_switch", useUnmergedTree = true)
             control.assertIsOn().performClick()
             control.assertIsOff()

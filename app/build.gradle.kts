@@ -11,6 +11,21 @@ plugins {
     id("com.google.android.libraries.mapsplatform.secrets-gradle-plugin")
 }
 
+// No map dependency or key in the default build. "verify" type-checks the
+// integration without a credential and cannot initialize a map.
+val locationMaps = providers.gradleProperty("yujian.amap").orElse("off").get()
+require(locationMaps in setOf("off", "verify", "enabled"))
+val locationSdk = locationMaps != "off"
+val locationKey = if (locationMaps == "enabled") {
+    // Explicit opt-in only. Never pass the Android key on the command line.
+    val localKey = File(System.getProperty("user.home"), ".config/yujian/amap.key")
+    providers.environmentVariable("YUJIAN_AMAP_ANDROID_KEY")
+        .orElse(providers.fileContents(rootProject.layout.projectDirectory.file(localKey.absolutePath)).asText)
+        .orNull?.trim()
+        ?.takeIf { it.matches(Regex("[a-zA-Z0-9]{32}")) }
+        ?: error("An authorized Android SDK key is required for this signing identity")
+} else ""
+
 fun v101Env(k: String) = providers.environmentVariable(k).orNull.orEmpty()
 val v101OnGithub = v101Env("GITHUB_ACTIONS") == "true"
 val v101Sha = v101Env("GITHUB_SHA")
@@ -114,11 +129,16 @@ if (v101Qa) {
 }
 
 android {
+    sourceSets.getByName("main").kotlin.srcDir(if (locationSdk) "src/amap/java" else "src/noMap/java")
+    if (locationMaps == "enabled") {
+        buildTypes.getByName("debug").buildConfigField("String", "LOCATION_MAP_KEY", quotedBuildConfig(locationKey))
+    }
     namespace = "com.yujian.ai"
     compileSdk = 35
 
     defaultConfig {
         applicationId = "com.yujian.ai.uiv2"
+        if (locationSdk) buildConfigField("String", "LOCATION_MAP_KEY", quotedBuildConfig(""))
         val sourceRevision = providers.environmentVariable("SOURCE_SHA")
             .orElse(providers.environmentVariable("BUILD_SHA"))
             .orElse(providers.environmentVariable("GITHUB_SHA"))
@@ -273,6 +293,16 @@ secrets {
 }
 
 dependencies {
+    if (locationSdk) {
+        // The 10+ map artifacts have no x86_64 library. Never force the
+        // recognition runtime through ARM translation on x86_64 emulators.
+        val sdk = if (acceptanceAbiFilters.isEmpty() || "x86_64" in acceptanceAbiFilters) {
+            listOf("com.amap.api:3dmap:9.8.3", "com.amap.api:search:9.7.1")
+        } else {
+            listOf("com.amap.api:3dmap-location-search:11.3.300_loc11.3.300_sea9.8.1")
+        }
+        sdk.forEach { if (locationMaps == "enabled") implementation(it) else compileOnly(it) }
+    }
     implementation(project(":application-core"))
     implementation(project(":magictouch-runtime"))
     implementation(project(":recognition-domain"))

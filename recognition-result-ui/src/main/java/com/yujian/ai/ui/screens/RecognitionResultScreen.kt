@@ -165,6 +165,11 @@ import com.yujian.ai.ui.recognition.reveal.RecognitionRevealPolicy
 import com.yujian.ai.ui.recognition.reveal.RecognitionRevealWindowRect
 import com.yujian.ai.ui.recognition.reveal.resolveRecognitionScientificName
 import androidx.compose.foundation.layout.Row
+import androidx.lifecycle.Lifecycle
+import com.yujian.ai.ui.recognition.result.PlaceProvider
+import com.yujian.ai.privacy.LocationIntent
+import com.yujian.ai.privacy.LocationConsent
+import com.yujian.ai.ui.recognition.result.RecognitionPlace
 import com.yujian.ai.privacy.LocationPermissionInspector
 import com.yujian.ai.privacy.LocationAutoFillMode
 import com.yujian.ai.privacy.OwnerLocationPreferences
@@ -418,94 +423,146 @@ fun RecognitionResultScreen(
             }
         }
     }
-    var placeMode by remember(placeOwner, draftKey) { mutableStateOf(preferences.getAutoFillMode(placeOwner)) }
     var attemptedAuto by rememberSaveable(draftKey, placeOwner) { mutableStateOf(false) }
-    var pendingAutomatic by remember(draftKey, placeOwner) { mutableStateOf<Boolean?>(null) }
+    var pendingLocation by remember(draftKey, placeOwner) { mutableStateOf<LocationIntent?>(null) }
+    var pendingPlaces by remember(draftKey, placeOwner) { mutableStateOf<PlaceProvider?>(null) }
+    var permissionReturned by remember(draftKey, placeOwner) { mutableStateOf(false) }
+    var retainedPlace by remember(draftKey, placeOwner) { mutableStateOf<RecognitionPlace?>(null) }
+    var previewFix by remember(draftKey, placeOwner) { mutableStateOf<RecognitionPlace?>(null) }
+    var firstUse by remember(draftKey, placeOwner) { mutableStateOf<String?>(null) }
+    var revision by remember(draftKey, placeOwner) { mutableLongStateOf(0) }
     val requests = remember(draftKey, placeOwner) { com.yujian.ai.privacy.DraftLocationRequests(placeOwner, draftKey) }
-    val activeDraftKey by androidx.compose.runtime.rememberUpdatedState(draftKey)
+    val activeDraftKey by rememberUpdatedState(draftKey)
     var locationJob by remember(draftKey, placeOwner) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-
-    fun setMode(mode: LocationAutoFillMode) {
-        if (preferences.currentOwnerKey() != placeOwner) return
-        preferences.setAutoFillMode(mode, placeOwner)
-        placeMode = mode
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var foreground by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    val busySaving by rememberUpdatedState(saving || saveRequested)
+    val sameLocationDraft = {
+        foreground && !busySaving && activeDraftKey == draftKey && preferences.currentOwnerKey() == placeOwner
     }
+
     fun cancelLocation() {
+        ++revision
         requests.cancel()
         locationJob?.cancel()
         locationJob = null
-        pendingAutomatic = null
+        pendingLocation = null
+        pendingPlaces = null
+        permissionReturned = false
         purposeVisible = false
         resolvingLocation = false
         locationError = null
+        previewFix = null
+        firstUse = null
     }
     fun closeLocation() {
         cancelLocation()
         editField = null
     }
     fun openLocation() {
+        if (!sameLocationDraft()) return
         attemptedAuto = true
         cancelLocation()
-        placeMode = preferences.getAutoFillMode(placeOwner)
         editField = ResultEditableField.LOCATION
     }
-    DisposableEffect(draftKey, placeOwner) { onDispose { requests.cancel(); locationJob?.cancel() } }
-    fun resolveCurrentLocation(automatic: Boolean) {
-        if (resolvingLocation || preferences.currentOwnerKey() != placeOwner) return
+    DisposableEffect(lifecycle, draftKey, placeOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> foreground = true
+                Lifecycle.Event.ON_PAUSE -> {
+                    foreground = false
+                    // The runtime dialog pauses the activity. Preserve its intent, never a pending fix.
+                    if (pendingLocation == null || purposeVisible) cancelLocation()
+                }
+                Lifecycle.Event.ON_STOP -> cancelLocation()
+                else -> Unit
+            }
+        }
+        val unsubscribe = preferences.observeMode(placeOwner) { mode ->
+            if (mode != LocationAutoFillMode.ENABLED && resolvingLocation && editField == null) cancelLocation()
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            unsubscribe()
+            requests.cancel()
+            locationJob?.cancel()
+        }
+    }
+    fun resolveCurrentLocation(action: LocationIntent, places: PlaceProvider? = null) {
+        val automatic = action == LocationIntent.AUTO
+        if (resolvingLocation || !sameLocationDraft() || action == LocationIntent.SETTINGS) return
         if (!automatic && editField != ResultEditableField.LOCATION) return
         val permission = LocationPermissionInspector.resolve(context)
         val ticket = requests.begin(automatic, preferences.getAutoFillMode(placeOwner), permission)
         if (ticket == null) {
-            locationError = context.rfTitle(33)
+            if (!automatic) locationError = if (permission.hasAnyGrant) "系统定位已关闭，可搜索或手动填写。" else "未授权，可搜索或手动填写。"
             return
         }
         resolvingLocation = true
         locationError = null
+        val start = revision
         locationJob = scope.launch {
-            val place = kotlinx.coroutines.withTimeoutOrNull(12_000L) { resolveCurrentRecognitionPlace(context, addressLookup) }
-            if (!isActive) return@launch
+            val place = kotlinx.coroutines.withTimeoutOrNull(12_000L) { resolveCurrentRecognitionPlace(context, addressLookup, places) }
+            if (!isActive || !requests.current(ticket) || revision != start) return@launch
             resolvingLocation = false
-            if (!automatic && editField != ResultEditableField.LOCATION) return@launch
-            if (!requests.accept(
-                    ticket, preferences.currentOwnerKey(), activeDraftKey,
-                    preferences.getAutoFillMode(placeOwner), LocationPermissionInspector.resolve(context), locationText,
-                )) return@launch
+            if (!sameLocationDraft() || (!automatic && editField != ResultEditableField.LOCATION)) return@launch
+            val latest = LocationPermissionInspector.resolve(context)
+            val mode = preferences.getAutoFillMode(placeOwner)
+            if (!requests.accept(ticket, preferences.currentOwnerKey(), activeDraftKey, mode, latest, locationText)) return@launch
             if (place == null || !com.yujian.ai.privacy.DeltaPlace.valid(place.name)) {
-                locationError = context.rfTitle(34)
-            } else {
-                automaticValue = automatic
-                if (automatic) lightNotice = 32
-                locationText = place.name.trim()
-                if (!automatic) editField = null
+                if (!automatic) locationError = if (place == null) "暂时无法定位，请搜索或手动填写。" else "地点名称超过 40 个字符，请手动填写。"
+                return@launch
             }
-        }
-    }
-    fun onPermission(enable: Boolean) {
-        if (editField != ResultEditableField.LOCATION || preferences.currentOwnerKey() != placeOwner) return
-        pendingAutomatic = null
-        val permission = LocationPermissionInspector.resolve(context)
-        if (!permission.hasAnyGrant) {
-            locationError = context.rfTitle(33)
-        } else if (enable) {
-            // This explicit switch is the preference. Permission alone never enables it.
-            setMode(LocationAutoFillMode.ENABLED)
-            if (!permission.servicesEnabled) locationError = "暂时无法定位，请手动填写钓点。"
-        } else {
-            resolveCurrentLocation(automatic = false)
+            val clean = place.copy(name = com.yujian.ai.privacy.DeltaPlace.clean(place.name))
+            if (action == LocationIntent.RECENTER) {
+                previewFix = clean
+                return@launch
+            }
+            automaticValue = automatic
+            locationText = clean.name
+            retainedPlace = clean
+            if (automatic) lightNotice = 32 else editField = null
+            if (LocationConsent.canAsk(action, mode, latest)) {
+                withFrameNanos { }
+                kotlinx.coroutines.delay(400)
+                if (sameLocationDraft() && start == revision && locationText == clean.name && editField == null &&
+                    !selectorVisible && !discardConfirmationVisible && !face.busy &&
+                    LocationConsent.canAsk(action, preferences.getAutoFillMode(placeOwner), LocationPermissionInspector.resolve(context))) {
+                    // Consume at presentation so dismissal or backgrounding cannot accidentally enable future fixes.
+                    preferences.setAutoFillMode(LocationAutoFillMode.DISABLED, placeOwner)
+                    firstUse = clean.name
+                }
+            }
         }
     }
     val locationPermissionLauncher = androidx.compose.runtime.key(draftKey, placeOwner) {
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            pendingAutomatic?.let(::onPermission)
+            if (pendingLocation != null) permissionReturned = true
         }
     }
-    fun requestCurrentLocation(enable: Boolean) {
-        if (preferences.currentOwnerKey() != placeOwner) return
+    LaunchedEffect(permissionReturned, foreground) {
+        val intent = pendingLocation
+        if (permissionReturned && foreground && intent != null) {
+            permissionReturned = false
+            pendingLocation = null
+            val places = pendingPlaces
+            pendingPlaces = null
+            resolveCurrentLocation(intent, places)
+        }
+    }
+    fun requestCurrentLocation(action: LocationIntent, places: PlaceProvider?) {
+        if (!sameLocationDraft() || editField != ResultEditableField.LOCATION) return
         cancelLocation()
-        if (LocationPermissionInspector.resolve(context).hasAnyGrant) onPermission(enable)
-        else {
-            pendingAutomatic = enable
-            purposeVisible = true
+        val state = LocationPermissionInspector.resolve(context, context as? android.app.Activity, preferences)
+        when {
+            state.hasAnyGrant -> resolveCurrentLocation(action, places)
+            state.permanentlyDenied -> locationError = "未授权，可在系统设置中开启位置权限。"
+            else -> {
+                pendingPlaces = places
+                pendingLocation = action
+                purposeVisible = true
+            }
         }
     }
     val fromGallery = image?.source == "gallery"
@@ -840,6 +897,10 @@ fun RecognitionResultScreen(
     }
 
     val saveBusy = saving || saveRequested
+    LaunchedEffect(editField, selectorVisible, saveBusy, discardConfirmationVisible, selectedKey) {
+        if ((editField != null && editField != ResultEditableField.LOCATION) ||
+            selectorVisible || saveBusy || discardConfirmationVisible) cancelLocation()
+    }
     val resultTransfer = com.yujian.ai.ui.recognition.v3.LocalFlowTransfer.current
     androidx.compose.runtime.SideEffect { owned?.let { resultTransfer?.claim(it) } }
     val activeLoadingDestination = requestedSaveDestination.takeIf { saveRequested }
@@ -1079,15 +1140,11 @@ fun RecognitionResultScreen(
                     resultSnapshot.image.photoIdentity?.photoContentVersion == image.photoIdentity?.photoContentVersion))
             val mayTurn = !waiting && !discardConfirmationVisible && !purposeVisible && clock == null && (if (pendingState) selectionReady else directResultReady && resultInteractionsEnabled) && !saveBusy && !showOriginalViewer && editField == null && !selectorVisible
             val active = mayTurn && !face.busy
-            LaunchedEffect(active, draftKey, placeOwner, selectedKey) {
-                if (active && confirmedResult(selectedKey) && !saveUnknown && !attemptedAuto && locationText.isBlank() && editField == null) {
+            LaunchedEffect(active, draftKey, placeOwner, selectedKey, foreground) {
+                if (foreground && active && confirmedResult(selectedKey) && !saveUnknown &&
+                    LocationConsent.autoEligible(image?.source, preferences.getAutoFillMode(placeOwner), locationText, attemptedAuto)) {
                     attemptedAuto = true
-                    placeMode = preferences.getAutoFillMode(placeOwner)
-                    if (placeMode == LocationAutoFillMode.ENABLED) {
-                        val permission = LocationPermissionInspector.resolve(context)
-                        if (permission.hasAnyGrant && permission.servicesEnabled) resolveCurrentLocation(automatic = true)
-                        else locationError = "暂时无法定位，请手动填写钓点。"
-                    }
+                    resolveCurrentLocation(LocationIntent.AUTO)
                 }
             }
             val submitted = remember(draftKey) { AtomicBoolean(false) }
@@ -1546,25 +1603,36 @@ fun RecognitionResultScreen(
                 onDismiss = ::closeLocation,
                 ownerKey = placeOwner,
                 fromGallery = fromGallery,
-                automatic = placeMode == LocationAutoFillMode.ENABLED,
-                onAutomaticChange = { enabled ->
-                    if (enabled) requestCurrentLocation(true)
-                    else {
-                        cancelLocation()
-                        if (automaticValue) { locationText = ""; automaticValue = false }
-                        setMode(LocationAutoFillMode.DISABLED)
-                    }
-                },
-                onUseCurrentLocation = { requestCurrentLocation(false) },
+                initial = retainedPlace,
+                onRequest = ::requestCurrentLocation,
+                recentered = previewFix,
+                onRecentered = { previewFix = null },
                 onSelectPlace = { place ->
                     if (preferences.currentOwnerKey() != placeOwner) return@ResultLocationPickerSheet
                     automaticValue = false
+                    retainedPlace = place
                     locationText = place.name.trim()
                     closeLocation()
                 },
-                onClearLocation = { automaticValue = false; locationText = ""; closeLocation() },
-                onClearCurrentLocationError = ::cancelLocation,
+                onClearLocation = {
+                    if (sameLocationDraft()) {
+                        retainedPlace = null
+                        automaticValue = false
+                        locationText = ""
+                        closeLocation()
+                    }
+                },
+                onCancelRequest = ::cancelLocation,
             )
+        }
+    }
+    firstUse?.let { filled ->
+        LocationFirstUseDialog(filled) { enable ->
+            if (firstUse == filled && sameLocationDraft() && enable &&
+                LocationPermissionInspector.resolve(context).canLocateNow) {
+                preferences.setAutoFillMode(LocationConsent.choice(true), placeOwner)
+            }
+            firstUse = null
         }
     }
     if (purposeVisible) {
@@ -1574,7 +1642,7 @@ fun RecognitionResultScreen(
                 Text(rfBody(116))
                 TextButton(onClick = {
                     purposeVisible = false
-                    if (pendingAutomatic == null || preferences.currentOwnerKey() != placeOwner) return@TextButton
+                    if (pendingLocation == null || preferences.currentOwnerKey() != placeOwner) return@TextButton
                     preferences.markPermissionAsked(placeOwner)
                     locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
                 }) { Text("继续", color = WaterTeal) }

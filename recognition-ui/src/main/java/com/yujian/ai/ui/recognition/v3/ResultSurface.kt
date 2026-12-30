@@ -167,7 +167,7 @@ object ResultSurfaceInfoPolicy {
     const val LABEL_TIME = "钓获时间"
     const val PLACEHOLDER_EMPTY = "待补充"
 
-    fun locationDisplay(raw: String?): String = raw?.trim().orEmpty().ifEmpty { "填写地点" }
+    fun locationDisplay(raw: String?): String = raw?.trim().orEmpty().ifEmpty { PLACEHOLDER_EMPTY }
 
     fun showsResultTimeField(fromGallery: Boolean): Boolean = fromGallery
 

@@ -35,7 +35,7 @@ class ResultGeometryTest {
 
     @Test fun stableAddressReservationKeepsButtonsAndLeavesShortScreensScrollable() {
         val full = "测试区示例湖东岸水生植物观景台第二段外侧示例钓位"
-        assertEquals("填写地点", ResultGeometry.placeLabel(""))
+        assertEquals("待补充", ResultGeometry.placeLabel(""))
         assertEquals("测试湖", ResultGeometry.placeLabel("测试湖"))
         assertEquals(full.removePrefix("测试区"), ResultGeometry.placeLabel(full))
         val form = 410 + 2 * 20 + 24

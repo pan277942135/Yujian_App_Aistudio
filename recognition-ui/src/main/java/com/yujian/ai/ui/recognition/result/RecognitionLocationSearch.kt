@@ -10,8 +10,6 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
-import android.os.Build
-import android.os.CancellationSignal
 import android.os.Looper
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,7 +21,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
-data class RecognitionPlace(val name: String, val secondaryAddress: String = "")
+data class RecognitionPlace(
+    val name: String,
+    val secondaryAddress: String = "",
+    val point: PlacePoint? = null,
+    val poiId: String? = null,
+)
 
 fun updateRecognitionPlaceRecents(
     current: List<RecognitionPlace>,
@@ -87,7 +90,7 @@ suspend fun searchRecognitionPlaces(context: Context, query: String): List<Recog
         @Suppress("DEPRECATION")
         Geocoder(context.applicationContext, Locale.getDefault()).getFromLocationName(query, 8)
             ?.mapNotNull { it.toRecognitionPlace() }
-            ?.distinctBy { normalizePlaceName(it.name) }
+            ?.distinctBy { listOf(it.poiId, it.point, it.name, it.secondaryAddress) }
             .orEmpty()
     }.getOrNull()
 }
@@ -103,7 +106,9 @@ fun Address.toRecognitionPlace(): RecognitionPlace? {
         .map(String::trim).filter(String::isNotBlank).distinct()
         .filterNot { normalizePlaceName(it) == normalizePlaceName(name) }
         .joinToString(" · ")
-    return RecognitionPlace(name, secondary)
+    val point = if (hasLatitude() && hasLongitude())
+        PlacePoint.valid(latitude, longitude, PointSource.SEARCH) else null
+    return RecognitionPlace(name, secondary, point)
 }
 
 // Keep platform geocoding separate from permission checks and provider selection.
@@ -117,9 +122,11 @@ val LocalAddressLookup = androidx.compose.runtime.staticCompositionLocalOf<(Cont
     }
 }
 
-/** Uses a fresh provider fix after explicit user action, falling back to a recent cached fix. */
+/** Only use a foreground fix timestamped after this request began. */
 @SuppressLint("MissingPermission")
-suspend fun resolveCurrentRecognitionPlace(context: Context, lookup: (Context, android.location.Location) -> Address?): RecognitionPlace? = withContext(Dispatchers.IO) {
+suspend fun resolveCurrentRecognitionPlace(context: Context, lookup: (Context, android.location.Location) -> Address?,
+    mapPlaces: PlaceProvider? = null,
+): RecognitionPlace? = withContext(Dispatchers.IO) {
     val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return@withContext null
     val hasLocationPermission =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
@@ -129,17 +136,11 @@ suspend fun resolveCurrentRecognitionPlace(context: Context, lookup: (Context, a
         val providers = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
             .filter { provider -> runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false) }
         val started = android.os.SystemClock.elapsedRealtimeNanos()
-        var selectedLocation: Location? = null
-        if (selectedLocation == null) {
-            for (provider in providers) {
-                selectedLocation = requestCurrentLocation(manager, provider, context)
-                if (selectedLocation?.let { com.yujian.ai.privacy.DeltaPlace.fresh(started, it.elapsedRealtimeNanos,
-                    android.os.SystemClock.elapsedRealtimeNanos()) } == true) break
-                selectedLocation = null
-            }
-        }
-        val fix = selectedLocation ?: return@withContext null
-        lookup(context, fix)?.toRecognitionPlace()
+        val fix = requestFreshFix(manager, providers, started) ?: return@withContext null
+        val point = PlacePoint.valid(fix.latitude, fix.longitude, PointSource.DEVICE)
+            ?: return@withContext null
+        if (mapPlaces == null) lookup(context, fix)?.toRecognitionPlace()?.copy(point = point)
+        else mapPlaces.reverse(point)?.takeIf { it.point == point }
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
     } catch (_: Exception) {
@@ -147,39 +148,50 @@ suspend fun resolveCurrentRecognitionPlace(context: Context, lookup: (Context, a
     }
 }
 
+/** One bounded foreground request. A cached first callback must neither win
+ * nor end the attempt. Remove every provider on the first fresh fix, timeout,
+ * cancellation or permission change. No location is retained by the listener. */
 @SuppressLint("MissingPermission")
-private suspend fun requestCurrentLocation(manager: LocationManager, provider: String, context: Context): Location? =
-    withTimeoutOrNull(8_000L) {
-        val hasLocationPermission =
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (!hasLocationPermission) return@withTimeoutOrNull null
+private suspend fun requestFreshFix(
+    manager: LocationManager,
+    providers: List<String>,
+    started: Long,
+): Location? = withTimeoutOrNull(8_000L) {
+    withContext(Dispatchers.Main.immediate) {
+        var listener: LocationListener? = null
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                suspendCancellableCoroutine { continuation ->
-                    val cancellation = CancellationSignal()
-                    continuation.invokeOnCancellation { cancellation.cancel() }
-                    manager.getCurrentLocation(provider, cancellation, context.mainExecutor) { location ->
-                        if (continuation.isActive) continuation.resume(location)
+            suspendCancellableCoroutine { continuation ->
+                val active = providers.toMutableSet()
+                val receiver = object : LocationListener {
+                    override fun onLocationChanged(location: Location) {
+                        if (!continuation.isActive || location.provider !in active) return
+                        if (!com.yujian.ai.privacy.DeltaPlace.fresh(
+                                started, location.elapsedRealtimeNanos, android.os.SystemClock.elapsedRealtimeNanos()
+                            )) return
+                        continuation.resume(location)
+                    }
+                    @Suppress("DEPRECATION")
+                    override fun onStatusChanged(providerName: String?, status: Int, extras: android.os.Bundle?) = Unit
+                    override fun onProviderEnabled(providerName: String) = Unit
+                    override fun onProviderDisabled(providerName: String) {
+                        active.remove(providerName)
+                        if (active.isEmpty() && continuation.isActive) continuation.resume(null)
                     }
                 }
-            } else {
-                suspendCancellableCoroutine { continuation ->
-                    val listener = object : LocationListener {
-                        override fun onLocationChanged(location: Location) {
-                            if (continuation.isActive) continuation.resume(location)
-                            runCatching { manager.removeUpdates(this) }
-                        }
-                        @Suppress("DEPRECATION")
-                        override fun onStatusChanged(providerName: String?, status: Int, extras: android.os.Bundle?) = Unit
-                        override fun onProviderEnabled(providerName: String) = Unit
-                        override fun onProviderDisabled(providerName: String) = Unit
+                listener = receiver
+                for (provider in providers) {
+                    try {
+                        manager.requestLocationUpdates(provider, 0L, 0f, receiver, Looper.getMainLooper())
+                    } catch (_: SecurityException) {
+                        active.remove(provider)
+                    } catch (_: IllegalArgumentException) {
+                        active.remove(provider)
                     }
-                    continuation.invokeOnCancellation { runCatching { manager.removeUpdates(listener) } }
-                    manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
                 }
+                if (active.isEmpty() && continuation.isActive) continuation.resume(null)
             }
-        } catch (_: SecurityException) {
-            null
+        } finally {
+            listener?.let { runCatching { manager.removeUpdates(it) } }
         }
     }
+}

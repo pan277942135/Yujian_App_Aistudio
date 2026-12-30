@@ -1552,6 +1552,9 @@ fun DataPrivacyScreen(
         )
     }
     var locationInfo by remember(ownerKey) { mutableStateOf(false) }
+    var pendingLocationAction by remember(ownerKey, generation) {
+        mutableStateOf<com.yujian.ai.privacy.LocationIntent?>(null)
+    }
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { _ ->
@@ -1561,8 +1564,12 @@ fun DataPrivacyScreen(
             ownerPrefs = ownerLocationPrefs,
         )
         locationSnap = updatedSnap
-        // Granting access does not change this owner's explicit auto-fill choice.
-        if (!updatedSnap.canLocateNow && sameSession()) locationInfo = true
+        val requested = pendingLocationAction
+        pendingLocationAction = null
+        // A runtime grant by itself never enables future access. Require a separate
+        // switch action in Settings, especially when the grant duration is unknown.
+        if (requested == com.yujian.ai.privacy.LocationIntent.SETTINGS && sameSession() &&
+            ownerLocationPrefs.currentOwnerKey() == ownerKey && !updatedSnap.canLocateNow) locationInfo = true
     }
 
     var unavailable by remember(accessToken) { mutableStateOf(false) }
@@ -1755,7 +1762,9 @@ fun DataPrivacyScreen(
                             Switch(
                                 checked = autoFillMode == LocationAutoFillMode.ENABLED,
                                 onCheckedChange = { checked ->
+                                    if (!sameSession() || ownerLocationPrefs.currentOwnerKey() != ownerKey) return@Switch
                                     if (!checked) {
+                                        pendingLocationAction = null
                                         ownerLocationPrefs.setAutoFillMode(LocationAutoFillMode.DISABLED, ownerKey)
                                         autoFillMode = LocationAutoFillMode.DISABLED
                                     } else {
@@ -1771,6 +1780,7 @@ fun DataPrivacyScreen(
                                         } else if (latest.hasAnyGrant || latest.permanentlyDenied) {
                                             locationInfo = true
                                         } else {
+                                            pendingLocationAction = com.yujian.ai.privacy.LocationIntent.SETTINGS
                                             ownerLocationPrefs.markPermissionAsked(ownerKey)
                                             locationPermissionLauncher.launch(
                                                 arrayOf(

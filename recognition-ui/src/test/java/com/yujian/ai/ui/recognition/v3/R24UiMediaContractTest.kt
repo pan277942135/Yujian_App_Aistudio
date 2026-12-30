@@ -160,8 +160,8 @@ class R24UiMediaContractTest {
 
     @Test
     fun resultAndDetailInfoPolicy_enforcesUnifiedCopyAndSourceRules() {
-        assertEquals("填写地点", ResultSurfaceInfoPolicy.locationDisplay(""))
-        assertEquals("填写地点", ResultSurfaceInfoPolicy.locationDisplay("   "))
+        assertEquals("待补充", ResultSurfaceInfoPolicy.locationDisplay(""))
+        assertEquals("待补充", ResultSurfaceInfoPolicy.locationDisplay("   "))
         assertEquals("千岛湖 · 淳安", ResultSurfaceInfoPolicy.locationDisplay("  千岛湖 · 淳安  "))
         assertFalse(ResultSurfaceInfoPolicy.showsResultTimeField(fromGallery = false))
         assertTrue(ResultSurfaceInfoPolicy.showsResultTimeField(fromGallery = true))

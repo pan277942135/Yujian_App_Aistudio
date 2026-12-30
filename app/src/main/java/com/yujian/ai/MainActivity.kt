@@ -61,8 +61,12 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             YujianTheme {
-                welcome.Content(BuildConfig.DEBUG &&
-                    intent.getBooleanExtra(EXTRA_PRODUCTION_AUTO_PLAYBACK, true))
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.yujian.ai.ui.screens.LocalPlaceMapFactory provides androidx.compose.runtime.remember { locationMapFactory(this@MainActivity) }
+                ) {
+                    welcome.Content(BuildConfig.DEBUG &&
+                        intent.getBooleanExtra(EXTRA_PRODUCTION_AUTO_PLAYBACK, true))
+                }
             }
         }
         lifecycleScope.launch {

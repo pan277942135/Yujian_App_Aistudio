@@ -412,8 +412,10 @@ class GuestCatchRepository internal constructor(
         createdAt = optString("created_at"),
         lengthCm = optionalFloat("length_cm", "length"),
         weightKg = optionalFloat("weight_kg", "weight"),
-        location = catchStoryFromWire(optString("location"))
-            ?: catchStoryFromWire(optString("location_name")),
+        location = com.yujian.ai.privacy.DeltaPlace.display(
+            has("location"), catchStoryFromWire(optString("location")),
+            catchStoryFromWire(optString("location_name")),
+        ),
         bsideStatus = BsideStatus.fromWire(optString("bside_status")),
         bsideUri = optString("bside_uri").takeUnless { isNull("bside_uri") || it.isBlank() },
         story = catchStoryFromWire(optString("story")),
