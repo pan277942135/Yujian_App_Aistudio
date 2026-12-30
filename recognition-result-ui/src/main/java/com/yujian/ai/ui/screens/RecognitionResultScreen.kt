@@ -369,8 +369,8 @@ fun RecognitionResultScreen(
     var selectedName by rememberSaveable(draftKey, prediction, uiState) {
         mutableStateOf(if (uiState == RecognitionUiState.RESULT_HIGH) prediction.top1.speciesName else "")
     }
-    val selectedScientificName = resolveRecognitionScientificName(selectedKey, availableSpecies)
-    var selectorVisible by remember(draftKey, prediction, uiState) { mutableStateOf(false) }
+    val selectedScientificName = if (selectedKey == SpeciesR2.MANUAL) null else resolveRecognitionScientificName(selectedKey, availableSpecies)
+    var selectorVisible by rememberSaveable(draftKey, prediction, uiState) { mutableStateOf(false) }
     val selectorEntryContext = when {
         uiState == RecognitionUiState.RESULT_MEDIUM && selectedKey.isBlank() -> SpeciesSelectorEntryContext.MEDIUM_OTHER
         uiState == RecognitionUiState.RESULT_LOW && selectedKey.isBlank() -> SpeciesSelectorEntryContext.LOW_MANUAL
@@ -741,7 +741,7 @@ fun RecognitionResultScreen(
             stage = evidenceFrame?.stage,
             eventSequence = evidenceFrame?.eventSequence,
         )
-        val corrected = selectedKey != prediction.top1.speciesKey
+        val corrected = selectedKey != SpeciesR2.MANUAL && selectedKey != prediction.top1.speciesKey
         val detector = productionResult?.assessment?.primary?.let {
             JSONObject().put("confidence", it.confidence.toDouble()).put("box", JSONObject()
                 .put("x1", it.box.x1.toDouble()).put("y1", it.box.y1.toDouble())
@@ -791,32 +791,43 @@ fun RecognitionResultScreen(
     }
     val pickScope = androidx.compose.runtime.key(draftKey) { rememberCoroutineScope() }
     val waiting = !confirmedResult(selectedKey)
-    fun chooseSpecies(id: String, name: String, source: Offset?, sheet: Boolean) {
-        if (!FeedbackPolicy.canConfirm(id, draftKey == activeDraftKey, saving || saveRequested || clock != null) || !gate.begin(activeDraftKey)) return
+    var previousId by rememberSaveable(draftKey, placeOwner) { mutableStateOf<String?>(null) }
+    fun chooseSpecies(id: String, name: String, source: Offset?, sheet: Boolean): Boolean {
+        if (sheet != selectorVisible || !FeedbackPolicy.canConfirm(id, sameLocationDraft(),
+                saving || saveRequested || clock != null) || !gate.begin(activeDraftKey)) return false
         val start = SystemClock.uptimeMillis()
         val event = PickClock(sheet, !waiting, 0)
         sourceCenter = source
         clock = event
         pickScope.launch {
-            var applied = false
-            while (true) {
-                val ms = if (revealMotionPolicy.reduceMotion) event.unlock else (SystemClock.uptimeMillis()-start).toInt()
-                val tick = event.copy(elapsed=ms)
-                if (activeDraftKey != draftKey) return@launch
-                if (!tick.showSheet) selectorVisible = false
-                if (!applied && ms >= event.nameStart) {
-                    selectedKey = id
-                    selectedName = name
-                    selectionSource = if (sheet) "manual" else "candidate"
-                    applied = true
+            try {
+                var applied = false
+                while (true) {
+                    val ms = if (revealMotionPolicy.reduceMotion) event.unlock else (SystemClock.uptimeMillis()-start).toInt()
+                    val tick = event.copy(elapsed=ms)
+                    if (!sameLocationDraft()) return@launch
+                    if (!tick.showSheet) selectorVisible = false
+                    if (!applied && ms >= event.nameStart) {
+                        previousId = SpeciesR2.leaving(selectedKey, id, previousId ?: SpeciesR2.previous(context, placeOwner, selectedKey))
+                        selectedKey = id
+                        selectedName = name
+                        selectionSource = when {
+                            id == SpeciesR2.MANUAL -> if (name == SpeciesR2.UNKNOWN) "undetermined" else "custom"
+                            sheet -> "manual"
+                            else -> "candidate"
+                        }
+                        applied = true
+                    }
+                    if (!tick.locked) break
+                    clock = tick
+                    withFrameMillis { }
                 }
-                if (!tick.locked) break
-                clock = tick
-                withFrameMillis { }
+            } finally {
+                clock = null
+                gate.release()
             }
-            clock = null
-            gate.release()
         }
+        return true
     }
     fun openSpeciesSelector() {
         selectorVisible = true
@@ -843,7 +854,8 @@ fun RecognitionResultScreen(
     val safeInlineErrorMessage = fieldIssue ?: saveScene?.let { (rfTitle(it) + " " + rfBody(it)).trim() }
     val baselineSpeciesKey = if (uiState == RecognitionUiState.RESULT_HIGH) prediction.top1.speciesKey else ""
     val needsDiscardConfirmation = editedTime || recognitionRequiresDiscardConfirmation(
-        speciesChanged = selectedKey != baselineSpeciesKey,
+        speciesChanged = selectedKey != baselineSpeciesKey ||
+            selectedName != (if (uiState == RecognitionUiState.RESULT_HIGH) prediction.top1.speciesName else ""),
         length = lengthText,
         weight = weightText,
         location = if (automaticValue) "" else locationText,
@@ -875,7 +887,7 @@ fun RecognitionResultScreen(
     }
 
     val imeShown = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    BackHandler(enabled = !timeVisible) {
+    BackHandler(enabled = !timeVisible && !selectorVisible) {
         when {
             clock != null -> Unit
             imeShown -> { resultFocus.clearFocus(); keyboard?.hide() }
@@ -1559,27 +1571,19 @@ fun RecognitionResultScreen(
             }
             (availableSpecies + localCatalog + predictionSpecies).filter { it.id.isNotBlank() }.distinctBy { it.id }
         }
-        val open = remember { androidx.compose.animation.core.Animatable(if (revealMotionPolicy.reduceMotion) 1f else 0f) }
-        LaunchedEffect(Unit) { if (open.value == 0f) open.animateTo(1f,androidx.compose.animation.core.tween(245,
-            easing=androidx.compose.animation.core.CubicBezierEasing(.2f,.76f,.21f,1f))) }
-        fun closeSelector() { if (clock == null) { selectorVisible = false } }
-        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x6603242D))
-            .pointerInput(clock) { detectTapGestures { closeSelector() } }, contentAlignment=Alignment.BottomCenter) {
-            Box(Modifier.fillMaxWidth().fillMaxHeight(.86f).imePadding().pointerInput(Unit) { detectTapGestures { } }.graphicsLayer {
-                alpha = open.value
-                translationY = 22.dp.toPx()*(1f-alpha)
-            }.rfOutgoing(clock,true).clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart=26.dp,topEnd=26.dp))) {
-        RecognitionSpeciesSelectorScreen(
-            species = selectorSpecies,
-            resolveCoverUrl = speciesCoverUrlFor,
-            selectedSpeciesId = selectedKey,
-            entryContext = selectorEntryContext,
-            onBack = ::closeSelector,
-            onSelect = { selected -> chooseSpecies(selected.id,selected.nameCn,null,true) },
-            onSelectAt = { item,center -> chooseSpecies(item.id,item.nameCn,center,true) },
-            onUnconfirmed = ::closeSelector,
-        )
-            }
+        val recent = remember(placeOwner, selectedKey, previousId) {
+            previousId ?: SpeciesR2.previous(context, placeOwner, selectedKey)
+        }
+        Box(Modifier.fillMaxSize().rfOutgoing(clock, true)) {
+            RecognitionSpeciesSelectorScreen(
+                species = selectorSpecies,
+                selectedSpeciesId = selectedKey,
+                selectedName = selectedName,
+                recentId = recent,
+                entryContext = selectorEntryContext,
+                onBack = { if (clock == null) selectorVisible = false },
+                onChoose = { item -> chooseSpecies(item.id, item.nameCn, null, true) },
+            )
         }
     }
 

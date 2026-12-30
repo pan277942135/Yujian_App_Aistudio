@@ -96,7 +96,7 @@ data class RemoteCatch(
 
 val RemoteCatch.confirmedSpecies: String?
     get() = speciesId.trim().takeIf { key -> key.isNotEmpty() && key.lowercase() !in
-        setOf("pending","unknown","unconfirmed","unidentified","待确认","未识别") }
+        setOf("pending","unknown","unconfirmed","unidentified","待确认","未识别","manual_unknown") }
 
 data class SpeciesCatchCount(val speciesId: String, val speciesName: String, val count: Int)
 

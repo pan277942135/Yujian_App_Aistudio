@@ -67,6 +67,7 @@ import com.yujian.ai.ui.designsystem.color.YuJianColors
 import com.yujian.ai.ui.designsystem.typography.YuJianTypography
 import com.yujian.ai.ui.recognition.result.SpeciesSelectorEntryContext
 import com.yujian.ai.ui.screens.RecognitionSpeciesSelectorScreen
+import com.yujian.ai.ui.screens.SpeciesR2
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 
@@ -137,13 +138,14 @@ fun rememberRecordEditor(
 ): RecordEditor {
     val session = remember(record.id, record.clientRecordId, record.imageUrl) { EditLifetime() }
     DisposableEffect(session) { onDispose { session.dispose() } }
-    var speciesId by remember(record.id) { mutableStateOf(record.speciesId.ifBlank { ManualSpeciesId }) }
-    var speciesName by remember(record.id) { mutableStateOf(record.speciesName.ifBlank { ManualSpeciesName }) }
+    var speciesId by rememberSaveable(record.id) { mutableStateOf(record.speciesId.ifBlank { ManualSpeciesId }) }
+    var speciesName by rememberSaveable(record.id) { mutableStateOf(record.speciesName.ifBlank { ManualSpeciesName }) }
     var length by remember(record.id) { mutableStateOf(record.lengthCm?.toString().orEmpty()) }
     var weight by remember(record.id) { mutableStateOf(record.weightKg?.toString().orEmpty()) }
     var location by remember(record.id) { mutableStateOf(record.location.orEmpty()) }
     var story by remember(record.id) { mutableStateOf(record.story.orEmpty()) }
-    var speciesSelectorVisible by remember { mutableStateOf(false) }
+    var previousId by rememberSaveable(record.id) { mutableStateOf<String?>(null) }
+    var speciesSelectorVisible by rememberSaveable(record.id) { mutableStateOf(false) }
     var locationDialog by remember(record.id) { mutableStateOf(false) }
     var pad by remember(record.id) { mutableStateOf<CatchEditTarget?>(null) }
     val requester = remember { FocusRequester() }
@@ -189,6 +191,7 @@ fun rememberRecordEditor(
                 add(FishGuideItem(id = record.speciesId, nameCn = record.speciesName))
             }
             addAll(speciesCatalog)
+            addAll(SpeciesR2.all)
         }.distinctBy { it.id }
     }
     // Keep manual selection reachable even if the species catalog is offline.
@@ -279,19 +282,41 @@ fun rememberRecordEditor(
             onDismissRequest = { speciesSelectorVisible = false },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
-        RecognitionSpeciesSelectorScreen(
-            species = selectorSpecies,
-            resolveCoverUrl = resolveCoverUrl,
-            selectedSpeciesId = speciesId,
-            entryContext = SpeciesSelectorEntryContext.EDIT_CONFIRMED,
-            onBack = { speciesSelectorVisible = false },
-            onSelect = { picked ->
-                speciesId = picked.id
-                speciesName = picked.nameCn
-                speciesSelectorVisible = false
-            },
-            onUnconfirmed = { speciesSelectorVisible = false },
-        )
+            // The picker consumes bars and IME once. A fitted platform dialog would crop its footer.
+            val window = (androidx.compose.ui.platform.LocalView.current.parent as?
+                androidx.compose.ui.window.DialogWindowProvider)?.window
+            DisposableEffect(window) {
+                window?.setDimAmount(0f)
+                if (android.os.Build.VERSION.SDK_INT >= 30 && window != null) {
+                    window.attributes = window.attributes.apply { setFitInsetsTypes(0) }
+                    window.insetsController?.setSystemBarsAppearance(
+                        android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
+                        android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
+                    )
+                    window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+                }
+                onDispose { }
+            }
+            val recent = remember(timeSession, speciesId, previousId) {
+                previousId ?: SpeciesR2.previous(context, placeOwner, speciesId)
+            }
+            RecognitionSpeciesSelectorScreen(
+                species = selectorSpecies,
+                selectedSpeciesId = speciesId,
+                selectedName = speciesName,
+                recentId = recent,
+                entryContext = SpeciesSelectorEntryContext.EDIT_CONFIRMED,
+                onBack = { speciesSelectorVisible = false },
+                onChoose = { picked ->
+                    if (session.live && !saving && speciesSelectorVisible && places.currentOwnerKey() == placeOwner) {
+                        previousId = SpeciesR2.leaving(speciesId, picked.id, recent)
+                        speciesId = picked.id
+                        speciesName = picked.nameCn
+                        speciesSelectorVisible = false
+                        true
+                    } else false
+                },
+            )
         }
     }
 
@@ -340,6 +365,9 @@ fun rememberRecordEditor(
                     id, speciesName.trim(), capturedAt, length.toFloatOrNull(), weight.toFloatOrNull(), location, story,
                 )
                 if (runCatching { onSave(draft) }.getOrDefault(false) && session.live && places.currentOwnerKey() == placeOwner) {
+                    if (speciesId != record.speciesId || speciesName != record.speciesName) {
+                        runCatching { SpeciesR2.saved(context, placeOwner, id) }
+                    }
                     if (location != record.location.orEmpty() && com.yujian.ai.privacy.DeltaPlace.valid(location)) {
                         places.commitRecentOnSave(com.yujian.ai.privacy.SavedPlaceEntry(location), placeOwner)
                     }

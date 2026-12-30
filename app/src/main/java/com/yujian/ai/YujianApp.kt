@@ -3314,7 +3314,12 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                 stage = diagnosticPlaybackController.currentStage,
                                                 savedRecordId = createdRecord.id,
                                             )
-                                            val updatedInference = resultSnapshot.inferenceAsset?.let { asset ->
+                                            val pickerOwner = active?.userId?.let { "account:$it" } ?: "guest:$guestId"
+                                            runCatching {
+                                                com.yujian.ai.ui.screens.SpeciesR2.saved(activityContext, pickerOwner, draft.speciesId)
+                                            }
+                                            val updatedInference = resultSnapshot.inferenceAsset
+                                                ?.takeUnless { draft.speciesId == com.yujian.ai.ui.screens.SpeciesR2.MANUAL }?.let { asset ->
                                                 runCatching { inferenceRecorder.attachFeedback(asset, feedback) }.getOrNull()
                                             }
                                             val effectiveRecord = localCatchOverlays.apply(createdRecord)

@@ -1,470 +1,389 @@
 package com.yujian.ai.ui.screens
 
-import com.yujian.ai.ui.feedback.*
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BrokenImage
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.*
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import com.yujian.ai.knowledge.FishGuideItem
-import com.yujian.ai.ui.designsystem.components.YuJianBackTitleTopBar
-import com.yujian.ai.ui.designsystem.components.YuJianTextAction
-import com.yujian.ai.ui.designsystem.components.YuJianTextActionRole
-import com.yujian.ai.ui.fishguide.toFishGuidePresentation
-import com.yujian.ai.ui.recognition.result.RecognitionSpeciesSearch
+import com.yujian.ai.recognition.result.components.R
+import com.yujian.ai.ui.designsystem.motion.rememberYuJianReduceMotion
 import com.yujian.ai.ui.recognition.result.SpeciesSelectorEntryContext
-import com.yujian.ai.ui.recognition.result.SpeciesSelectorRecentStore
-import com.yujian.ai.ui.recognition.result.SpeciesSelectorSectionKind
-import com.yujian.ai.ui.recognition.result.SpeciesThumbnailLoadResult
-import com.yujian.ai.ui.recognition.result.SpeciesThumbnailLoader
-import com.yujian.ai.ui.recognition.result.SpeciesThumbnailRequest
-import com.yujian.ai.ui.recognition.result.SpeciesThumbnailStatus
-import com.yujian.ai.ui.theme.DeepInk
-import com.yujian.ai.ui.theme.MutedInk
-import com.yujian.ai.ui.theme.SoftWater
-import com.yujian.ai.ui.theme.WaterTeal
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 fun RecognitionSpeciesSelectorScreen(
     species: List<FishGuideItem>,
-    resolveCoverUrl: (String?) -> String?,
     selectedSpeciesId: String,
+    selectedName: String,
+    recentId: String?,
     entryContext: SpeciesSelectorEntryContext,
     onBack: () -> Unit,
-    onSelect: (FishGuideItem) -> Unit,
-    onUnconfirmed: () -> Unit,
-    onSelectAt: ((FishGuideItem,Offset?) -> Unit)? = null,
+    onChoose: (FishGuideItem) -> Boolean,
 ) {
-    val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val recentStore = remember(context) { SpeciesSelectorRecentStore(context) }
-    var recentIds by remember(context) { mutableStateOf(recentStore.read()) }
-    var query by remember { mutableStateOf("") }
-    var settledQuery by remember { mutableStateOf("") }
-    var queryGeneration by remember { mutableIntStateOf(0) }
-    var committing by remember { mutableStateOf(false) }
-    var choosingId by remember(selectedSpeciesId) { mutableStateOf(selectedSpeciesId) }
-    val scope = rememberCoroutineScope()
-
-    // 2 columns normally; graceful 1-column fallback on very narrow screens or large font scales.
-    val columns = if (configuration.screenWidthDp <= 340 || configuration.fontScale >= 1.3f) 1 else 2
-
-    val uniqueSpecies = remember(species) { RecognitionSpeciesSearch.dedupeById(species) }
-    val resolvedMedia = remember(uniqueSpecies, resolveCoverUrl) {
-        uniqueSpecies.toFishGuidePresentation(resolveCoverUrl)
-            .associate { it.id to (it.imageUrl to it.imageCacheIdentity) }
+    var all by rememberSaveable { mutableStateOf(false) }
+    var search by rememberSaveable { mutableStateOf(false) }
+    var manual by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    var draft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    val homeScroll = rememberScrollState()
+    val allScroll = rememberScrollState()
+    val resultsScroll = rememberScrollState()
+    val manualScroll = rememberScrollState()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    val requester = remember { FocusRequester() }
+    val page = when {
+        manual -> "手动记录"
+        search -> "搜索"
+        all -> "全部鱼种"
+        else -> "选择鱼种"
     }
-    val defaultSections = remember(uniqueSpecies, selectedSpeciesId, recentIds) {
-        RecognitionSpeciesSearch.buildDefaultSections(
-            species = uniqueSpecies,
-            selectedSpeciesId = selectedSpeciesId,
-            recentIds = recentIds,
-        )
+    val reduced = rememberYuJianReduceMotion()
+    val feedback = LocalHapticFeedback.current
+    var locked by remember { mutableStateOf(false) }
+    val latestQuery = query
+    val activePage by rememberUpdatedState(page)
+    val recent = recentId?.takeUnless { it == selectedSpeciesId }?.let(SpeciesR2::standard)
+    val extras = remember(species) {
+        species.filter { it.id.isNotBlank() && it.id != SpeciesR2.MANUAL && SpeciesR2.standard(it.id) == null }
+            .distinctBy { it.id }
     }
-
-    val feedback = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val reduced = com.yujian.ai.ui.designsystem.motion.rememberYuJianReduceMotion()
-    fun choose(item: FishGuideItem, origin: Offset?) {
-        if (committing) return
-        committing = true
-        choosingId = item.id
-        scope.launch {
-            if (onSelectAt == null && !reduced) delay(110L)
-            feedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-            recentIds = recentStore.commit(item.id)
-            if (onSelectAt != null) onSelectAt(item,origin) else onSelect(item)
+    fun choose(item: FishGuideItem) {
+        if (locked || activePage != page || search && !manual && (latestQuery != query || query.composition != null)) return
+        locked = true
+        if (onChoose(item)) {
+            keyboard?.hide()
+            feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        } else locked = false
+    }
+    fun back() {
+        if (locked) return
+        focus.clearFocus()
+        when {
+            manual -> manual = false
+            search -> {
+                search = false
+                query = TextFieldValue()
+            }
+            all -> all = false
+            else -> onBack()
         }
     }
+    BackHandler { back() }
+    val progress = remember(page, reduced) { Animatable(if (search && !manual || reduced) 1f else .34f) }
+    LaunchedEffect(progress) {
+        if (progress.value != 1f) progress.animateTo(1f, tween(270, easing = CubicBezierEasing(.22f,.78f,.29f,1f)))
+    }
+    LaunchedEffect(page) {
+        if (manual || search) requester.requestFocus()
+    }
+    LaunchedEffect(query.text) { resultsScroll.scrollTo(0) }
+    Box(Modifier.fillMaxSize().background(Color(0xFFBCEFED)).pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }
+        .testTag("recognition-species-selector").semantics { paneTitle = "选择鱼种"; stateDescription = entryContext.name }) {
+        Image(painterResource(R.drawable.yj_sp2_water), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.matchParentSize().background(Brush.linearGradient(
+            listOf(Color(0x38EDFFFF), Color(0x6BDBFFFB), Color(0x18CCFFFE)), start = Offset(0f,0f), end = Offset(320f,1600f))))
+        BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+            // In landscape the width is no longer a proxy for the space left above the IME.
+            val wide = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val u = (maxWidth / 360).coerceAtMost(if (wide) 1.dp else 1.45.dp)
+            val scale = LocalDensity.current.fontScale
+            val width = if (wide) minOf(maxWidth - u * 26, 480.dp) else u * 334
+            val h = maxHeight
+            val gap = u * 5
+            val nav = if (wide && h < 240.dp && (search || manual)) 0.dp
+                else maxOf(48.dp,u * 47,u * (29 * scale))
+            val field = maxOf(u * 37,u * (25 * scale))
+            val footer = maxOf(u * 41,u * (26 * scale))
+            val quick = maxOf(u * 58,u * (26 * scale))
+            val label = maxOf(u * 33,u * (24 * scale))
+            val section = maxOf(u * (if (wide) 38 else 51),u * (26 * scale))
+            val columns = if (scale > 1.4f || width < 281.dp) 2 else 3
+            val height = ((h - nav - field - footer - quick - label - section - u * 49 - gap * 3) / 4)
+                .coerceIn(u * 80,width * .312f).coerceAtLeast(u * (50 + 25 * scale))
+            Column(Modifier.width(width).fillMaxHeight()) {
+                Box(Modifier.fillMaxWidth().height(nav), contentAlignment = Alignment.Center) {
+                    Glyph(R.drawable.yj_sp2_back, u * 22, "返回", Modifier.align(Alignment.CenterStart)
+                        .width(48.dp).fillMaxHeight().clickable { back() }.padding(end = 48.dp - u * 22))
+                    Label(if (search && !manual) "选择鱼种" else page, u * 18.4f)
+                }
+                if (!manual) {
+                    Spacer(Modifier.height(u * 7))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).height(field).glass(u,search).padding(horizontal = u * 11),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Glyph(R.drawable.yj_sp2_search,u * 19,null)
+                            Spacer(Modifier.width(u * 10))
+                            PickerField(query, "搜索鱼种、别名或拼音", u, ImeAction.Search,
+                                Modifier.weight(1f).fillMaxHeight().testTag("recognition-species-selector-search")
+                                    .focusRequester(requester).onFocusChanged { if (it.isFocused) search = true },
+                                { query = it }, { keyboard?.hide() })
+                            if (query.text.isNotEmpty()) Glyph(R.drawable.yj_sp2_clear,u * 20,"清空",
+                                Modifier.fillMaxHeight().width(u * 30).clickable {
+                                    query = TextFieldValue()
+                                    requester.requestFocus()
+                                    keyboard?.show()
+                                })
+                        }
+                        if (search) Label("取消",u * 14,Modifier.clickable { back() }.padding(u * 9),jade)
+                    }
+                }
+                val scroll = when {
+                    manual -> manualScroll
+                    search -> resultsScroll
+                    all -> allScroll
+                    else -> homeScroll
+                }
+                Column(Modifier.weight(1f).fillMaxWidth().graphicsLayer {
+                    alpha = progress.value
+                    translationY = (1f-alpha) * (u * 7).toPx() / .66f
+                }.verticalScroll(scroll)) {
+                    if (manual) {
+                        ManualEntry(draft, u, requester, { draft = it }, {
+                            if (draft.composition == null) SpeciesR2.manual(draft.text)?.let(::choose)
+                        }, ::back)
+                    } else {
+                        val items = when {
+                            search && query.text.isBlank() -> (listOfNotNull(recent) + SpeciesR2.common).distinctBy { it.id }.take(9)
+                            search -> SpeciesR2.matches(query.text)
+                            all -> SpeciesR2.all
+                            else -> SpeciesR2.common
+                        }
+                        if (!search && !all) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(u * 10)) {
+                                val current = selectedSpeciesId.takeIf { it.isNotBlank() }?.let {
+                                    FishGuideItem(id = it, nameCn = selectedName)
+                                }
+                                listOf("当前鱼种" to current,"最近选择" to recent).forEachIndexed { i,(name,item) ->
+                                    Column(Modifier.weight(1f)) {
+                                        Box(Modifier.height(label + u * 13).padding(start = u * 4,bottom = u * 7),
+                                            contentAlignment = Alignment.BottomStart) { Label(name,u * 14.7f) }
+                                        Tile(item, i == 0 && item != null, true, u, reduced,
+                                            Modifier.fillMaxWidth().height(quick).testTag("species-quick-$i"),
+                                            if (i == 0) "待确认" else "暂无选择",::choose)
+                                    }
+                                }
+                            }
+                        }
+                        if (items.isEmpty()) {
+                            Column(Modifier.fillMaxWidth().padding(top = u * 36), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Glyph(R.drawable.yj_sp2_fish,u * 44,null)
+                                Label("没找到匹配的鱼种",u * 16)
+                                Label("换个名字试试，或在下方手动记录。",u * 13)
+                                Label("重新搜索",u * 15,Modifier.clickable {
+                                    query = TextFieldValue()
+                                    requester.requestFocus()
+                                    keyboard?.show()
+                                }.padding(u * 12), jade)
+                            }
+                        } else {
+                            Row(Modifier.fillMaxWidth().height(section),verticalAlignment = Alignment.CenterVertically) {
+                                Label(when {
+                                    search -> if (query.text.isBlank()) "常用鱼种" else "搜索结果"
+                                    all -> "全部鱼种"
+                                    else -> "常见鱼种"
+                                },u * 15.7f,Modifier.weight(1f))
+                                if (!search && !all) Row(Modifier.fillMaxHeight().clickable { all = true },
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Label("全部鱼种",u * 13,jadeColor = jade)
+                                    Glyph(R.drawable.yj_sp2_next,u * 14,null)
+                                } else if (!search || query.text.isNotBlank()) Label(
+                                    (if (search) "找到 " else "共 ") + items.size + " 种",u * 13,jadeColor = jade)
+                            }
+                            val prefix = if (search) "result" else "item"
+                            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                                for (row in items.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                    for (item in row) key(prefix,item.id) {
+                                        Tile(item,item.id == selectedSpeciesId,false,u,reduced,
+                                            Modifier.weight(1f).height(height).testTag("recognition-species-$prefix-${item.id}"),"",::choose)
+                                    }
+                                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                            if (all && !search && extras.isNotEmpty()) {
+                                var expanded by rememberSaveable { mutableStateOf(false) }
+                                Label("其他已有鱼种",u * 15,Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(u * 12),jade)
+                                if (expanded) extras.forEach { fish ->
+                                    Label(fish.nameCn,u * 15,Modifier.fillMaxWidth().clickable { choose(fish) }.padding(u * 12))
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!manual) {
+                    Spacer(Modifier.height(u * 10))
+                    Row(Modifier.fillMaxWidth().height(footer).glass(u,false).clickable {
+                        val text = if (search) query.text.trim() else selectedName.takeIf {
+                            selectedSpeciesId == SpeciesR2.MANUAL && it !in listOf(SpeciesR2.UNKNOWN,"手动记录")
+                        }.orEmpty()
+                        draft = TextFieldValue(text,TextRange(text.length))
+                        manual = true
+                    }.padding(horizontal = u * 14),verticalAlignment = Alignment.CenterVertically) {
+                        Glyph(R.drawable.yj_sp2_edit,u * 18,null)
+                        Label("没找到鱼种？",u * 13.5f,Modifier.weight(1f).padding(start = u * 10))
+                        Label("手动记录",u * 14,jadeColor = jade)
+                        Glyph(R.drawable.yj_sp2_next,u * 15,null)
+                    }
+                }
+                Spacer(Modifier.height(u * 9))
+            }
+        }
+    }
+}
 
-    // Latest-query-wins debounced search.
-    LaunchedEffect(query) {
-        val generation = ++queryGeneration
-        if (query.isBlank()) {
-            settledQuery = ""
+private val ink = Color(0xFF073C40)
+private val jade = Color(0xFF008672)
+
+@Composable
+private fun Label(text: String, size: Dp, modifier: Modifier = Modifier, jadeColor: Color = ink) {
+    Text(text,modifier,color = jadeColor,fontSize = size.value.sp,fontWeight = FontWeight.SemiBold,
+        maxLines = 1,overflow = TextOverflow.Ellipsis,lineHeight = (size.value * 1.22f).sp)
+}
+
+@Composable
+private fun Glyph(icon: Int, size: Dp, description: String?, modifier: Modifier = Modifier) {
+    Box(modifier,contentAlignment = Alignment.Center) {
+        Image(painterResource(icon),description,Modifier.size(size))
+    }
+}
+
+private fun Modifier.glass(u: Dp, highlighted: Boolean): Modifier {
+    val shape = RoundedCornerShape(u * 12.4f)
+    return clip(shape).background(Brush.linearGradient(listOf(Color(0x9CFFFFFF),Color(0x58FFFFFF))))
+        .border(if (highlighted) u * 1.15f else u * .85f,if (highlighted) jade else Color(0xDEFFFFFF),shape)
+}
+
+@Composable
+private fun Tile(
+    item: FishGuideItem?, checked: Boolean, quick: Boolean, u: Dp, reduced: Boolean,
+    modifier: Modifier, empty: String, choose: (FishGuideItem) -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed && !reduced) .964f else 1f,tween(140))
+    val tint by animateColorAsState(if (pressed) Color(0xAAADFFEE) else if (checked) Color(0x55E9FFFA)
+        else Color.Transparent,tween(if (reduced) 0 else 200))
+    Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }.glass(u,checked).background(tint)
+        .semantics { selected = checked }
+        .clickable(interactionSource = interaction,indication = null,enabled = item != null) { item?.let(choose) },
+        contentAlignment = Alignment.Center) {
+        if (item == null) Label(empty,u * 14,jadeColor = Color(0xFF477474))
+        else if (quick) {
+            Row(Modifier.fillMaxSize().padding(horizontal = u * 8), verticalAlignment = Alignment.CenterVertically) {
+                Fish(item.id,Modifier.width(u * 72).fillMaxHeight(.78f),u)
+                Label(item.nameCn,u * 14.5f,Modifier.weight(1f).padding(start = u * 6))
+                if (checked) Badge(u * 18)
+            }
         } else {
-            delay(180L)
-            if (generation == queryGeneration) {
-                settledQuery = query
+            Column(Modifier.fillMaxSize().padding(horizontal = u * 4,vertical = u * 7),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Fish(item.id,Modifier.weight(1f).fillMaxWidth(),u)
+                Label(item.nameCn,u * 14)
             }
-        }
-    }
-
-    val searching = query.isNotBlank() && query != settledQuery
-    val results = remember(uniqueSpecies, settledQuery) {
-        if (settledQuery.isBlank()) emptyList() else RecognitionSpeciesSearch.search(uniqueSpecies, settledQuery)
-    }
-
-    Box(Modifier.fillMaxSize()) {
-        BgContentSurface()
-        Column(Modifier.fillMaxSize()) {
-            YuJianBackTitleTopBar(title = "选择鱼种", onBack = onBack)
-
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
-                    .testTag("recognition-species-selector-search"),
-                singleLine = true,
-                placeholder = { Text("搜索鱼种、别名或拼音", color = MutedInk) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = MutedInk) },
-                trailingIcon = if (query.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { query = "" }, enabled = !committing) {
-                            Icon(Icons.Rounded.Close, contentDescription = "清除搜索", tint = MutedInk)
-                        }
-                    }
-                } else null,
-                enabled = !committing,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color(0xDDF7FAFB),
-                    unfocusedContainerColor = Color(0xCFF7FAFB),
-                    focusedBorderColor = WaterTeal,
-                    unfocusedBorderColor = Color(0x4DFFFFFF),
-                ),
-            )
-
-            when {
-                query.isBlank() -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(columns),
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        defaultSections.forEach { section ->
-                            item(
-                                key = "header:${section.kind.name}:${section.title}",
-                                span = { GridItemSpan(maxLineSpan) },
-                            ) {
-                                Text(
-                                    text = section.title,
-                                    color = if (section.kind == SpeciesSelectorSectionKind.GROUPED_INITIAL) MutedInk else DeepInk,
-                                    fontSize = if (section.kind == SpeciesSelectorSectionKind.GROUPED_INITIAL) 14.sp else 17.sp,
-                                    lineHeight = 22.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
-                                )
-                            }
-                            items(
-                                items = section.items,
-                                key = { item -> "species:${item.id}" },
-                            ) { item ->
-                                val media = resolvedMedia[item.id]
-                                SpeciesGridCard(
-                                    item = item,
-                                    selected = item.id == choosingId,
-                                    pinnedLabel = if (section.kind == SpeciesSelectorSectionKind.PINNED_SELECTED) "已选择" else null,
-                                    imageUrl = media?.first,
-                                    mediaVersionKey = media?.second,
-                                    enabled = !committing,
-                                    testTag = "recognition-species-item-${item.id}",
-                                    onClick = { choose(item,it) },
-                                )
-                            }
-                        }
-                    }
-                }
-                searching -> {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                        CircularProgressIndicator(
-                            color = WaterTeal,
-                            modifier = Modifier.padding(top = 32.dp).size(26.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    }
-                }
-                results.isEmpty() -> {
-                    Column(
-                        Modifier.weight(1f).fillMaxWidth().padding(top = 36.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(rfTitle(29) + " · " + rfBody(29), color = MutedInk, fontSize = 15.sp, lineHeight = 22.sp)
-                        YuJianTextAction(
-                            text = rfAction(29),
-                            onClick = { query = "" },
-                            role = YuJianTextActionRole.NORMAL,
-                            enabled = !committing,
-                        )
-                    }
-                }
-                else -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(columns),
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(
-                            items = results,
-                            key = { item -> "search:${item.id}" },
-                        ) { item ->
-                            val media = resolvedMedia[item.id]
-                            SpeciesGridCard(
-                                item = item,
-                                selected = item.id == choosingId,
-                                pinnedLabel = if (item.id == selectedSpeciesId) "已选择" else null,
-                                imageUrl = media?.first,
-                                mediaVersionKey = media?.second,
-                                enabled = !committing,
-                                testTag = "recognition-species-result-${item.id}",
-                                onClick = { choose(item,it) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (entryContext != SpeciesSelectorEntryContext.EDIT_CONFIRMED) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    YuJianTextAction(
-                        text = "暂不确认鱼种",
-                        onClick = onUnconfirmed,
-                        role = YuJianTextActionRole.MUTED,
-                        enabled = !committing,
-                    )
-                }
-            }
+            if (checked) Box(Modifier.align(Alignment.TopEnd).padding(u * 4)) { Badge(u * 15) }
         }
     }
 }
 
 @Composable
-private fun SpeciesGridCard(
-    item: FishGuideItem,
-    selected: Boolean,
-    pinnedLabel: String?,
-    imageUrl: String?,
-    mediaVersionKey: String?,
-    enabled: Boolean,
-    testTag: String,
-    onClick: (Offset?) -> Unit,
+private fun Fish(id: String, modifier: Modifier, u: Dp) {
+    Box(modifier,contentAlignment = Alignment.Center) {
+        val art = SpeciesR2.art(id)
+        if (art == null) Glyph(if (id == SpeciesR2.MANUAL) R.drawable.yj_sp2_edit else R.drawable.yj_sp2_fish,u * 24,null)
+        else {
+            val painter = painterResource(art)
+            Image(painter,null,Modifier.matchParentSize().offset(y = u * 3).blur(u * 2),
+                colorFilter = ColorFilter.tint(Color(0x200C4133)),contentScale = ContentScale.Fit)
+            Image(painter,null,Modifier.matchParentSize(),contentScale = ContentScale.Fit)
+        }
+    }
+}
+
+@Composable
+private fun Badge(size: Dp) {
+    Box(Modifier.size(size).background(jade,CircleShape),contentAlignment = Alignment.Center) {
+        Image(painterResource(R.drawable.yj_sp2_ok),null,Modifier.size(size * .73f),colorFilter = ColorFilter.tint(Color.White))
+    }
+}
+
+@Composable
+private fun PickerField(
+    value: TextFieldValue, hint: String, u: Dp, action: ImeAction, modifier: Modifier,
+    change: (TextFieldValue) -> Unit, done: () -> Unit,
 ) {
-    var origin by remember(item.id) { mutableStateOf<Offset?>(null) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 68.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) SoftWater else Color(0xEAF7FAFB))
-            .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = if (selected) WaterTeal else Color(0x40FFFFFF),
-                shape = RoundedCornerShape(16.dp),
-            )
-            .semantics(mergeDescendants = true) {
-                this.selected = selected
-                if (selected) stateDescription = "已选择"
+    BasicTextField(value, change, modifier, singleLine = true, cursorBrush = SolidColor(jade),
+        textStyle = TextStyle(color = ink,fontSize = (u.value * 14.5f).sp),
+        keyboardOptions = KeyboardOptions(imeAction = action),
+        keyboardActions = KeyboardActions(onSearch = { done() },onDone = { done() }),
+        decorationBox = { inner ->
+            Box(contentAlignment = Alignment.CenterStart) {
+                if (value.text.isEmpty()) Label(hint,u * 14,jadeColor = Color(0xFF477474))
+                inner()
             }
-            .clickable(enabled = enabled, role = Role.Button) { onClick(origin) }
-            .testTag(testTag)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SpeciesThumbnail(
-            speciesId = item.id,
-            speciesName = item.nameCn,
-            imageUrl = imageUrl,
-            mediaVersionKey = mediaVersionKey,
-            modifier = Modifier.size(width = 56.dp, height = 42.dp),
-        )
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = item.nameCn,
-                modifier = Modifier.onGloballyPositioned { origin=it.boundsInWindow().center },
-                color = DeepInk,
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val subtitle = pinnedLabel ?: item.aliases.firstOrNull()?.takeIf(String::isNotBlank)
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    color = if (pinnedLabel != null) WaterTeal else MutedInk,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (selected) {
-            SelectedMark(Modifier.padding(start = 6.dp))
-        }
-    }
+        })
 }
 
-/**
- * Lazy, singleflight, downsampled species thumbnail with explicit LOADING / READY / MISSING / FAILED
- * states. Never masquerades a generic fish icon as a real species photo and never blocks selection.
- */
 @Composable
-private fun SpeciesThumbnail(
-    speciesId: String,
-    speciesName: String,
-    imageUrl: String?,
-    mediaVersionKey: String?,
-    modifier: Modifier = Modifier,
+private fun ManualEntry(
+    draft: TextFieldValue, u: Dp, requester: FocusRequester, change: (TextFieldValue) -> Unit,
+    submit: () -> Unit, back: () -> Unit,
 ) {
-    val density = LocalDensity.current
-    val targetWidthPx = with(density) { 56.dp.roundToPx() }.coerceAtLeast(64)
-    val targetHeightPx = with(density) { 42.dp.roundToPx() }.coerceAtLeast(48)
-    val request = remember(speciesId, imageUrl, mediaVersionKey, targetWidthPx, targetHeightPx) {
-        SpeciesThumbnailRequest(
-            speciesId = speciesId,
-            imageUrl = imageUrl,
-            mediaVersionKey = mediaVersionKey,
-            targetWidthPx = targetWidthPx,
-            targetHeightPx = targetHeightPx,
-        )
-    }
-    var state by remember(request.cacheKey) {
-        val cached = SpeciesThumbnailLoader.peek(request)
-        mutableStateOf(
-            when {
-                imageUrl.isNullOrBlank() -> SpeciesThumbnailLoadResult(SpeciesThumbnailStatus.MISSING)
-                cached != null -> SpeciesThumbnailLoadResult(SpeciesThumbnailStatus.READY, cached)
-                else -> SpeciesThumbnailLoadResult(SpeciesThumbnailStatus.LOADING)
-            },
-        )
-    }
-    LaunchedEffect(request.cacheKey) {
-        if (imageUrl.isNullOrBlank()) {
-            state = SpeciesThumbnailLoadResult(SpeciesThumbnailStatus.MISSING)
-            return@LaunchedEffect
+    val count = SpeciesR2.count(draft.text)
+    val match = SpeciesR2.exact(draft.text)
+    val allowed = SpeciesR2.manual(draft.text) != null && draft.composition == null
+    Column(Modifier.fillMaxWidth().padding(vertical = u * 15).glass(u,false).padding(u * 16),
+        verticalArrangement = Arrangement.spacedBy(u * 14)) {
+        Label("鱼种名称（选填）",u * 17)
+        PickerField(draft,"输入当地叫法或鱼名",u,ImeAction.Done,Modifier.fillMaxWidth()
+            .heightIn(min = 52.dp).glass(u,true).padding(horizontal = u * 12)
+            .testTag("species-manual").focusRequester(requester),change) {
+            if (allowed && count > 0) submit()
         }
-        if (state.status == SpeciesThumbnailStatus.READY && state.bitmap != null) return@LaunchedEffect
-        state = SpeciesThumbnailLoader.load(request)
-    }
-
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0x14227877)),
-        contentAlignment = Alignment.Center,
-    ) {
-        when (state.status) {
-            SpeciesThumbnailStatus.READY -> {
-                val bmp = state.bitmap
-                if (bmp != null && !bmp.isRecycled) {
-                    Image(
-                        bitmap = bmp.asImageBitmap(),
-                        contentDescription = "${speciesName}照片",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.BrokenImage,
-                        contentDescription = "图片暂不可用",
-                        tint = MutedInk.copy(alpha = 0.7f),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-            SpeciesThumbnailStatus.LOADING -> {
-                Box(Modifier.fillMaxSize().background(Color(0x1A227877)))
-            }
-            SpeciesThumbnailStatus.MISSING -> {
-                Icon(
-                    imageVector = Icons.Rounded.Image,
-                    contentDescription = "暂无物种图片",
-                    tint = MutedInk.copy(alpha = 0.55f),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            SpeciesThumbnailStatus.FAILED -> {
-                Icon(
-                    imageVector = Icons.Rounded.BrokenImage,
-                    contentDescription = "图片加载失败",
-                    tint = MutedInk.copy(alpha = 0.65f),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+        Label("$count / 20",u * 14,Modifier.align(Alignment.End))
+        Text(when {
+            count > 20 -> "请将名称缩短到 20 个字以内。"
+            SpeciesR2.manual(draft.text) == null -> "请使用单行名称。"
+            match != null -> "已匹配标准鱼种「${match.nameCn}」。"
+            count == 0 -> "不确定鱼种？可先留空，之后再补充。"
+            else -> "此名称仅用于本条记录，之后仍可修改。"
+        },color = if (allowed) ink else Color(0xFF983C24),fontSize = (u.value * 14).sp)
+        Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(u * 14))
+            .background(Brush.linearGradient(listOf(Color(0xFF008E7C),Color(0xFF026860))),alpha = if (allowed) 1f else .4f)
+            .clickable(enabled = allowed) { submit() },contentAlignment = Alignment.Center) {
+            Label(when {
+                count == 0 -> "暂不填鱼种"
+                match != null -> "使用${match.nameCn}"
+                else -> "使用这个名称"
+            },u * 16,jadeColor = Color.White)
         }
-    }
-}
-
-@Composable
-private fun SelectedMark(modifier: Modifier = Modifier) {
-    Box(modifier.size(20.dp).clip(CircleShape).background(WaterTeal), contentAlignment = Alignment.Center) {
-        Icon(Icons.Rounded.Check, contentDescription = "已选择", tint = Color.White, modifier = Modifier.size(14.dp))
+        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { back() },contentAlignment = Alignment.Center) {
+            Label("取消",u * 15,jadeColor = jade)
+        }
     }
 }
