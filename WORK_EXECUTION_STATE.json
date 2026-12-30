@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "967a4b9a7cc41473e7bc40bf12484d59de9c6338",
-  "checkpoint_updated_at": "2026-12-30T08:18:43Z",
+  "source_sha": "a99597cd302e62377fc2c31ed6b9458eb540e044",
+  "checkpoint_updated_at": "2026-12-30T08:25:28Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "967a4b9a7cc41473e7bc40bf12484d59de9c6338",
+    "exact_head": "a99597cd302e62377fc2c31ed6b9458eb540e044",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,14 @@
     }
   ],
   "evidence": {
+    "R28_B1_M1": {
+      "revision": "a99597cd302e62377fc2c31ed6b9458eb540e044",
+      "base": "ab839489442af9991ccba8607c054419a7d02e4a",
+      "contract": "Yujian_Visual_QA@7c7ee5e159c5916cef74a0a411b4fbcc3488c9b0/R28_B1_IMMERSIVE",
+      "tier": "A",
+      "result": "Independent solver only. 24/24 frozen JS vectors matched Kotlin output. Targeted projection, EXIF, immersive framing and legacy photo contracts passed.",
+      "limitations": "No new production caller in this batch. R28 B.1 screen and ordinary-device validation still pending. Original stops unchanged."
+    },
     "TIME_R2": {
       "revision": "967a4b9a7cc41473e7bc40bf12484d59de9c6338",
       "base": "19db01428c072f75f5ec41ff28357bcb4a1403de",
