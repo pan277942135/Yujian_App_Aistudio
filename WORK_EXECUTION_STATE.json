@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "5e696fba5d91f68b306ea2c4b8f915952c5122b2",
-  "checkpoint_updated_at": "2026-12-30T03:52:14Z",
+  "source_sha": "f3b47e8726ae0ccf9738adde11ab38a7b9f7a794",
+  "checkpoint_updated_at": "2026-12-30T06:37:06Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "5e696fba5d91f68b306ea2c4b8f915952c5122b2",
+    "exact_head": "f3b47e8726ae0ccf9738adde11ab38a7b9f7a794",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,19 @@
     }
   ],
   "evidence": {
+    "CAPTURE_R27_LIFE_R1_RECOVERY_2R": {
+      "revision": "f3b47e8726ae0ccf9738adde11ab38a7b9f7a794",
+      "base": "99ab0a9d0bc27fc7873c630a91e27a3eb72de432",
+      "contract": "Yujian_Visual_QA@12115aaa643ce0e9679bc1f216d9c0280710553d/CAPTURE_R27_LIFE_R1",
+      "tier": "C",
+      "decision": "PENDING_EVIDENCE",
+      "plan_sha256": "efcf477ec1cf8ce384f03b9f6679c0058888c3e0ae737fa4a0c1e479788cd688",
+      "verified_patch_sha256": "97afa620d148250962bf18d088eedcd95552ed463a8dd77dce0822928f70f8fe",
+      "ordinary_debug_sha256": "c098ef3918d1d37e72fc9c300e86ba19b4ab3586ac4bf4aea812b4d0ffa59859",
+      "authorization": "Owner requested Main push after reviewing the two focused repair results. Visual acceptance remains pending. No release.",
+      "verification": "Two additional candidates, 35/35 and 37/37 targeted unit tests. Four API 36 ordinary gallery journeys reached result handoff. Final grass carp and proxy mandarin fish net displacements measured 149.02 and 120.57 px. The latter turned 81.22 degrees.",
+      "limitations": "Frame presentation mapping and the 2 px limit, return mesh margins, mouth exclusion, matched enhancement replay, original mandarin image and Huawei device remain unverified. Preserve historical ROUTE 3 + 1 and the first additional failure. Both authorized candidates exercised. Evidence only on the second candidate. Other stops unchanged."
+    },
     "HOME_GLASS_FIX_R2_FINAL": {
       "revision": "5e696fba5d91f68b306ea2c4b8f915952c5122b2",
       "base": "542f10f07937c859f908d0decac58d8503796c1f",
