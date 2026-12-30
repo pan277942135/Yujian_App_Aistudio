@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "2eba43d363d6d134454466b3ee189ba878ece132",
-  "checkpoint_updated_at": "2026-12-30T03:05:05Z",
+  "source_sha": "5e696fba5d91f68b306ea2c4b8f915952c5122b2",
+  "checkpoint_updated_at": "2026-12-30T03:52:14Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "2eba43d363d6d134454466b3ee189ba878ece132",
+    "exact_head": "5e696fba5d91f68b306ea2c4b8f915952c5122b2",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,20 @@
     }
   ],
   "evidence": {
+    "HOME_GLASS_FIX_R2_FINAL": {
+      "revision": "5e696fba5d91f68b306ea2c4b8f915952c5122b2",
+      "base": "542f10f07937c859f908d0decac58d8503796c1f",
+      "contract": "Yujian_Visual_QA@21a6193ef58108f8f43208a59be3296305026d06/HOME_GLASS_FIX_R2/Contract.md",
+      "tier": "B/C",
+      "verification": "SCOPED_PASS. Round 1 11/12. Fixed metric and unit contrast, round 2 12/12 including retained unaffected evidence. 280 targeted app unit tests passed per candidate.",
+      "plan_sha256": "bddc805596ed907d0ffa651626e81be6f9ccaeccad5617cc09afa52958665782",
+      "ordinary_debug_sha256": "c3ceb6d89e304492816272f6a6adccd8d369b9f4672b3518b879fc34c1e12c33",
+      "first_debug_sha256": "d5973128ab6f756d40ab6984be3b65d2bbb32a593b5927bed12947e3403cafff",
+      "verified_patch_sha256": "27bb06a2dbd64d82be5459397b76d591c785eb368cb199ea24465304eed81388",
+      "device": "API 36 AGSL and API 30 Canvas. Main D ordinary entry confirmed on final APK. Four input samples on API 36 and a separate local record on API 30.",
+      "measurement": "D top edge Y 240.107, red minus blue 26.256. 24 measured profiles. Four fixture text fields worst 4.9895. Canvas metric and unit minimum 6.154. Same-plan offscreen timeout and recovery verified in isolated Debug.",
+      "limitations": "Visible arc only. No claim on occluded highlights, handset, subjective approval, full regression or release. Prior stops and counters unchanged."
+    },
     "VISUAL_DEV_V1_1": {
       "revision": "2eba43d363d6d134454466b3ee189ba878ece132",
       "tool": "tools/visual_dev/README.md",
