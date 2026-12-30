@@ -7,6 +7,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FlowFishTest {
+    @Test fun levelFishReservesTravelWithoutBackingUpInEitherDirection() {
+        val body = Rect(160f, 350f, 560f, 450f)
+        for (sign in listOf(-1f, 1f)) {
+            val path = requireNotNull(Swim.orient(body, 720f, 1190f, "center", 7280f,
+                Offset(sign, 0f), 28f, 0f).first)
+            val departure = path.frame(body, 4720f, 0f)
+            assertEquals(body.center.x, departure.center.x, .001f)
+            assertEquals(1f, departure.scale, .001f)
+            assertTrue(sign * (path.frame(body, 7280f, 0f).center.x - body.center.x) >= .05f * 720f)
+        }
+    }
+
     @Test fun chooseLargestCommonGridAndRoundTripPixelCenters() {
         val edge=requireNotNull(FishWorkGrid.choose(1000,380,24f))
         assertFalse(edge.scaled)

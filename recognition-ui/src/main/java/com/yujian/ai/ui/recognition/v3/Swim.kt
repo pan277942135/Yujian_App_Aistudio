@@ -414,9 +414,15 @@ internal class Swim private constructor(
             for (factor in floatArrayOf(1f,.75f,.5f,.35f,.25f))
             for (pad in pads) for (laneChoice in lanes) for (gain in floatArrayOf(1f,.8f))
             for (settle in floatArrayOf(820f,620f,420f,220f)) {
-                val travel=max(.055f*width,desired*factor)
-                val bend=.92f*travel/16f
+                val requested=max(.055f*width,desired*factor)
                 val envelope=hypot(source.width*.5f+pad,source.height*.5f+pad)+.061f*length*gain
+                // An already level fish needs no run-up. Reserve the padded body
+                // at its source before allocating forward space in either direction.
+                val forwardRoom=if (sign>0f) inner.right-source.center.x else source.center.x-inner.left
+                val available=forwardRoom-envelope*baseScale-1.01f
+                val travel=if (turn==0f && laneChoice==lane && available>=.055f*width)
+                    min(requested,available) else requested
+                val bend=.92f*travel/16f
                 val room=min((inner.width-travel)*.5f,inner.height*.5f-bend)-1.01f
                 val scale=min(baseScale,room/envelope)
                 if (scale<=0f || scale<baseScale*.25f) continue
