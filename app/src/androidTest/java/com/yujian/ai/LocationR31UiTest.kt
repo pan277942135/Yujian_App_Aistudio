@@ -74,6 +74,12 @@ class LocationR31UiTest {
                 frame.recycle()
                 shown
             }
+            rule.waitForIdle()
+            val node = rule.onNodeWithTag("location-first-use").fetchSemanticsNode()
+            val center = node.boundsInWindow.center.y
+            val root = node.layoutInfo.coordinates
+            val pos = root.localToScreen(androidx.compose.ui.geometry.Offset.Zero)
+            android.util.Log.i("LocationCard", "window=$center screenOrigin=$pos bounds=" + node.boundsInWindow)
             val image = automation.takeScreenshot()
             File(rule.activity.cacheDir, "loc31-03.png").outputStream().use {
                 check(image.compress(Bitmap.CompressFormat.PNG, 100, it))

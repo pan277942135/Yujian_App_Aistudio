@@ -499,7 +499,7 @@ fun RecognitionResultScreen(
         val permission = LocationPermissionInspector.resolve(context)
         val ticket = requests.begin(automatic, preferences.getAutoFillMode(placeOwner), permission)
         if (ticket == null) {
-            if (!automatic) locationError = if (permission.hasAnyGrant) "系统定位已关闭，可搜索或手动填写。" else "未授权，可搜索或手动填写。"
+            if (!automatic) locationError = if (permission.hasAnyGrant) "系统定位已关闭，可搜索或手动填写。" else "未授权，可搜索或手动填写，也可在系统设置中开启位置权限。"
             return
         }
         resolvingLocation = true
@@ -560,7 +560,6 @@ fun RecognitionResultScreen(
         val state = LocationPermissionInspector.resolve(context, context as? android.app.Activity, preferences)
         when {
             state.hasAnyGrant -> resolveCurrentLocation(action, places)
-            state.permanentlyDenied -> locationError = "未授权，可在系统设置中开启位置权限。"
             else -> {
                 pendingPlaces = places
                 pendingLocation = action

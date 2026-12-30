@@ -251,22 +251,16 @@ object LocationPermissionInspector {
             PackageManager.PERMISSION_GRANTED
         val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
-        val granted = fine || coarse
         val servicesEnabled = isLocationServicesEnabled(context)
         val askedBefore = ownerPrefs.wasPermissionAsked()
-        val rationale = activity?.let {
-            !granted && (
-                it.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) ||
-                    it.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)
-                )
-        } == true
-        val permanentlyDenied = !granted && askedBefore && activity != null && !rationale
+        // An expired one-time grant has the same rationale signal as "don't ask again".
+        // Allow a fresh explicit request and let the system decide whether to prompt.
         return evaluateStatus(
             fineGranted = fine,
             coarseGranted = coarse,
             servicesEnabled = servicesEnabled,
             askedBefore = askedBefore,
-            permanentlyDenied = permanentlyDenied,
+            permanentlyDenied = false,
             apiLevel = apiLevel,
         )
     }

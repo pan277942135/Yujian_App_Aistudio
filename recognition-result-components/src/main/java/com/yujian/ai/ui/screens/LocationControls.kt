@@ -13,6 +13,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -114,13 +117,27 @@ fun LocationFirstUseDialog(place: String, choose: (Boolean) -> Unit) {
         SideEffect { window?.setDimAmount(0f) }
         val appear = remember { Animatable(0f) }
         LaunchedEffect(Unit) { appear.animateTo(1f, tween(240)) }
-        BoxWithConstraints(Modifier.fillMaxSize().background(Color(0x78032226))
+        var windowTop by remember { mutableFloatStateOf(0f) }
+        BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned {
+            val origin = it.positionOnScreen().y
+            if (origin.isFinite()) windowTop = origin
+        }.background(Color(0x78032226))
             .clickable(remember { MutableInteractionSource() }, indication = null) { choose(false) },
             contentAlignment = Alignment.Center) {
-            val lift = if (maxHeight >= 540.dp) maxHeight * .046f else 0.dp
+            val safe = WindowInsets.safeDrawing
             val shape = RoundedCornerShape(24.dp)
-            Column(Modifier.fillMaxWidth(.88f).windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(bottom = lift * 2).graphicsLayer {
+            Column(Modifier.fillMaxWidth(.88f).windowInsetsPadding(safe.only(WindowInsetsSides.Horizontal))
+                .layout { measurable, constraints ->
+                    // The frozen center is relative to the full dialog window.
+                    // Insets constrain placement without shifting that center.
+                    val height = constraints.maxHeight
+                    val top = safe.getTop(this).coerceAtMost(height)
+                    val bottom = (height - safe.getBottom(this)).coerceAtLeast(top)
+                    val card = measurable.measure(constraints.copy(minHeight = 0, maxHeight = bottom - top))
+                    val center = if (height >= 540.dp.roundToPx()) height * (361f / 795f) - windowTop else height / 2f
+                    val y = (center - card.height / 2f + .5f).toInt().coerceIn(top, bottom - card.height)
+                    layout(card.width, height) { card.placeRelative(0, y) }
+                }.graphicsLayer {
                     alpha = appear.value
                     scaleX = .95f + .05f*appear.value
                     scaleY = scaleX
