@@ -119,6 +119,7 @@ data class PhotoDisplayPlan(
     val cornerRadiusPx: Float,
     val framingReason: String,
     val planId: String,
+    val immersive: ImmersiveWindow? = null,
 ) {
     val heroAspect: Float
         get() = heroRect.width / heroRect.height.coerceAtLeast(1f)
@@ -147,7 +148,7 @@ data class PhotoDisplayPlan(
 
     /** Stage-independent composition contract: exact normalized crop + hero aspect. */
     fun canonicalComposition(): PhotoCompositionSpec = PhotoCompositionSpec(
-        heroAspect = heroAspect,
+        heroAspect = heroAspect, immersive = immersive,
         cropNorm = normalizedCropRectOrNull() ?: Rect(0f, 0f, 1f, 1f),
     )
 
@@ -169,6 +170,7 @@ data class PhotoDisplayPlan(
 data class PhotoCompositionSpec(
     val heroAspect: Float,
     val cropNorm: Rect,
+    val immersive: ImmersiveWindow? = null,
 ) {
     val isValid: Boolean
         get() = heroAspect.isFinite() && heroAspect > 0.05f && heroAspect < 20f &&
@@ -394,6 +396,7 @@ object PhotoDisplayPlanner {
         canonical: PhotoCompositionSpec,
     ): PhotoDisplayPlan? {
         if (!canonical.isValid) return null
+        canonical.immersive?.let { window -> return window.takeIf { it.valid() }?.project(request) }
         val exifEnum = exifToPlannerEnum(request.exifOrientation)
         val rawW = request.uprightWidthPx.coerceAtLeast(1)
         val rawH = request.uprightHeightPx.coerceAtLeast(1)
@@ -466,7 +469,7 @@ object PhotoDisplayPlanner {
             box.x1 >= 0f && box.y1 >= 0f && box.x2 <= 1f && box.y2 <= 1f &&
             box.width > 0.005f && box.height > 0.005f
 
-    private fun orientNormBox(
+    internal fun orientNormBox(
         norm: Rect,
         exifEnum: PhotoExifOrientation,
         boundsInRawExifSpace: Boolean,
