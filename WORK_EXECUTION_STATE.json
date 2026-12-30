@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "eedcf57aba4c80d4bc3a49930db2dc77d20853da",
-  "checkpoint_updated_at": "2026-12-30T08:56:38Z",
+  "source_sha": "6da05cc918e488e9e849e22e8e9ae70252bd0191",
+  "checkpoint_updated_at": "2026-12-30T09:08:16Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "eedcf57aba4c80d4bc3a49930db2dc77d20853da",
+    "exact_head": "6da05cc918e488e9e849e22e8e9ae70252bd0191",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,30 @@
     }
   ],
   "evidence": {
+    "CAPTURE_R27_DUAL_FRAME_R1": {
+      "revision": "6da05cc918e488e9e849e22e8e9ae70252bd0191",
+      "base": "eb196e57fe6c3ed85534a3967d17354fb1206d16",
+      "contract": "Yujian_Visual_QA@1fe9f35fd7da6ea3a96ef50a0d7f70416200a224/CAPTURE_R27_DUAL_FRAME_R1",
+      "decision": "FIX_SCOPE",
+      "remaining": 2,
+      "scope": "Before T0 only. R28 projection, sealed motion, shutter, leap, clocks unchanged.",
+      "host": "32 reference vectors and 4096 offline invariants. Red 420 vs 373.8 then 51 targeted JVM tests green.",
+      "candidate_apk_sha256": "5d8a1d6f08f6c99bf96c4e05ac9e0dc011b76384e3212bc2c6957d420fc15dbd",
+      "device": "API36. Derived portrait 39.6px both sides at width 720, matched photo tracks within one pixel. Pixel-equivalent tall 0.466px total shortage. Width caps 89/90/92 percent. R28 A target matched. Private index dual_r1/index-private.json.",
+      "cases": {
+        "D1": "3:4 derived input via camera gallery matched width, drift and release. Independent gallery only on empty home. Existing isolated guest records preserved.",
+        "D2": "PASS",
+        "D3": "Near, landscape, square and extreme real inputs covered. Missing paired H no-contour route with both modes.",
+        "D4": "FAIL",
+        "D5": "Same candidate repeat retained. SurfaceFlinger backpressure and variable scene. No reliable attribution of extra intervals.",
+        "D6": "R28 A plan comparison and single save captured. Real back unavailable. Saved cache declined on detail, geometry matched via fallback."
+      },
+      "prior": "R28_B1, R27 motion, NIGHT_1229 and release restrictions retained.",
+      "scope_exception": "D4 FAIL. Isolated abort on system back during recognition preparation. ART asserted pending LeftCompositionCancellationException while resolving fields inside FishScanRevealScene. Root cause not confirmed. Cancellation, inference and old stop state outside the framing-only edit. Two retests retained.",
+      "instrumentation": "FlowR2MainEdgeTest outsideOnly: 40 samples no inward bleed. 5 extra EXIF tests. AVD freeze vs upright JPEG six matched features zero translation.",
+      "performance": "4410/4460/4490 merged P95(ms) before 404.93, candidate 301.62, repeat 355.05. 3T exceedances 15,16,14. Different randomized environments, unapproved.",
+      "rotation": "One T0, portrait FILL to landscape FRAME. No duplicate inference observed. Device restored."
+    },
     "R28_B1_IMPORTS": {
       "revision": "eedcf57aba4c80d4bc3a49930db2dc77d20853da",
       "base": "48f134e0335d49121c6b07cf04128986db21da2a",
