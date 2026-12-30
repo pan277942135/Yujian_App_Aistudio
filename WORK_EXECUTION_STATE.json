@@ -4,15 +4,15 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "0f33cf2e1c951d3267875c67b9aff3ebdec188cf",
+  "control_plane_revision": "0b652e55e8071fc0b58110c1327081be97ca7049",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "0f33cf2e1c951d3267875c67b9aff3ebdec188cf",
-  "checkpoint_updated_at": "2026-12-30T02:11:24Z",
+  "source_sha": "0b652e55e8071fc0b58110c1327081be97ca7049",
+  "checkpoint_updated_at": "2026-12-30T02:37:44Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "0f33cf2e1c951d3267875c67b9aff3ebdec188cf",
+    "exact_head": "0b652e55e8071fc0b58110c1327081be97ca7049",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,15 @@
     }
   ],
   "evidence": {
+    "VISUAL_DEV_V1": {
+      "revision": "0b652e55e8071fc0b58110c1327081be97ca7049",
+      "tool": "tools/visual_dev/README.md",
+      "brief": "tools/visual_dev/START.md",
+      "scope": "Host toolkit, isolated debug export template and V1.0 guidance only. No app, device or prior decision changes.",
+      "host_checks": "14 Python tests including FFmpeg, production source staging fixture and separate mock browser receipt check",
+      "android_bridge": "NOT_RUN_INFRA_UNAVAILABLE",
+      "human_required": true
+    },
     "PRECISE_ACCEPTANCE_V1": {
       "policy": "harness/FAST_DEVELOPMENT.md",
       "revision": "0f33cf2e1c951d3267875c67b9aff3ebdec188cf",
