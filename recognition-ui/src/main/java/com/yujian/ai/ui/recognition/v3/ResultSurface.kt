@@ -196,6 +196,25 @@ fun Modifier.savePress(accepted: Boolean): Modifier {
 
 fun captureDisplayTime(epoch: Long) = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(Date(epoch))
 
+// Child recomposition can precede the parent's echo of an IME edit.
+// Only an actual change of the parent text may replace local selection/composition.
+@Composable
+private fun rememberResultStory(fields: ResultFields): androidx.compose.runtime.MutableState<TextFieldValue> {
+    val editor = rememberSaveable(fields.photoIdentity, fields.photoVersion, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(fields.story))
+    }
+    var parentText by rememberSaveable(fields.photoIdentity, fields.photoVersion) {
+        mutableStateOf(fields.story)
+    }
+    if (parentText != fields.story) {
+        parentText = fields.story
+        if (editor.value.text != fields.story) {
+            editor.value = TextFieldValue(fields.story, TextRange(fields.story.length))
+        }
+    }
+    return editor
+}
+
 /**
  * Responsive Aqua Glass Result surface measured identically before H and after O.
  * All rows flow dynamically beneath the variable-height Hero so keyboard, long text,
@@ -344,9 +363,7 @@ fun ResultSurface(
                         GlassNote(Modifier.padding(horizontal = laneWidth*.05f)
                             .editorBounds(ResultEditor.NOTE).track(t.note,5).field("note",t.note),
                             if (enabled) actions?.voice else null,true) {
-                            var story by rememberSaveable(fields.photoIdentity,fields.photoVersion,
-                                stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(fields.story)) }
-                            if (story.text != fields.story) story = TextFieldValue(fields.story,TextRange(fields.story.length))
+                            var story by rememberResultStory(fields)
                             BasicTextField(story,{ proposed ->
                                 val accepted = limitStoryEdit(story,proposed)
                                 if (accepted.text != proposed.text) actions?.storyOverflow?.invoke()
@@ -716,13 +733,7 @@ fun ResultSurface(
                                 .padding(horizontal = 12.dp, vertical = 12.dp),
                             contentAlignment = Alignment.TopStart,
                         ) {
-                            var storyEdit by rememberSaveable(
-                                fields.photoIdentity, fields.photoVersion, stateSaver = TextFieldValue.Saver,
-                            ) { mutableStateOf(TextFieldValue(fields.story)) }
-                            if (storyEdit.text != fields.story) {
-                                // External restore or dictation starts a new composition.
-                                storyEdit = TextFieldValue(fields.story, TextRange(fields.story.length))
-                            }
+                            var storyEdit by rememberResultStory(fields)
                             BasicTextField(
                                 value = storyEdit,
                                 onValueChange = { proposed ->
