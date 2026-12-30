@@ -145,8 +145,21 @@ object FishRealmRuntime {
         referenceWidth: Int = REFERENCE_W,
         referenceHeight: Int = REFERENCE_H,
         reduceMotion: Boolean = false,
+    ): LockedScene? = selectScene(context, attemptId, nowMs, referenceWidth, referenceHeight, reduceMotion, null)
+
+    // Rebuilding a single existing record must never replace the foreground scan.
+    internal suspend fun recoveryScene(context: Context, attemptId: String, nowMs: Long,
+                                       width: Int, height: Int): LockedScene? {
+        if (!com.yujian.ai.ui.recognition.v3.V131.presentation) return null
+        val config = com.yujian.ai.ui.recognition.v3.V131Options()
+        return selectScene(context, attemptId, nowMs, width, height, false, config)
+    }
+
+    private suspend fun selectScene(context: Context, attemptId: String, nowMs: Long,
+        referenceWidth: Int, referenceHeight: Int, reduceMotion: Boolean,
+        recovery: com.yujian.ai.ui.recognition.v3.V131Options?
     ): LockedScene? = mutex.withLock {
-        lockedFor(attemptId)?.let { return@withLock it }
+        if (recovery == null) lockedFor(attemptId)?.let { return@withLock it }
 
         val catalog = catalog(context) ?: run {
             Log.w(TAG, "V32_SCENE_UNAVAILABLE reason=CATALOG_UNAVAILABLE attempt=$attemptId")
@@ -158,7 +171,7 @@ object FishRealmRuntime {
         val options = option.orEmpty().split(':')
         val request = if (RealmPairs.active) option?.substringBefore(':') else option
         val paired = RealmPairs.active && request !in setOf("shallows", "deep")
-        val ordinary = paired && !reduceMotion && com.yujian.ai.ui.recognition.v3.V131.enabled(attemptId)
+        val ordinary = paired && !reduceMotion && (recovery?.enabled ?: com.yujian.ai.ui.recognition.v3.V131.enabled(attemptId))
         val duration = RealmPairs.duration(options.getOrNull(3)?.toIntOrNull(), paired, ordinary)
         val modern = ordinary && duration == 7800
         val brookReady = paired && (request==RealmPairs.brook.scene.id || !modern && request=="auto") &&
@@ -235,6 +248,7 @@ object FishRealmRuntime {
             lockedAtMs = nowMs,
             forced = forcedId != null,
         )
+        if (recovery != null) return@withLock if (modern) locked.copy(material = recovery.token) else null
         lastLocked = locked
         synchronized(lockedByAttempt) {
             lockedByAttempt[attemptId] = locked

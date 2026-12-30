@@ -201,6 +201,16 @@ class GuestCatchRepository internal constructor(
         throw IOException("游客档案回读失败")
     }
 
+    /** Read-only access for an explicit, single-record local rebuild. No save or upload. */
+    suspend fun verifiedPhoto(record: RemoteCatch): File = withContext(Dispatchers.IO) {
+        val current = readCatches().single { it.id == record.id }
+        require(current.clientRecordId == record.clientRecordId && current.imageUrl == record.imageUrl)
+        val rows = JSONArray(preferences.getString(KEY_RECORDS, "[]") ?: "[]")
+        val item = (0 until rows.length()).map { rows.getJSONObject(it) }.single { it.getString("id") == current.id }
+        checkPhoto(item, current)
+        File(current.imageUrl)
+    }
+
     private fun checkPhoto(item: JSONObject, record: RemoteCatch) {
         val file = File(record.imageUrl)
         require(file.absoluteFile.parentFile == imageDirectory.absoluteFile && file.nameWithoutExtension == record.id)
