@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "836682193d558cb4d832ef2b58babab947a21a5d",
-  "checkpoint_updated_at": "2026-12-30T08:46:51Z",
+  "source_sha": "eedcf57aba4c80d4bc3a49930db2dc77d20853da",
+  "checkpoint_updated_at": "2026-12-30T08:56:38Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "836682193d558cb4d832ef2b58babab947a21a5d",
+    "exact_head": "eedcf57aba4c80d4bc3a49930db2dc77d20853da",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,15 @@
     }
   ],
   "evidence": {
+    "R28_B1_IMPORTS": {
+      "revision": "eedcf57aba4c80d4bc3a49930db2dc77d20853da",
+      "base": "48f134e0335d49121c6b07cf04128986db21da2a",
+      "scope": "R28 import declarations only. No expression or ABI change. Explicit public symbols to resolve Android CI 52714790833 module validator. Prior evidence and limitations retained.",
+      "checks": [
+        "verify_android_module_boundaries",
+        "app:compileDebugKotlin"
+      ]
+    },
     "R28_B1_IMMERSIVE": {
       "revision": "836682193d558cb4d832ef2b58babab947a21a5d",
       "base": "625ceb0f1ad1b7f518d2c50e531a032f2fb96d5a",
