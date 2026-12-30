@@ -150,6 +150,7 @@ data class ResultFields(
     val photoVersion: Long = 0L,
     val exifOrientation: Int = 1,
     val protectedSubject: ProtectedSubjectGeometry? = null,
+    val timeRevision: Int = 0,
 )
 
 data class ResultEdits(
@@ -538,6 +539,13 @@ fun ResultSurface(
 
                             if (showTime) {
                                 Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 10.dp).background(line))
+                                val refill = remember { Animatable(1f) }
+                                LaunchedEffect(fields.timeRevision) {
+                                    if (fields.timeRevision > 0 && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                                        refill.snapTo(0f)
+                                        refill.animateTo(1f, tween(1500))
+                                    }
+                                }
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
@@ -545,13 +553,22 @@ fun ResultSurface(
                                         .minimumInteractiveComponentSize()
                                         .heightIn(min = 56.dp)
                                         .clip(RoundedCornerShape(8.dp))
+                                        .drawBehind {
+                                            val t = refill.value
+                                            val glow = if (t < .25f) t * 4f else (1f - t) / .75f
+                                            if (glow > 0f) drawRect(Color(0xffffe597).copy(alpha = .44f * glow))
+                                        }
                                         .tap("编辑钓获时间") { actions?.date?.invoke() }
                                         .padding(vertical = 10.dp)
                                         .testTag("result-time"),
                                     verticalArrangement = Arrangement.spacedBy(3.dp),
                                 ) {
                                     Text(
-                                        modifier = Modifier.field("time", t.location),
+                                        modifier = Modifier.field("time", t.location).graphicsLayer {
+                                            val reveal = ((refill.value * 1500 - 170) / 260).coerceIn(0f, 1f)
+                                            alpha = .25f + .75f * reveal
+                                            translationY = 5.dp.toPx() * (1 - reveal)
+                                        },
                                 text = fields.time,
                                         color = ink,
                                         fontSize = 14.sp,

@@ -3,8 +3,6 @@
 package com.yujian.ai.ui.recorddetail
 
 import com.yujian.ai.ui.feedback.*
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -31,6 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Icon
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.yujian.ai.ui.screens.CatchTimeSheet
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.window.Dialog
@@ -67,7 +67,6 @@ import com.yujian.ai.ui.designsystem.color.YuJianColors
 import com.yujian.ai.ui.designsystem.typography.YuJianTypography
 import com.yujian.ai.ui.recognition.result.SpeciesSelectorEntryContext
 import com.yujian.ai.ui.screens.RecognitionSpeciesSelectorScreen
-import java.util.Calendar
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 
@@ -142,7 +141,6 @@ fun rememberRecordEditor(
     var speciesName by remember(record.id) { mutableStateOf(record.speciesName.ifBlank { ManualSpeciesName }) }
     var length by remember(record.id) { mutableStateOf(record.lengthCm?.toString().orEmpty()) }
     var weight by remember(record.id) { mutableStateOf(record.weightKg?.toString().orEmpty()) }
-    var capturedAt by remember(record.id) { mutableStateOf(record.capturedAt) }
     var location by remember(record.id) { mutableStateOf(record.location.orEmpty()) }
     var story by remember(record.id) { mutableStateOf(record.story.orEmpty()) }
     var speciesSelectorVisible by remember { mutableStateOf(false) }
@@ -161,6 +159,10 @@ fun rememberRecordEditor(
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val places = remember(context) { com.yujian.ai.privacy.OwnerLocationPreferences(context) }
     val placeOwner = remember(record.id) { places.currentOwnerKey() }
+    val timeSession = "$placeOwner|${record.id}|${record.clientRecordId}|${record.imageUrl}"
+    var capturedAt by rememberSaveable(timeSession) { mutableStateOf(record.capturedAt) }
+    var timeVisible by rememberSaveable(timeSession) { mutableStateOf(false) }
+    var initialHandled by rememberSaveable(timeSession, initialTarget) { mutableStateOf(false) }
     var selectedPlace by remember(record.id, placeOwner) {
         mutableStateOf<com.yujian.ai.ui.recognition.result.RecognitionPlace?>(null)
     }
@@ -231,37 +233,27 @@ fun rememberRecordEditor(
     }
 
     val openTimePicker: () -> Unit = {
-        pad = null
-        keyboard?.hide()
-        val initialTime = FishRecordEditTime.calendar(capturedAt)
-        val zone = FishRecordEditTime.presentation(capturedAt)?.timeZoneLabel.orEmpty()
-        session.dialog = DatePickerDialog(
-            context,
-            { _, year, month, day ->
-                session.dialog = TimePickerDialog(
-                    context,
-                    { _, hour, minute ->
-                        FishRecordEditTime.withDateAndTime(
-                            originalValue = capturedAt,
-                            year = year,
-                            month = month,
-                            dayOfMonth = day,
-                            hourOfDay = hour,
-                            minute = minute,
-                        )?.let { if (session.live) capturedAt = it }
-                    },
-                    initialTime.get(Calendar.HOUR_OF_DAY),
-                    initialTime.get(Calendar.MINUTE),
-                    true,
-                ).apply { show(); if (zone.isNotBlank()) getButton(android.content.DialogInterface.BUTTON_POSITIVE).text = "确定 · $zone" }
-            },
-            initialTime.get(Calendar.YEAR),
-            initialTime.get(Calendar.MONTH),
-            initialTime.get(Calendar.DAY_OF_MONTH),
-        ).apply { show(); if (zone.isNotBlank()) getButton(android.content.DialogInterface.BUTTON_POSITIVE).text = "确定 · $zone" }
+        if (session.live && !saving && !timeVisible && places.currentOwnerKey() == placeOwner) {
+            hide()
+            timeVisible = true
+        }
     }
-
-    BackHandler(enabled = !speciesSelectorVisible && !discardConfirm && !locationDialog) {
+    if (timeVisible) {
+        val calendar = remember(capturedAt) { FishRecordEditTime.calendar(capturedAt) }
+        val stored = calendar.timeInMillis.takeIf { FishRecordEditTime.presentation(capturedAt) != null }
+        CatchTimeSheet(timeSession, stored, null, calendar.timeZone,
+            onDismiss = { timeVisible = false },
+            onConfirm = { epoch ->
+                if (session.live && timeVisible && !saving && places.currentOwnerKey() == placeOwner && epoch != stored) {
+                    val value = com.yujian.ai.ui.screens.CatchMinute.from(epoch, calendar.timeZone)
+                    val updated = FishRecordEditTime.withDateAndTime(capturedAt, value.year, value.month - 1,
+                        value.day, value.hour, value.minute)
+                    if (updated != null) capturedAt = updated
+                }
+                timeVisible = false
+            })
+    }
+    BackHandler(enabled = !timeVisible && !speciesSelectorVisible && !discardConfirm && !locationDialog) {
         if (pad != null || storyFocused || imeVisible || focusStory) hide() else requestDismiss()
     }
     val choose: (CatchEditTarget) -> Unit = { target ->
@@ -277,7 +269,10 @@ fun rememberRecordEditor(
         }
     }
     LaunchedEffect(record.id, initialTarget) {
-        if (initialTarget != CatchEditTarget.STORY && initialTarget != CatchEditTarget.ALL) choose(initialTarget)
+        if (!initialHandled && initialTarget != CatchEditTarget.STORY && initialTarget != CatchEditTarget.ALL) {
+            initialHandled = true
+            choose(initialTarget)
+        }
     }
     if (speciesSelectorVisible) {
         Dialog(
@@ -417,7 +412,6 @@ fun rememberRecordEditor(
 internal class EditLifetime {
     var live = true
         private set
-    var dialog: android.app.Dialog? = null
     private var submitted: Long? = null
     fun begin(now: Long = android.os.SystemClock.uptimeMillis()): Boolean {
         if (!live || submitted?.let { now - it < 250 } == true) return false
@@ -426,8 +420,6 @@ internal class EditLifetime {
     }
     fun dispose() {
         live = false
-        dialog?.dismiss()
-        dialog = null
     }
 }
 

@@ -566,29 +566,25 @@ fun RecognitionResultScreen(
         }
     }
     val fromGallery = image?.source == "gallery"
+    val photoTime = trustedPhotoTime(image?.captureTimestampSource, image?.captureTimestampEpochMs)
     val originalTime = rememberSaveable(draftKey) {
-        owned?.captureTime?.takeIf { it > 0 } ?: image?.captureTimestampEpochMs?.takeIf { !fromGallery && it > 0 }
+        photoTime ?: owned?.captureTime?.takeIf { it > 0 }
+            ?: image?.captureTimestampEpochMs?.takeIf { !fromGallery && it > 0 }
             ?: System.currentTimeMillis()
     }
     var caughtAt by rememberSaveable(draftKey) { mutableStateOf(originalTime) }
-    var editedTime by rememberSaveable(draftKey) { mutableStateOf(false) }
+    val editedTime = caughtAt != originalTime
+    var timeVisible by rememberSaveable(draftKey, placeOwner) { mutableStateOf(false) }
+    var timeRevision by remember(draftKey) { mutableStateOf(0) }
+    val resultFocus = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     fun pickTime() {
-        val cal = java.util.Calendar.getInstance().apply { timeInMillis = caughtAt }
-        android.app.DatePickerDialog(context, { _, year, month, day ->
-            android.app.TimePickerDialog(context, { _, hour, minute ->
-                val at = runCatching {
-                    cal.clear()
-                    cal.isLenient = false
-                    cal.set(year,month,day,hour,minute,0)
-                    cal.timeInMillis
-                }.getOrNull()
-                if (at != null) {
-                    caughtAt = at
-                    editedTime = true
-                    metadataValidationError = null
-                } else metadataValidationError = context.rfTitle(11)
-            },cal.get(java.util.Calendar.HOUR_OF_DAY),cal.get(java.util.Calendar.MINUTE),true).show()
-        },cal.get(java.util.Calendar.YEAR),cal.get(java.util.Calendar.MONTH),cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
+        if (timeVisible || saving || saveRequested || selectorVisible || face.busy ||
+            activeDraftKey != draftKey || preferences.currentOwnerKey() != placeOwner) return
+        resultFocus.clearFocus()
+        keyboard?.hide()
+        editField = null
+        timeVisible = true
     }
     var voiceOwner by rememberSaveable { mutableStateOf<String?>(null) }
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -606,7 +602,7 @@ fun RecognitionResultScreen(
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
         }.onFailure { voiceOwner = null; lightNotice = 12 }
     }
-    val iso = remember { SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US) }
+    val iso = remember(java.util.TimeZone.getDefault().id) { SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US) }
     val currentTime = iso.format(Date(caughtAt))
     // Keep the AndroidImageBitmap wrapper stable across the shared 60fps scene clock.
     // ResultHeroViewport keys its crop render and measured snapshot by this value.
@@ -714,7 +710,7 @@ fun RecognitionResultScreen(
     val directResultReady = revealRuntime.directResultReady
 
     fun save(destination: RecognitionSaveDestination) {
-        if (saving || saveRequested || face.busy || (saveUnknown && destination != lastSaveDestination)) return
+        if (timeVisible || saving || saveRequested || face.busy || (saveUnknown && destination != lastSaveDestination)) return
         if (!confirmedResult(selectedKey)) {
             selectorVisible = true
             return
@@ -878,10 +874,8 @@ fun RecognitionResultScreen(
         }
     }
 
-    val resultFocus = androidx.compose.ui.platform.LocalFocusManager.current
     val imeShown = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    BackHandler(enabled = true) {
+    BackHandler(enabled = !timeVisible) {
         when {
             clock != null -> Unit
             imeShown -> { resultFocus.clearFocus(); keyboard?.hide() }
@@ -1138,7 +1132,7 @@ fun RecognitionResultScreen(
                 (resultSnapshot == null || (resultSnapshot.image.imageId == image.imageId &&
                     resultSnapshot.image.photoSha256 == image.photoSha256 &&
                     resultSnapshot.image.photoIdentity?.photoContentVersion == image.photoIdentity?.photoContentVersion))
-            val mayTurn = !waiting && !discardConfirmationVisible && !purposeVisible && clock == null && (if (pendingState) selectionReady else directResultReady && resultInteractionsEnabled) && !saveBusy && !showOriginalViewer && editField == null && !selectorVisible
+            val mayTurn = !timeVisible && !waiting && !discardConfirmationVisible && !purposeVisible && clock == null && (if (pendingState) selectionReady else directResultReady && resultInteractionsEnabled) && !saveBusy && !showOriginalViewer && editField == null && !selectorVisible
             val active = mayTurn && !face.busy
             LaunchedEffect(active, draftKey, placeOwner, selectedKey, foreground) {
                 if (foreground && active && confirmedResult(selectedKey) && !saveUnknown &&
@@ -1253,7 +1247,7 @@ fun RecognitionResultScreen(
                     fields=ResultFields(captureDisplayTime(caughtAt),fromGallery && !editedTime,lengthText,weightText,
                         locationText,storyText,selectedScientificName.orEmpty(),if (discardConfirmationVisible) null else safeInlineErrorMessage ?: locationError,
                         activeLoadingDestination?.let { it==RecognitionSaveDestination.HOME },
-                        fromGallery=fromGallery, heightOverWidth=heroImageBitmap.height.toFloat()/heroImageBitmap.width,
+                        timeRevision = timeRevision, fromGallery=fromGallery, heightOverWidth=heroImageBitmap.height.toFloat()/heroImageBitmap.width,
                         protectedBoundsNorm=resultMaskBounds,
                         protectedSource=resultMaskSource,
                         uprightWidthPx=heroImageBitmap.width,
@@ -1634,6 +1628,24 @@ fun RecognitionResultScreen(
             }
             firstUse = null
         }
+    }
+    if (timeVisible) {
+        CatchTimeSheet(
+            sessionId = "$placeOwner|$draftKey", committed = caughtAt, photoEpoch = photoTime,
+            zone = java.util.TimeZone.getDefault(), onDismiss = { timeVisible = false },
+            onConfirm = { chosen ->
+                if (timeVisible && activeDraftKey == draftKey && preferences.currentOwnerKey() == placeOwner &&
+                    !saving && !saveRequested) {
+                    val next = if (chosen / 60000 == originalTime / 60000) originalTime else chosen
+                    if (next != caughtAt) {
+                        caughtAt = next
+                        timeRevision++
+                    }
+                    if (metadataValidationError == context.rfTitle(11)) metadataValidationError = null
+                }
+                timeVisible = false
+            },
+        )
     }
     if (purposeVisible) {
         com.yujian.ai.ui.designsystem.components.WaterSheet(onDismissRequest = ::cancelLocation) {
