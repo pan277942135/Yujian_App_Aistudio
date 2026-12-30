@@ -89,9 +89,9 @@ class CrystalTimeline(val origin: Long) {
     @Synchronized fun projection(stage: ScanProjection, bounce: BounceLimit? = null) {
         if (BuildConfig.DEBUG && lastPlan != stage.plane) {
             val sameView = lastPlan?.viewport == stage.viewport
-            android.util.Log.d("FlowR27", "projection=${if (stage.fillsWindow) "FILL" else "FRAME"} " +
+            android.util.Log.d("FlowR27", "projection=${stage.fit?.mode ?: if (stage.fillsWindow) "FILL" else "FRAME"} " +
                 "sameView=$sameView area=${stage.viewport.protection} photo=${stage.photo} " +
-                "scale=${stage.sourceToWindow.scale} clipRadius=${stage.plane.clipRadius} track=${stage.radius}")
+                "scale=${stage.sourceToWindow.scale} clipRadius=${stage.plane.clipRadius} track=${stage.radius} fit=${stage.fit} gap=${stage.viewport.protection.width-stage.photo.width},${stage.viewport.protection.height-stage.photo.height}")
             V131.note(stage.owner.attempt,"exposure" to stage.exposure,"sourceWindow" to stage.sourceWindow,
                 "coverage" to (stage.coverage ?: "UNKNOWN"),"protectedRetained" to
                     (stage.protection?.let { stage.retains(it.union) } ?: "UNKNOWN"),
@@ -371,8 +371,8 @@ class GalleryPreview internal constructor(
             if (clock !== GalleryLight.current || !border.matches(border.source,plane)) return@Canvas
             drawIntoCanvas { canvas ->
                 val nc = canvas.nativeCanvas
-                if (plane.trackRadius>0f) {
-                    drawFlowFrame(nc,border.source,dst,plane.clipRadius,border.surround)
+                if (plane.fit != null || plane.trackRadius>0f) {
+                    border.glass.draw(nc,border.source,border.surround,plane.photo)
                     return@drawIntoCanvas
                 }
                 val hasEdges = border.edges.width > 1 && border.edges.height > 1 && !border.edges.isRecycled
@@ -443,13 +443,12 @@ internal fun pendingPhotoPlane(view: ScanViewport, width: Int, height: Int): Pho
 fun FrozenCameraPreview(bitmap: Bitmap, view: ScanViewport) {
     // PreviewView.bitmap already contains CameraX rotation, zoom, mirror and ViewPort crop.
     // Draw its exact fractional bounds, without a second center crop or integer layout rounding.
-    val target = remember(view,bitmap) {
-        val photo = pendingPhotoPlane(view,bitmap.width,bitmap.height).photo
-        RectF(photo.left,photo.top,photo.right,photo.bottom)
-    }
-    val filter = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
+    if (view.protection.isEmpty || !view.protection.isFinite || bitmap.isRecycled) return
+    val plane = remember(view,bitmap) { pendingPhotoPlane(view,bitmap.width,bitmap.height) }
+    val glass = remember(plane) { ScanGlass(plane) }
+    val surround = remember(view,bitmap) { FlowR2MainSurround(bitmap,view) }
     Canvas(Modifier.fillMaxSize().semantics { contentDescription = "拍摄定格" }) {
-        drawIntoCanvas { it.nativeCanvas.drawBitmap(bitmap,null,target,filter) }
+        drawIntoCanvas { glass.draw(it.nativeCanvas,bitmap,surround,plane.photo) }
     }
 }
 

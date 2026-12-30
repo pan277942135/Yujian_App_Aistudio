@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.lerp
 import com.yujian.ai.recognition.ui.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -156,7 +155,7 @@ internal fun rememberWaitGlow(plate: ScanPlate): WaitGlowRenderer? {
 
 internal class WaitGlowRenderer(plate: ScanPlate, private val textures: () -> GlowStrips?) {
     private val stage = plate.stage
-    val card = stage.photo
+    val card = stage.plane.outer
     private val radius = stage.radius
     private val track = WaitGlow(card.width.toDouble(), card.height.toDouble(), radius.toDouble())
     private val unit = track.scale.toFloat().coerceAtMost(radius / 7)
@@ -200,7 +199,7 @@ internal class WaitGlowRenderer(plate: ScanPlate, private val textures: () -> Gl
     private var fallback = false
     private var lastLog = -1L
 
-    fun box(restore: Float): Rect = lerp(card, stage.photo, restore)
+    fun box(restore: Float): Rect = stage.photo
 
     /** One draw of the same upright bitmap. The surround never covers the shutter. */
     fun drawPhoto(canvas: Canvas, original: ScanPlate, source: Bitmap, box: Rect, restore: Float) {
@@ -209,6 +208,7 @@ internal class WaitGlowRenderer(plate: ScanPlate, private val textures: () -> Gl
 
     private val interior=Path().apply {
         // Cover the antialiased boundary samples as well as pixel centres.
+        val card = stage.photo
         val pad=1.5f
         addRoundRect(card.left-pad,card.top-pad,card.right+pad,card.bottom+pad,
             stage.plane.clipRadius+pad,stage.plane.clipRadius+pad,Path.Direction.CW)

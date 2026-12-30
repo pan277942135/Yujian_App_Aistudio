@@ -35,7 +35,9 @@ data class PhotoMatrix(val scale: Float, val offset: Offset) {
 internal data class PhotoPlane(
     val viewport: ScanViewport, val photo: Rect, val fadeStart: Float, val fadeEnd: Float,
     val trackRadius: Float = 0f, val clipRadius: Float = 0f,
+    val fit: ScanFit? = null,
 ) {
+    val outer = if (fit?.mode == ScanMode.FRAME) photo.inflate(trackRadius*.292894f + minOf(1f,trackRadius*.06f)) else photo
     val unit = viewport.unit
     fun opacity(y: Float): Float {
         val t = ((y - fadeStart) / (fadeEnd - fadeStart)).coerceIn(0f, 1f)
@@ -54,10 +56,11 @@ class ScanProjection private constructor(
     val fadeEnd: Float,
     val protection: ScanProtection?,
     val radius: Float = 0f,
+    internal val fit: ScanFit? = null,
 ) {
     // Keep the outer light track even when an unknown subject could occupy a corner.
     internal val plane = PhotoPlane(viewport, photo, fadeStart, fadeEnd, radius,
-        if (protection == null) 0f else radius)
+        if (protection == null || fit != null) 0f else radius,fit)
     val unit get() = viewport.unit
     val sourceToWindow = PhotoMatrix(photo.width / sourceWidth, photo.topLeft)
     val windowToSource = sourceToWindow.inverse()
@@ -100,7 +103,8 @@ class ScanProjection private constructor(
     internal fun framed(photo: Rect, protection: ScanProtection, radius: Float): ScanProjection {
         require(accepts(protection.owner,protection.viewport))
         val bottom=viewport.protection.bottom
-        return ScanProjection(owner,viewport,sourceWidth,sourceHeight,photo,bottom,bottom+viewport.unit*24f,protection,radius)
+        return ScanProjection(owner,viewport,sourceWidth,sourceHeight,photo,bottom,bottom+viewport.unit*24f,protection,radius,
+            if (fit != null && radius == 0f) ScanFit.PROTECTED else null)
     }
 
     fun bounce(bounds: Rect, centroid: Offset): BounceLimit {
@@ -110,13 +114,22 @@ class ScanProjection private constructor(
     }
 
     companion object {
+        internal fun lock(owner: ScanOwner, view: ScanViewport, width: Int, height: Int,
+                          box: Rect, fit: ScanFit): ScanProjection {
+            val v = view.protection
+            val free = minOf(box.left-v.left,v.right-box.right,box.top-v.top,v.bottom-box.bottom)
+            val radius = if (fit.mode == ScanMode.FRAME)
+                minOf(43f*v.width/694f,box.width*.109f,box.height*.112f,free*1.8f) else 0f
+            return ScanProjection(owner,view,width,height,box,box.bottom,box.bottom+1f,null,radius,fit)
+        }
+
         /** Bind an upright preview after its canonical image identity becomes available.
          * Callers verify the actual bitmap and generation, or the complete retry identity. */
         internal fun bind(owner: ScanOwner, width: Int, height: Int, plane: PhotoPlane): ScanProjection {
             require(width>0 && height>0 && plane.clipRadius==0f)
             require(kotlin.math.abs(plane.photo.width*height/(plane.photo.height*width)-1f)<.0001f)
             return ScanProjection(owner,plane.viewport,width,height,plane.photo,plane.fadeStart,plane.fadeEnd,
-                null,plane.trackRadius)
+                null,plane.trackRadius,plane.fit)
         }
 
         /** R26.2 operates on upright dimensions, independent of physical display density.
@@ -125,17 +138,7 @@ class ScanProjection private constructor(
                  subjectSafe: Boolean? = null, proof: ScanProtection? = null): ScanProjection {
             require(width > 0 && height > 0)
             val area = viewport.protection
-            if (subjectSafe == null) {
-                val k = minOf(area.width.coerceAtLeast(1f)/width,area.height.coerceAtLeast(1f)/height)
-                val w = width*k
-                val h = height*k
-                val box = Rect(area.center.x-w/2,area.center.y-h/2,area.center.x+w/2,area.center.y+h/2)
-                val covered = w >= area.width-.001f && h >= area.height-.001f
-                val radius = if (covered) 0f else minOf(43f*viewport.width/694f,w*.109f,h*.112f)
-                val first = ScanProjection(owner,viewport,width,height,box,box.bottom,box.bottom+1f,null,radius)
-                return if (!covered && proof != null && first.accepts(proof.owner,proof.viewport))
-                    NaturalFraming.select(first,proof.union,proof.protectMotion).takeIf { it.retains(proof.union) } ?: first else first
-            }
+            if (subjectSafe == null) return ScanFraming.select(owner,viewport,width,height,proof)
             // Explicit legacy comparison vectors only. Production has no inferred crop.
             val ratio = width.toDouble() * 704 / (height * 420.0)
             val fill = subjectSafe && minOf(ratio,1/ratio) >= .925 && width >= 420 && height >= 704

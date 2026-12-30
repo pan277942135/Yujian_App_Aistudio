@@ -4,13 +4,42 @@ import android.graphics.*
 import androidx.compose.ui.geometry.Offset
 import kotlin.math.*
 
-internal fun drawFlowFrame(c:Canvas, image:Bitmap, rect:RectF, radius:Float, surround:FlowR2MainSurround) {
-    val saved=c.save()
-    try {
+/** The outer glass carries the light. The unrounded original always draws last. */
+internal class ScanGlass(private val plane: PhotoPlane) {
+    private val photo = RectF(plane.photo.left,plane.photo.top,plane.photo.right,plane.photo.bottom)
+    private val backing = plane.outer.run { RectF(left,top,right,bottom) }
+    private val radius = plane.trackRadius
+    private val image = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val body = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(backing.left, backing.top,backing.right,backing.bottom,
+            intArrayOf(0x8855b8c5.toInt(),0x36478792,0x5441a1ae,0x8078b9b0.toInt()),null,Shader.TileMode.CLAMP)
+    }
+    private val lip = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = min(plane.viewport.protection.width / 420f,radius*.1f)
+        shader = LinearGradient(backing.left,backing.bottom,backing.right,backing.top,
+            intArrayOf(0x8edcffff.toInt(),0x466ac6d2,0xa6ffe3ab.toInt()),null,Shader.TileMode.CLAMP)
+    }
+
+    fun draw(c: Canvas, source: Bitmap, surround: FlowR2MainSurround, dst: androidx.compose.ui.geometry.Rect) {
+        if (source.isRecycled) return
         surround.draw(c)
-        c.clipPath(Path().apply { addRoundRect(rect,radius,radius,Path.Direction.CW) })
-        c.drawBitmap(image,null,rect,Paint(Paint.FILTER_BITMAP_FLAG))
-    } finally { c.restoreToCount(saved) }
+        if (dst == plane.photo) {
+            if (plane.fit?.mode == ScanMode.FRAME) {
+                c.drawRoundRect(backing,radius,radius,body)
+                c.drawRoundRect(backing,radius,radius,lip)
+            }
+            c.drawBitmap(source,null,photo,image)
+        } else {
+            // Only the existing return can move this photo. Never move the frame into the result.
+            val saved = c.save()
+            c.translate(dst.left,dst.top)
+            c.scale(dst.width/photo.width(),dst.height/photo.height())
+            c.translate(-photo.left,-photo.top)
+            c.drawBitmap(source,null,photo,image)
+            c.restoreToCount(saved)
+        }
+    }
 }
 
 /** Fixed light-track samples and true contour arc lengths, prepared once per projection. */
@@ -23,7 +52,7 @@ internal class FlowBeams(stage:ScanProjection, arc:androidx.compose.ui.graphics.
     private val starts=FloatArray(92)
     private val ends=Array(46) { arc.getPosition(arc.length*((it*73+(it*197%91))%1024)/1024f) }
     init {
-        val box=stage.photo
+        val box=stage.plane.outer
         val r=stage.radius
         val track=WaitGlow(box.width.toDouble(),box.height.toDouble(),r.toDouble())
         val light=track.lightAt(1470)

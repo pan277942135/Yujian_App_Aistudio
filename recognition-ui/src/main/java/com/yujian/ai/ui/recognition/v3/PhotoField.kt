@@ -809,6 +809,7 @@ internal class GalleryBorder private constructor(
     val maskVersion: Long,
 ) {
     val surround=FlowR2MainSurround(source,plane.viewport)
+    val glass=ScanGlass(plane)
     fun matches(bitmap: Bitmap, layout: PhotoPlane, expectedMaskVersion: Long = 0L): Boolean =
         !early && source === bitmap && !source.isRecycled &&
             generation == source.generationId && plane == layout && maskVersion == expectedMaskVersion
@@ -959,13 +960,15 @@ internal class ScanPlate private constructor(
     val stage: ScanProjection, private val edges: Bitmap, val frozen: Bitmap,
     private val surround:FlowR2MainSurround?,
 ) {
+    private val glass = if (stage.fit != null || stage.radius > 0f) ScanGlass(stage.plane) else null
+
     fun draw(canvas: Canvas, bitmap: Bitmap, dst: Rect = stage.photo) {
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-        val rect = RectF(dst.left, dst.top, dst.right, dst.bottom)
-        if (stage.radius>0f) {
-            drawFlowFrame(canvas,bitmap,rect,stage.plane.clipRadius,requireNotNull(surround))
+        if (glass != null) {
+            glass.draw(canvas,bitmap,requireNotNull(surround),dst)
             return
         }
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        val rect = RectF(dst.left, dst.top, dst.right, dst.bottom)
         val v = stage.viewport
         val hasEdges = edges.width > 1 && edges.height > 1 && !edges.isRecycled
         val featherPx = if (hasEdges && !stage.fillsWindow) (6f * stage.unit * (dst.width / stage.photo.width.coerceAtLeast(1f))).coerceAtLeast(1f) else 0f
@@ -1033,7 +1036,7 @@ internal class ScanPlate private constructor(
             val w = (v.width * minOf(1f, 896f / max(v.width, v.height))).toInt().coerceAtLeast(1)
             val h = (v.height * minOf(1f, 896f / max(v.width, v.height))).toInt().coerceAtLeast(1)
             val surface = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            val surround=if(stage.radius<=0f) null else ready?.takeIf { it.matches(bitmap,stage.plane) }?.surround
+            val surround=if(stage.fit==null && stage.radius<=0f) null else ready?.takeIf { it.matches(bitmap,stage.plane) }?.surround
                 ?: FlowR2MainSurround(bitmap,v)
             val plate = ScanPlate(stage, edges, surface,surround)
             val canvas = Canvas(surface)
