@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "3b9f72e8f8a708066ecea08efa000fbeccca6342",
-  "checkpoint_updated_at": "2026-12-30T09:33:22Z",
+  "source_sha": "2bf445a076d0112ddabfe4a21fb07034d2d38528",
+  "checkpoint_updated_at": "2026-12-30T10:10:29Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "3b9f72e8f8a708066ecea08efa000fbeccca6342",
+    "exact_head": "2bf445a076d0112ddabfe4a21fb07034d2d38528",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,65 @@
     }
   ],
   "evidence": {
+    "R29_FISH_ASSET": {
+      "revision": "2bf445a076d0112ddabfe4a21fb07034d2d38528",
+      "base": "6978bce8df1d2fb4efae45bdd8f310d0d07cc752",
+      "contract": "Yujian_Visual_QA@7287c4346296fbdbef2fb61ae976acd1c666fda6/R29_FISH_ASSET",
+      "plan_sha256": "ca68c0d5d29a75234cb5eb66e287771a195244f0cd18aebde1ad9f958600fcf4",
+      "decision": "JOINT_DIAGNOSIS",
+      "remaining": 0,
+      "human_required": true,
+      "stop_reason": "ROUND_LIMIT",
+      "release": false,
+      "scope": "Independent new-record path only. Excludes the stopped read-only local rebuild action and dependencies, retained privately. No new functional round. No change to previous stops.",
+      "host": "Independent package lintDebug PASSED. Local app and application-core AndroidTest assembled. 69 filtered JVM tests in three modules across the work, 1 instrumentation replay of a copy of a new record in isolation. Local Debug and AndroidTest builds. Separate package after holding rebuild has no device sign-off.",
+      "main_debug_sha256": "49d4e9419f5e507dc0c8ca373b96addf6a9a72d03566ea896f4f04817627e1b1",
+      "elapsed_seconds": 2210,
+      "candidates": [
+        {
+          "round": 1,
+          "base": "6978bce8df1d2fb4efae45bdd8f310d0d07cc752",
+          "patch_sha256": "834f5befafe6410ee9a66e8ef5f6dbf2a2bad34c903020904b8f847012badc27",
+          "apk_sha256": "1f3f48ac3a7dd39fdfa559c3d61e80a661c281578f33ba2c4288de8c2f9b26d0"
+        },
+        {
+          "round": 2,
+          "base": "6978bce8df1d2fb4efae45bdd8f310d0d07cc752",
+          "patch_sha256": "4cfc705b99f95c559e176325ede290172874796546248ab41bed300318e59adc",
+          "apk_sha256": "a41c8f99c79d83b78345ac347faefc36869b1436792753eccbd836c6b22203f9"
+        },
+        {
+          "round": 3,
+          "base": "6978bce8df1d2fb4efae45bdd8f310d0d07cc752",
+          "patch_sha256": "38ca442dd84bf6190693fe43bd09a271f6af6f2d11897635d621518ccf3e55df",
+          "apk_sha256": "3411df2ed04d0c280a6bcbd8e6d8a01ec3110b07a9e3aff63ab38e8ebdabe4be"
+        }
+      ],
+      "counts": {
+        "PASS": 2,
+        "FAIL": 1,
+        "BLOCKED": 5,
+        "NOT_RUN": 0
+      },
+      "cases": {
+        "D1": "PASS",
+        "D2": "PASS",
+        "D3": "BLOCKED",
+        "D4": "BLOCKED",
+        "D5": "BLOCKED",
+        "D6": "FAIL",
+        "D7": "BLOCKED",
+        "D8": "BLOCKED"
+      },
+      "evidence": "API36 KVM guest. Original two eligible inputs had a real isolated fish but no completed enhancement. 2/2 result A/B, 2/2 distinct single saves to home and memory. Two bound record, plan and fish digests stable. One force stop initiated 26 ms after first target draw log on emulator clock. New records restored at cold open. R28 F3/F4 partial evidence only.",
+      "visual": "WATER_BOX failed twice. Rectangular protection of old photo fixed for moving and still pond on both surfaces. Observed edge jumps 78/79 to 8/5 levels on still sample. D8 pending.",
+      "failed": "REBUILD_ATTEMPT on an older guest record. No attempt-specific V131 config for the isolated rebuild, so proof not sealed. Retained A and record count. No additional run without decision.",
+      "pending": "D3 enhancement arrival and adoption, D4 uncertain heading and reduced motion, D5 contamination and negatives, D6 legacy and failure windows, D7 authorized accounts, D8 camera, edits and timing. SwiftShader long frames unresolved. No handset or owner acceptance.",
+      "attempts": {
+        "WATER_BOX": 2,
+        "REBUILD_ATTEMPT": 1
+      }
+    },
     "SPECIES_R2": {
       "revision": "3b9f72e8f8a708066ecea08efa000fbeccca6342",
       "base": "05763e8634108fb35d9258a8bc641c6ba7919816",
