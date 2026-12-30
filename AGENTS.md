@@ -39,6 +39,15 @@ Preserve frozen stops, first failures and per-gate budgets across resumes. Keep 
 visible and continue independent work. A scoped pass grants no visual, handset or release approval.
 Retain applicable contract, source, safety, integration, CI, branch and release requirements.
 
+For every new or resumed visual/motion task and Codex brief, use the
+[shared visual development toolkit](tools/visual_dev/README.md) and
+[brief template](tools/visual_dev/START.md) by default. Reuse a healthy reserved AVD
+and the actual production component. Prefer isolated Debug hot parameters with
+frame, pixel and display receipts, then incremental builds for source changes.
+Return to the clean ordinary entry before sign-off. Track cloud and handset
+separately. The 5 s / 120 s feedback goals are diagnostics, never extra test
+rounds, release gates or permission to resume stopped work.
+
 ## Android environment and verification
 
 Use JDK 21, Android SDK Platform 35, Build Tools 35.0.0, Platform Tools / ADB, and the Gradle Wrapper version declared by this checkout. Set `JAVA_HOME`, `ANDROID_HOME`, `ANDROID_SDK_ROOT`, `ANDROID_USER_HOME`, `GRADLE_USER_HOME`, and `PATH` from the saved Cloud setup instructions. Do not reinstall components that are already present.

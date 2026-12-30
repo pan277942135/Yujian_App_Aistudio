@@ -1,0 +1,46 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>渔见 · 视觉工作台</title>
+<style>
+*{box-sizing:border-box}body{font:15px/1.5 system-ui,sans-serif;background:#f2f6f5;color:#123939;margin:0}main{max-width:1300px;margin:auto;padding:24px}header,.tools,section{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:25px;margin:4px 0 12px}small{color:#12716a;letter-spacing:.1em;font-weight:650}#state{padding:6px 14px;background:#dbeee7;border-radius:30px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0}article,footer{padding:14px;background:white;border:1px solid #d8e3df;border-radius:16px}b{display:block;margin-bottom:10px}figure{margin:0;position:relative;min-height:180px;display:grid;place-items:center;background:#edf3f2;border-radius:6px;overflow:hidden}.grid article{min-width:0}figure img{width:100%;height:55vh;max-width:100%;object-fit:contain;display:block}figure img+img{position:absolute;width:100%;height:100%;inset:0}button,select{font:inherit;background:#fff;border:1px solid #bad5d1;padding:6px 10px;border-radius:10px;color:inherit}button{cursor:pointer}input{accent-color:#13736b;vertical-align:middle}.tools{justify-content:flex-start}pre{font:14px/1.65 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0}footer{display:grid;gap:18px;grid-template-columns:1fr 1fr}#run{font-size:13px;color:#476766} @media(max-width:690px){main{padding:12px}.grid{gap:4px}article{padding:6px;font-size:12px}figure{min-height:110px}figure img{height:36vh}footer{grid-template-columns:1fr}h1{font-size:21px}}
+</style>
+<main><header><div><small>渔见 AI　/　VISUAL DEV　/　V1.0</small><h1>高保真对照</h1></div><span id="state">等待有效采集</span></header>
+<section><div class="tools"><select id="mode"><option>三栏对照</option><option>差异图 ×4</option><option>冻结稿叠加</option><option>修改前叠加</option></select><label>上层透明度 <input type="range" min="0" max="100" value="50" id="alpha"></label><button id="swap">查看当前原图</button></div><span id="run">尚未计时</span></section>
+<div class="grid"><article><b>01　冻结参考</b><figure>待接入</figure></article><article><b id="center">02　修改前</b><figure>待接入</figure></article><article><b id="right">03　当前画面</b><figure>待接入</figure></article></div>
+<footer><div><small>测量结果</small><pre id="metrics">无实测数据</pre></div><div><small>本轮参数</small><pre id="params">无参数</pre></div></footer>
+<p id="note">画面按采集轮次刷新。仅在前台加载完整画面后发送显示回执。</p></main>
+<script>
+const q=s=>document.getElementById(s), figs=document.querySelectorAll('figure')
+let active='',pictures=[],old=false,ack=false
+function paint(){
+ if(!pictures.length)return
+ let idx=old?0:q('mode').selectedIndex
+ figs[0].replaceChildren(pictures[0])
+ figs[1].replaceChildren(pictures[1])
+ q('right').textContent='03　'+(idx?q('mode').value:'当前画面')
+ if(idx<2)figs[2].replaceChildren(pictures[idx?3:2])
+ else {let atop=pictures[idx-2].cloneNode();atop.style.opacity=q('alpha').value/100;figs[2].replaceChildren(pictures[2],atop)}
+ q('swap').textContent=old?'恢复所选视图':'查看当前原图'
+}
+q('mode').onchange=()=>{old=false;paint()};q('alpha').oninput=paint;q('swap').onclick=()=>{old=!old;paint()}
+const tick=()=>new Promise(r=>requestAnimationFrame(r))
+function label(data){return Object.entries(data).map(([k,v])=>k+'　'+(typeof v=='object'?JSON.stringify(v):v)).join('\n')}
+async function refresh(){
+ try{
+ let m=await (await fetch('/latest',{cache:'no-store'})).json()
+ if(!m.id)return
+ if(m.state!='ready'){q('state').textContent=m.id+(m.state=='busy'?' 采集中 · 保留上轮画面':' 失败 · 保留上轮画面');return}
+ if(m.nonce!=active){
+ let p=await Promise.all(['reference','before','current','diff'].map(async key=>{let i=new Image();i.src='/'+m.id+'/'+key+'.png';await i.decode();return i}))
+ pictures=p;old=false;q('mode').selectedIndex=0;paint()
+ q('metrics').textContent=label(m.metrics);q('params').textContent=label(m.params)
+ q('note').textContent=['诊断预览 · 待真实入口及人审',m.profile,m.sample,m.path,m.frame,m.source].join('　·　')
+ active=m.nonce;ack=false
+ }
+ q('state').textContent=m.id+'　'+m.scene
+ q('run').textContent=m.mode+'　'+(m.visible_ms!=null?(m.visible_ms/1000).toFixed(3)+' 秒':'显示回执待确认')
+ if(!ack&&figs[2].children[0]===pictures[2]&&document.visibilityState=='visible'){await tick();await tick();if(document.visibilityState=='visible'&&figs[2].children[0]===pictures[2]){let r=await fetch('/visible/'+m.id+'/'+m.nonce,{method:'POST'});ack=r.ok}}
+ }catch(e){q('state').textContent='无法更新 · 检查本地服务和图片'}
+ finally{setTimeout(refresh,180)}
+}
+refresh()
+</script></html>

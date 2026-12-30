@@ -1,0 +1,19 @@
+{
+  "scene": "HOME_D",
+  "serial": "emulator-5554",
+  "package": "com.yujian.ai.uiv2",
+  "source": "REPLACE_WITH_BASELINE_SHA",
+  "profile": "API36_720x1600_280dpi_font1_light",
+  "sample": "D",
+  "state": "home_center_zero",
+  "path": "HomeR3",
+  "reference": "registered.png",
+  "roi": [480, 300, 610, 321],
+  "anchor": [210, 450, 500, 610],
+  "anchor_max_mae": 0.15,
+  "noise_mae": 0.03,
+  "default_max_mae": 0.08,
+  "apk": "app/build/outputs/apk/debug/app-debug.apk",
+  "edit": ["python3", "/PRIVATE/edit_once.py"],
+  "restore": "launcher"
+}
