@@ -545,7 +545,10 @@ fun FishScanRevealScene(
             if (V131.enabled(attemptKey)) return ink to emptyList()
             return ink to withContext(Dispatchers.Default) { SharedShutterAsset.samples(ink,264) }
         }
-        try {
+        // Keep cancellation and the single cleanup path in a small continuation.
+        // Inlining finally at every early exit made the reveal state machine
+        // oversized for ART when resuming a cancelled preparation.
+        val runReveal: suspend () -> Unit = reveal@{
             val limit = deadline ?: com.yujian.ai.ai.RecognitionAttemptDeadline(t0)
             var timely: ProductionRecognitionResult? = null
             val combined = timers.guard("recognition",limit.remainingMs(SystemClock.uptimeMillis())) {
@@ -578,7 +581,7 @@ fun FishScanRevealScene(
                 )
             }
             ensureActive()
-            if (cancelled) return@LaunchedEffect
+            if (cancelled) return@reveal
             val accepted = timely ?: run {
                 V131.note(attemptKey,"classificationDeadline" to "EXPIRED","firstReject" to "CLASSIFICATION_DEADLINE")
                 throw java.util.concurrent.TimeoutException("Recognition attempt deadline")
@@ -707,7 +710,7 @@ fun FishScanRevealScene(
                 maskAssets?.cancel()
                 finishWait(cause)
                 finishOnce(result)
-                return@LaunchedEffect
+                return@reveal
             }
 
             val primary = result.assessment.primary
@@ -718,7 +721,7 @@ fun FishScanRevealScene(
                 maskAssets?.cancel()
                 finishWait("PRIMARY_UNAVAILABLE")
                 finishOnce(result)
-                return@LaunchedEffect
+                return@reveal
             }
             val detections = result.detectorRun.detections
             val boxRisk = NaturalCapture.overlap(primary, detections)
@@ -746,7 +749,7 @@ fun FishScanRevealScene(
                     if (BuildConfig.DEBUG) Log.w("Natural27", "fallback=$failure")
                     finishWait(failure)
                     finishOnce(result)
-                    return@LaunchedEffect
+                    return@reveal
                 }
                 onSubjectGeometry(requireNotNull(subject))
                 noContour=true
@@ -935,7 +938,7 @@ fun FishScanRevealScene(
             }
             if (currentReduce || sceneLocked == null && !V131.enabled(attemptKey) || r4Ink == null ||
                 r4Ink.text!=prediction.top1.speciesName.filterNot(Char::isWhitespace) || r4Ink.strokes.isEmpty() || shutterImage == null) {
-                if(prepared==null) { finishWait("RESOURCE_UNAVAILABLE"); finishOnce(result); return@LaunchedEffect }
+                if(prepared==null) { finishWait("RESOURCE_UNAVAILABLE"); finishOnce(result); return@reveal }
                 if (drive != null) deliverWithoutReveal(prepared,drive)
                 scanOnly(when {
                     currentReduce -> "REDUCED"
@@ -943,7 +946,7 @@ fun FishScanRevealScene(
                     r4Ink==null || r4Ink.text!=prediction.top1.speciesName.filterNot(Char::isWhitespace) || r4Ink.strokes.isEmpty() -> "INK_UNAVAILABLE"
                     else -> "SHUTTER_UNAVAILABLE"
                 })
-                return@LaunchedEffect
+                return@reveal
             }
             // Convergence and preparation can overlap once classification and the
             // real silhouette are fixed. Both still require their own draw receipts.
@@ -1056,7 +1059,7 @@ fun FishScanRevealScene(
                 V131.note(attemptKey,"firstReject" to "LOCAL_RENDER_UNAVAILABLE","wave" to "UNAVAILABLE")
                 if (!V131.enabled(attemptKey)) {
                     scanOnly("MISSING_CONTOUR_FIELD")
-                    return@LaunchedEffect
+                    return@reveal
                 }
             }
             while (SystemClock.uptimeMillis() - t0 < 120L || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
@@ -1088,7 +1091,7 @@ fun FishScanRevealScene(
                     activeCollector?.cancel("UNAVAILABLE_$pending")
                     if (BuildConfig.DEBUG) Log.w("FlowR1", "attempt=$glowId missing=$pending")
                     finishOnce(result)
-                    return@LaunchedEffect
+                    return@reveal
                 }
                 nextFrame()
             }
@@ -1168,7 +1171,7 @@ fun FishScanRevealScene(
                     activeCollector?.cancel("CANVAS_UNAVAILABLE")
                     Log.w("FlowR1","attempt=$glowId CANVAS_UNAVAILABLE")
                     finishOnce(result)
-                    return@LaunchedEffect
+                    return@reveal
                 }
                 if (BuildConfig.DEBUG && delivered) Log.d("Natural27","submitted=${displayClock.position} active=${visibleNow-start}")
                 val now=start+displayClock.advance(visibleNow,delivered)
@@ -1325,7 +1328,7 @@ fun FishScanRevealScene(
                 )
             } else null
             ensureActive()
-            if (terminal.get() || cancelled || latestOwner!=scanKey) return@LaunchedEffect
+            if (terminal.get() || cancelled || latestOwner!=scanKey) return@reveal
             if (committed == null || nameSeenAt < 0L ||
                 (noContour && (photoReceipt == null || !photoReceipt.valid() || !onPhotoReveal(photoReceipt))) ||
                 (!noContour && (sealedReceipt == null || evidence==null || !onV3RevealEvidence(evidence)))) {
@@ -1333,7 +1336,7 @@ fun FishScanRevealScene(
                 V101Receipt.complete(attemptKey,"HANDOFF_REJECTED")
                 Log.w(V3_TAG, "V3_HANDOFF_REJECTED attempt=$attemptKey")
                 finishOnce(result)
-                return@LaunchedEffect
+                return@reveal
             }
             val finalizedSnapshot = capturedSnapshot?.copy(receipt = sealedReceipt)
             controller.onHandedOff(doneAt)
@@ -1439,6 +1442,9 @@ fun FishScanRevealScene(
             V101Receipt.note(attemptKey,"交接ms" to publishedAt?.minus(controller.sAtMs))
             V101Receipt.complete(attemptKey,"交接")
             finishOnce(result)
+        }
+        try {
+            runReveal()
         } catch (cancelled: CancellationException) {
             if (waiting && com.yujian.ai.recognition.ui.BuildConfig.DEBUG) {
                 Log.d("YJWaitGlow", "attempt=$glowId exit=CANCELLED elapsed=${SystemClock.uptimeMillis() - t0}")
