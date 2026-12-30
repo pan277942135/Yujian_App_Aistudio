@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "be84052db1d16991ea084135003c96ad5f839de6",
-  "checkpoint_updated_at": "2026-12-30T22:03:02Z",
+  "source_sha": "efac359e73defcfda2a0724af532dedaa4f57ba4",
+  "checkpoint_updated_at": "2026-12-30T22:05:35Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "be84052db1d16991ea084135003c96ad5f839de6",
+    "exact_head": "efac359e73defcfda2a0724af532dedaa4f57ba4",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,18 @@
     }
   ],
   "evidence": {
+    "REBUILD_ATTEMPT_R1": {
+      "revision": "efac359e73defcfda2a0724af532dedaa4f57ba4",
+      "release": false,
+      "base": "acaefb3327570d9819942c59e479d4d824bc42c5",
+      "contract": "Yujian_Visual_QA@7287c4346296fbdbef2fb61ae976acd1c666fda6/R29_FISH_ASSET",
+      "apk_sha256": "2de6e848ff7855efb090d057993933338c8d1a0c8f14d939924009f9d7e80ce2",
+      "scope": "One explicit guest-only legacy rebuild, under the user's follow-up. Original three rounds preserved. No WATER_BOX retest.",
+      "decision": "PENDING_EVIDENCE",
+      "host": "34 targeted JVM tests passed. Reused four-file held patch and an isolated scene configuration, bypassing foreground attempt cache writes only.",
+      "device": "API36. Original reproduction record lacked base29 before action. Menu recovery sealed isolated fish, 336460 bytes. Same record displayed actual B offline after process death with no default network. Verified proof, attachment identity and image version, 15 guest rows before and after, unchanged guest and composition digests. Two prior new-record assets identical. Device connectivity restored.",
+      "limits": "No whole D6 sign-off: remaining interruption and invalid-source matrix, concurrent cancellation and account migration not re-executed."
+    },
     "LOC_R31_RECOVERY": {
       "revision": "be84052db1d16991ea084135003c96ad5f839de6",
       "release": false,
