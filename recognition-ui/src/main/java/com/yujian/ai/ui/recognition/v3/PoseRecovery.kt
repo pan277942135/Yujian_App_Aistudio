@@ -18,6 +18,10 @@ internal class PoseRecovery {
         private set
     val static get()=mode=="STATIC"
     val inPlace get()=mode=="IN_PLACE"
+    var limited = 0
+        private set
+    var firstReject: String? = null
+        private set
     private var fixed:Swim.Frame?=null
     private var fixedAt=0f
     private var heldAt=Float.NaN
@@ -30,16 +34,25 @@ internal class PoseRecovery {
         if (prior!=null && time==lastTime) return prior.takeIf(safe)
         lastTime=time
         val step=if (lastChange<0) 0L else (now-lastChange).coerceIn(0L,48L)
-        val angle=if (prior==null) 0f else requested.angle-prior.angle
-        val advance=if (prior==null) Offset.Zero else requested.center-prior.center
-        val direction=heading?.let { Offset(it.x*requested.c-it.y*requested.s,it.x*requested.s+it.y*requested.c) }
-        val forward=time<=4720f || direction==null || advance.getDistance()<=.0001f ||
+        // A stop in FlowClock can repay logical time on the very next submission.
+        // Consume only the angle physically available since the last adopted pose.
+        val limit = step * .00371f
+        val delta = requested.angle - (prior?.angle ?: requested.angle)
+        val turn = atan2(sin(delta), cos(delta))
+        val capped = prior != null && abs(turn) > limit + .0001f
+        val target = if (prior != null && capped) {
+            limited++
+            Swim.Frame(requested.center, requested.scale, prior.angle + turn.coerceIn(-limit,limit),
+                requested.wave, requested.phase)
+        } else requested
+        val advance = if (prior==null) Offset.Zero else target.center-prior.center
+        val direction = heading?.let { Offset(it.x*target.c-it.y*target.s,it.x*target.s+it.y*target.c) }
+        val forward = time<=4720f || direction==null || advance.getDistance()<=.0001f ||
             Swim.forward(advance,direction)
-        val turn=abs(atan2(sin(angle),cos(angle)))<=step*.00371f+.0001f
-        if (fixed==null && forward && turn) {
+        if (fixed==null && forward) {
             var amplitude=(gain+.25f).coerceAtMost(1f)
             while (true) {
-                val frame=if (amplitude==1f) requested else requested.amplitude(amplitude)
+                val frame=if (amplitude==1f) target else target.amplitude(amplitude)
                 // A zeroed wave at cruise cannot be accepted indefinitely.
                 // Recover around the last safe transform if no bend fits.
                 if (amplitude==0f && prior!=null && requested.wave>0f) break
@@ -55,6 +68,7 @@ internal class PoseRecovery {
                 amplitude=if (amplitude<=.25f) 0f else amplitude*.5f
             }
         }
+        if (firstReject == null) firstReject = if (forward) "UNSAFE_MESH" else "BACKWARDS"
         if (prior==null) return null
         if (heldAt.isNaN()) heldAt=time
         val age=time-heldAt

@@ -104,7 +104,7 @@ internal object DorsalVote {
         val delta=(if(side<0) 0f else PI.toFloat())-angle
         return atan2(sin(delta),cos(delta))
     }
-    fun check(p:BodyProfile, raw:IntArray, head:Offset):Result {
+    fun check(p:BodyProfile, raw:IntArray, head:Offset, iris:Offset?=null):Result {
         val normal=Offset(-head.y,head.x)
         var lo=Float.POSITIVE_INFINITY
         var hi=-lo
@@ -185,7 +185,16 @@ internal object DorsalVote {
         val dorsal=if(side>0) 1 else -1
         val good=score(false); val opposite=score(true)
         val conflict=opposite>good+.13f || gradient*offset<0 && abs(gradient)>18 && abs(offset)>.1f && eyeScore>.13f
-        val ok=good>.5f && good-opposite>.13f && eyeScore>.13f && abs(side)>.17f && !conflict
+        // An isolated pupil plus a strict continuous peduncle is independent
+        // of the coarse 64-bin fan estimate. Require agreement with both the
+        // local contrast vote and a decisive, separately measured flank gradient.
+        val corroborated = iris?.let { q ->
+            val j = bin(floor(q.y).toInt()*p.width+floor(q.x).toInt())
+            val fraction = (q.x*normal.x+q.y*normal.y-mid(j))/span(j)
+            j in 50..60 && abs(fraction) in .10f..(1f/3) && fraction*gradient>0 &&
+                abs(gradient)>18 && offset*fraction>0 && dorsal*gradient>0
+        } == true
+        val ok=(good>.5f || corroborated) && good-opposite>.13f && eyeScore>.13f && abs(side)>.17f && !conflict
         val neck=(7..14).minBy { span(it) }
         return Result(dorsal,if(ok) turn(head,dorsal) else null,
             "head=$head scores=$good/$opposite gradient=$gradient eye=$offset side=$side",

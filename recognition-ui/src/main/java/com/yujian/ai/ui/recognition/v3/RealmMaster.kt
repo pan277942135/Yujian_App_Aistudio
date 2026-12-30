@@ -141,7 +141,7 @@ class RealmMaster private constructor(
         val fixed=if(s>=lock && path!=null) {
             val grid=bodyGrid ?: path.Grid(0f,0f).also { bodyGrid=it }
             val v=anchorVertices ?: return null
-            grid.write(lastSafePose?.takeIf { lastMesh==lock || recovery.static || recovery.inPlace && s==lock } ?: path.frame(base,lock,0f),v)
+            grid.write(lastSafePose?.takeIf { lastMesh==lock || recovery.static || recovery.inPlace || s==lock } ?: path.frame(base,lock,0f),v)
             if(!path.safeMesh(v,spec.width,ceiling)) return null
             v
         } else null
@@ -158,7 +158,17 @@ class RealmMaster private constructor(
             aligned && (if (options!=null) reviewed==tip else !changed || reviewed==tip)
         }
         if(s>=lock && uv!=null) headAtLock=project(Offset(1-uv.x,1-uv.y))
-        return light.resolve(s,lock,spec.width,spec.height,uv?.let(::project),::project)
+        val resolved = light.resolve(s,lock,spec.width,spec.height,uv?.let(::project),::project)
+        if (BuildConfig.DEBUG && options!=null && s==lock && path!=null && resolved!=null) {
+            val pose = lastSafePose
+            if (pose!=null && lastMesh==lock) {
+                fun direct(point:Offset) = path.point(point,pose)
+                val expected = if (light.source==LightSource.TAIL) uv?.let(::direct) else light.center(::direct)
+                Log.d("Natural27","lockS=$s source=${light.source} locks=${light.locks} " +
+                    "anchorErrorPx=${expected?.let { (resolved-it).getDistance() }}")
+            }
+        }
+        return resolved
     }
     private var shadowGrid:Swim.Grid?=null
     @Volatile private var motionRejected=false
@@ -332,13 +342,13 @@ class RealmMaster private constructor(
 
     private fun stationary(layer:UnderwaterFinish,cause:String):Pair<Swim?,String> {
         val line=layer.support?.axis ?: return null to "NO_VISIBLE_AXIS"
-        val path=Swim.inPlace(spec.fish,spec.width,ceiling,handoffMs,line,visibleArea)
+        val path=Swim.inPlace(spec.fish,spec.width,ceiling,handoffMs,line,visibleArea,layer.support)
         V131.note(spec.owner.attempt,"holdCause" to cause,"holdPlanned" to (path!=null))
         return path to if (path!=null) "IN_PLACE" else "NO_SAFE_HOLD"
     }
 
     private fun straight(layer:UnderwaterFinish)=layer.direction?.axis?.let {
-        Swim.straight(spec.fish,spec.width,ceiling,handoffMs,it,visibleArea)
+        Swim.straight(spec.fish,spec.width,ceiling,handoffMs,it,visibleArea,layer.support)
     }
 
     private fun prepareSwim(layer: UnderwaterFinish, pad: Int): Pair<Swim?,String> {
@@ -350,7 +360,7 @@ class RealmMaster private constructor(
             if (heading==null) return stationary(layer,decision?.reason ?: "NO_DIRECTION")
             val turn=layer.turn
             val first=if (turn!=null) Swim.orient(spec.fish,spec.width,ceiling,route,handoffMs,heading,
-                0f,turn,visibleArea) { factor,at,why ->
+                0f,turn,visibleArea,layer.support) { factor,at,why ->
                 V131.note(spec.owner.attempt,"candidate$factor" to "$why@$at")
             } else null to "NO_DORSAL_VOTE"
             if (first.first!=null) return first
@@ -434,8 +444,7 @@ class RealmMaster private constructor(
         val held=lastSafePose
         if (options==null || held==null) return path.frame(base,time,register)
         if (register<=0f) return held
-        if (recovery.mode=="TRACKING") return path.frame(base,time,register)
-        // A degraded trip returns from the last sent pose, including the phase
+        // Return from the last sent pose, including the phase
         // and amplitude actually used. Never jump back onto the scheduled path.
         val home=R13.ease(0f,220f,register)
         val target=base.width/spec.fish.width
@@ -447,11 +456,27 @@ class RealmMaster private constructor(
                      stars: ScanWave?=null, plan: RealmPlan?=null) {
         val grid = if (pad == 0f) bodyGrid ?: path.Grid(0f,0f).also { bodyGrid=it }
             else trimGrid ?: path.Grid(pad/workRaw.width,pad/workRaw.height).also { trimGrid=it }
-        grid.write(returnPose(path,base,time,register),vertices)
+        val sentPose=returnPose(path,base,time,register)
+        grid.write(sentPose,vertices)
         // Draw behind the real body, with the very same unpadded vertices.
         if (pad>0f && register==0f && !path.safeMesh(vertices,spec.width,ceiling,time)) return
         if (plan!=null) stars?.glints(c,plan,time)
         c.drawBitmapMesh(bitmap,path.columns,path.rows,vertices,0,null,0,pen(alpha))
+        if (BuildConfig.DEBUG && options!=null && pad==0f && time!=lastMesh &&
+            time>3860f && time<=handoffMs+220f) {
+            val request=path.frame(base,time,register)
+            val body=motionInput?.support
+            val a=body?.first?.let { TailWater.project(vertices,path.columns,path.rows,it) }
+            val b=body?.last?.let { TailWater.project(vertices,path.columns,path.rows,it) }
+            fun error(uv: Offset, drawn: Offset) = (path.point(uv,sentPose)-drawn).getDistance()
+            val deviation = if (body!=null && a!=null && b!=null)
+                max(error(requireNotNull(body.first),a),error(requireNotNull(body.last),b)) else null
+            fun fields(p:Swim.Frame)="${p.center.x},${p.center.y},${p.scale},${p.angle},${p.wave},${p.phase}"
+            Log.d("Natural27","poseS=$time clock=${android.os.SystemClock.uptimeMillis()} route=${path.route} " +
+                "request=${fields(request)} sent=${fields(sentPose)} recovery=${recovery.mode} " +
+                "limited=${recovery.limited} firstReject=${recovery.firstReject} held=${recovery.longestHold} " +
+                "chord=${if (a!=null && b!=null) (a-b).getDistance() else null} register=$register endpointPx=$deviation ${path.clearance(vertices,time)}")
+        }
         if (BuildConfig.DEBUG && options!=null && pad==0f && register==0f &&
             time>=4720f && time<handoffMs && time!=lastMesh) {
             // Sample the submitted body mesh, never the bitmap or the decorative border.
@@ -558,7 +583,7 @@ class RealmMaster private constructor(
                     return
                 }
                 if (recovery.mode!="TRACKING") {
-                    V131.note(spec.owner.attempt,"firstReject" to "FRAME_BOUNDS","recovery" to recovery.mode)
+                    V131.note(spec.owner.attempt,"firstReject" to (recovery.firstReject ?: "WAVE_LIMIT"),"recovery" to recovery.mode)
                     if (selected===lastSafePose) reusedPoses++
                 }
                 lastSafePose=selected

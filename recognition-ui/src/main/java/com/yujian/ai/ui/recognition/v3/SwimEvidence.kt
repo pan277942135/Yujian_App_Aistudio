@@ -5,7 +5,7 @@ import kotlin.math.*
 
 /** All measurements are made on M0. PCA supplies an unsigned frame, never a heading. */
 internal object SwimEvidence {
-    data class Decision(val axis: Offset?, val reason: String, val detail: String) {
+    data class Decision(val axis: Offset?, val reason: String, val detail: String, val iris: Offset? = null) {
         // These exits happen only after the native axial dimensions, trunk and
         // peduncle tests. They convey no permission to choose a direction.
         val bodySupported get()=axis!=null || reason=="TAIL_AMBIGUOUS" ||
@@ -20,8 +20,15 @@ internal object SwimEvidence {
         return (if (p.vertical) v.y else v.x).sign.toInt()
     }
 
-    fun inspect(p: BodyProfile, pixels: IntArray, review: Boolean = false): Decision {
-        val strict = if (review) inspect(p,pixels) else null
+    fun inspect(p: BodyProfile, pixels: IntArray, review: Boolean = false) =
+        evaluate(p,pixels,review,motion=false)
+
+    // Only an independently isolated M0 may use this second look. Repair and
+    // archive decisions must retain their original conflict.
+    fun motion(p: BodyProfile, pixels: IntArray) = evaluate(p,pixels,review=true,motion=true)
+
+    private fun evaluate(p: BodyProfile, pixels: IntArray, review: Boolean, motion: Boolean): Decision {
+        val strict = if (review) evaluate(p,pixels,false,motion) else null
         if (strict?.axis!=null || strict?.reason in setOf("TAIL_CONFLICT","EYE_CONFLICT","POSE_CURVED")) return requireNotNull(strict)
         fun reject(reason: String, detail: String = "") = Decision(null, reason, detail)
         if (if(review) p.area<96*10 || p.length<68 else p.area < 140 * 16 || p.length < 100) return reject("POSE_TOO_SMALL")
@@ -201,8 +208,10 @@ internal object SwimEvidence {
             return if (rgb ushr 24 != 255) -1 else
                 ((rgb shr 16 and 255)+2*(rgb shr 8 and 255)+(rgb and 255))/4
         }
-        fun eye(sign: Int): Boolean {
+        var verifiedIris: Offset? = null
+        fun eye(sign: Int, verify: Boolean = false): Boolean {
             val r = max(2,thick/16)
+            val pupilRings = if (verify) PupilRings(p.width,thick) else null
             // Around a large pupil the first ring can still be black. Require
             // a dark interior plus a closed iris at two successive scales.
             // A stripe, bright edge or cutout boundary cannot supply the ring.
@@ -236,6 +245,13 @@ internal object SwimEvidence {
                 if (pupil !in 0..55 || lum(i+1) !in 0..65 || lum(i-1) !in 0..65 ||
                     lum(i+p.width) !in 0..65 || lum(i-p.width) !in 0..65) continue
                 val lateral = abs(y*c-x*s-(hi[u]+lo[u])*.5f)>=r
+                if (pupilRings!=null) {
+                    if (closedIris(i,x,y,pupil) || pupilRings.matches(x,y,p.height,pupil,::lum)) {
+                        verifiedIris = Offset(x+.5f,y+.5f)
+                        return true
+                    }
+                    continue
+                }
                 if (lateral && minOf(lum(i+r),lum(i-r),lum(i+p.width*r),lum(i-p.width*r))>pupil+68) return true
                 if (closedIris(i,x,y,pupil)) return true
             }
@@ -272,6 +288,14 @@ internal object SwimEvidence {
         val detail = "$report narrowEnd=$narrowEnd plus=$plus minus=$minus scores=${score(plus)}/${score(minus)} mouth=NOT_RUN gill=NOT_RUN"
         if (plus.shape==minus.shape) return reject("TAIL_AMBIGUOUS",detail)
         if (narrowEnd!=0 && (narrowEnd>0)!=plus.shape) return reject("TAIL_CONFLICT",detail)
+        // A single four-ray hit in the fan can be pigmentation. Recheck both
+        // ends only if the strict, continuous profile has one unambiguous fan
+        // and the weak vote alone points against it. A second iris vetoes motion.
+        if (motion && !review && thick>=96 && plus.eye!=minus.eye && plus.eye!=plus.shape) {
+            val sign = if (plus.shape) 1 else -1
+            if (eye(sign,verify=true) && !eye(-sign,verify=true))
+                return Decision(Offset(c,s)*sign.toFloat(),"IRIS_AND_PEDUNCLE",detail,verifiedIris)
+        }
         if (review && !plus.eye && !minus.eye && p.width.toLong()*p.height<=FishWorkGrid.PIXELS) {
             val v=Offset(c,s)*(if(plus.shape) 1f else -1f)
             val tip=FlowR2MainLight.from(pixels,p.width,p.height).tip
@@ -281,5 +305,36 @@ internal object SwimEvidence {
         if (!plus.eye && !minus.eye) return reject("EYE_CONFLICT_OR_MISSING",detail)
         if (plus.eye==minus.eye || plus.eye!=plus.shape) return reject("EYE_CONFLICT",detail)
         return Decision(Offset(c,s)*(if (plus.eye) 1f else -1f),"NONE",detail)
+    }
+
+    /** One sector may be lost to glare. No transparent sample counts as dark.
+     * Use the same physical radii for both ends, independent of image rotation. */
+    internal class PupilRings(private val width: Int, thickness: Int) {
+        private val radii = (thickness/24..thickness/16).map { radius ->
+            fun ring(scale: Float) = IntArray(16) { k ->
+                val angle = k*Math.PI/8
+                (cos(angle)*radius*scale).roundToInt() + width*(sin(angle)*radius*scale).roundToInt()
+            }
+            arrayOf(ring(.68f),ring(1.22f),ring(1.72f),ring(2.3f))
+        }
+        private val margin = ceil(thickness/16*2.3).toInt()
+
+        inline fun matches(x: Int, y: Int, height: Int, pupil: Int, lum: (Int)->Int): Boolean {
+            if (x !in margin until width-margin || y !in margin until height-margin) return false
+            val i = y*width+x
+            for ((core,near,far,outer) in radii) {
+                var dark = 0
+                var iris = 0
+                var surround = 0
+                for (k in core.indices) {
+                    if (lum(i+core[k]) in 0..51) dark++
+                    if (lum(i+near[k])>pupil+45 || lum(i+far[k])>pupil+45) iris++
+                    if (lum(i+outer[k])>pupil+32) surround++
+                    if (minOf(dark,iris,surround)<k) break
+                }
+                if (minOf(dark,iris,surround)>=15) return true
+            }
+            return false
+        }
     }
 }

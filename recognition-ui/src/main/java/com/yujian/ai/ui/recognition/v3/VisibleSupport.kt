@@ -267,14 +267,14 @@ internal class MotionInput private constructor(
                 "nativeComponents" to components,"bodyAxis" to support.axis,"foreignBand" to foreign,"archiveInput" to decision.archiveAllowed)
             // Direction evidence is frozen before any donor or notch operation.
             val heading=if (support.independent) optionalVisual(owner.attempt,"rawDirection") {
-                MotionHeading.review(p,clean,support.axis,SwimEvidence.inspect(p,clean,review=true))
+                MotionHeading.review(p,clean,support.axis,SwimEvidence.motion(p,clean))
             } else null
             val trunk=if (heading!=null && !heading.conflict) optionalVisual(owner.attempt,"rawTrunk") {
                 TrunkEvidence.inspect(p,clean,heading)
             } else null
             val direction=trunk?.decision ?: heading
             val dorsal=direction?.axis?.let { axis ->
-                optionalVisual(owner.attempt,"rawDorsal") { DorsalVote.check(p,clean,axis) }
+                optionalVisual(owner.attempt,"rawDorsal") { DorsalVote.check(p,clean,axis,direction.iris) }
             }
             val turn=when {
                 dorsal?.conflict==true -> null
