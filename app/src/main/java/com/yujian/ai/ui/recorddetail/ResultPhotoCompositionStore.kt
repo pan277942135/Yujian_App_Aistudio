@@ -2,7 +2,13 @@ package com.yujian.ai.ui.recorddetail
 
 import android.content.Context
 import androidx.compose.ui.geometry.Rect
-import com.yujian.ai.ui.recognition.v3.*
+import com.yujian.ai.ui.recognition.v3.FishBox
+import com.yujian.ai.ui.recognition.v3.ImmersiveWindow
+import com.yujian.ai.ui.recognition.v3.PhotoCompositionSpec
+import com.yujian.ai.ui.recognition.v3.PhotoDisplayPlan
+import com.yujian.ai.ui.recognition.v3.RealmMaster
+import com.yujian.ai.ui.recognition.v3.ScanOwner
+import com.yujian.ai.ui.recognition.v3.toRect
 import org.json.JSONObject
 import org.json.JSONArray
 import java.io.File

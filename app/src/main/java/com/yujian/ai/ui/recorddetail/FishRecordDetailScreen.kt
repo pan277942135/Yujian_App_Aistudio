@@ -1,6 +1,17 @@
 package com.yujian.ai.ui.recorddetail
 
-import com.yujian.ai.ui.recognition.v3.*
+import com.yujian.ai.ui.recognition.v3.GlassNote
+import com.yujian.ai.ui.recognition.v3.ImmersiveFacts
+import com.yujian.ai.ui.recognition.v3.ImmersiveHeading
+import com.yujian.ai.ui.recognition.v3.ImmersiveWindow
+import com.yujian.ai.ui.recognition.v3.PhotoCompositionSpec
+import com.yujian.ai.ui.recognition.v3.PhotoDisplayPlan
+import com.yujian.ai.ui.recognition.v3.ResultFields
+import com.yujian.ai.ui.recognition.v3.fishBox
+import com.yujian.ai.ui.recognition.v3.formTop
+import com.yujian.ai.ui.recognition.v3.immersiveBasin
+import com.yujian.ai.ui.recognition.v3.immersiveWater
+import com.yujian.ai.ui.recognition.v3.project
 import com.yujian.ai.ui.recognition.v3.rememberPond
 import com.yujian.ai.ui.recognition.v3.PondLayer
 import com.yujian.ai.ui.feedback.*
