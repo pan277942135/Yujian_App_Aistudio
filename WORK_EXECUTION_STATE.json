@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "a0e958d50cb5ffcacad920f33485d821ea1c945d",
-  "checkpoint_updated_at": "2026-12-30T21:56:23Z",
+  "source_sha": "be84052db1d16991ea084135003c96ad5f839de6",
+  "checkpoint_updated_at": "2026-12-30T22:03:02Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "a0e958d50cb5ffcacad920f33485d821ea1c945d",
+    "exact_head": "be84052db1d16991ea084135003c96ad5f839de6",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,19 @@
     }
   ],
   "evidence": {
+    "LOC_R31_RECOVERY": {
+      "revision": "be84052db1d16991ea084135003c96ad5f839de6",
+      "release": false,
+      "base": "757aeb7b2ee61d8f5757f664efa36943db2576bc",
+      "scope": "LOC_ASK_AGAIN and LOC_PROMPT_Y only. Original three rounds and first failures retained. Explicit three-phase-cycle instruction; no other stop released.",
+      "host": "9 targeted tests passed. Local SDK builds only. No keys in repository.",
+      "permission_apk": "687176cee0682435b714394c6080e269b543497b85cc42b6507bb8b3606e88dd",
+      "permission": "API36 real gallery result: approximate one-time granted, explicit location filled, permission expired after stop, same action re-opened system prompt. Deny returned to manual/search without loop.",
+      "layout_apk": "700d3444a0d01c9fea416601e6ed3a48849d7f0b4becd036f00657a2fc22e08b",
+      "layout": "Controlled screenshot measured 381.60 on first attempt despite correct window-relative center. Compensate measured 42 physical px origin. Now 360.73 vs frozen 360.61, height 222.60 vs 225.62, both actions passed. No automatic enrollment. No ordinary persistent-grant positive on API36.",
+      "decision": "PENDING_EVIDENCE",
+      "limits": "Permanent denial, services off, reliable persistent grant, isolated owners and remaining blocked rows not fully verified. No handset sign-off."
+    },
     "CANCEL_EXIT_R1": {
       "revision": "a0e958d50cb5ffcacad920f33485d821ea1c945d",
       "release": false,
