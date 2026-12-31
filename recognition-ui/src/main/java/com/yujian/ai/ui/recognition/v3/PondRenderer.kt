@@ -7,7 +7,8 @@ import java.nio.*
 import kotlin.math.*
 
 internal data class PondFrame(
-    val start:PondStart, val t:Double, val d:Double, val home:Double?,
+    val start:PondStart, val key:Long, val id:Long, val viewport:Int, val pose:PondPose, val blend:Double,
+    val t:Double, val d:Double, val home:Double?, val flash:Double,
     val call:PondCall?, val height:Float, val limit:Float, val widthPx:Int, val heightPx:Int,
 )
 
@@ -58,10 +59,7 @@ internal class PondRenderer(private val scene:PondScene) {
     private val sparks=buffer(320*48)
     private val corners=floatArrayOf(-1f,-1f,1f,-1f,1f,1f,-1f,-1f,1f,1f,-1f,1f)
     private val spine=PondSpine()
-    private val swim=PondSwim(scene.body.aspect)
     private val effects=PondEffects()
-    private var lastPose:PondPose?=null
-    private var departure:PondPose?=null
     private val textures=IntArray(3)
     init {
         glGenTextures(3,textures,0)
@@ -133,23 +131,18 @@ internal class PondRenderer(private val scene:PondScene) {
         flush(f)
     }
 
-    fun draw(f:PondFrame) {
+    fun projection(f:PondFrame)=SwimProjection.capture(spine,f,body)
+
+    fun draw(f:PondFrame, gain:Double) {
         val t=f.t
         val d=f.d
         val fade=1-pondEase(0.0,900.0,f.home ?: 0.0)
-        val k=pondIntro(t)*fade
-        val wet=pondEase(0.0,.63,t)*fade
-        val volume=pondEase(0.0,.65,t)*fade
+        val k=f.blend
+        val wet=pondEase(0.0,.63,t)*fade*gain
+        val volume=pondEase(0.0,.65,t)*fade*gain
         if(f.home!=null) effects.clear()
         else if(f.call!=null && f.call.t!=effects.target?.t) effects.call(f.call.copy(x=body.mirror(f.call.x)))
-        val at=departure ?: swim.sample(t,d,f.start,scene.brook,effects.target)
-            .inViewport(f.height.toDouble(),body.aspect,k)
-        val p=if(f.home!=null) {
-            val origin=departure ?: lastPose ?: at
-            departure=origin
-            origin.home(f.start,f.home)
-        } else at
-        lastPose=p
+        val p=f.pose
         spine.update(p,k)
         if(f.home==null) effects.update(t,k,p,spine.joints[91])
         glViewport(0,0,f.widthPx,f.heightPx)
@@ -187,6 +180,7 @@ internal class PondRenderer(private val scene:PondScene) {
             glUniform2f(fish["pass"],pass,(115+sin(t)*2+5*sin(head.px*.035)+10*d).toFloat())
             fish.color("sun",scene.water.warm)
             fish.color("aqua",scene.water.cool)
+            glUniform1f(fish["glint"],(f.flash*(if(scene.night) .42 else 1.0)).toFloat())
             glDrawElements(GL_TRIANGLES,body.indices.size,GL_UNSIGNED_SHORT,elements)
         }
         if(k>.01) { paint(2f); paint(1f) }

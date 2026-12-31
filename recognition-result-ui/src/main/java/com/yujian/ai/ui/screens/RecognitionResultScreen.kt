@@ -435,10 +435,10 @@ fun RecognitionResultScreen(
     val turnReady = realmOwner != null && resultRealmReady(
         com.yujian.ai.ui.recognition.v3.RealmMaster.enhancementEnabled,
         owned?.realm != null || resultMaster?.derivedOnly == true, resultMaster?.spec?.owner,realmOwner)
-    val pond = rememberPond(resultMaster?.takeIf { turnReady },placeOwner to draftKey,revealMotionPolicy.reduceMotion)
+    val pond = rememberPond(resultMaster?.takeIf { turnReady },placeOwner to draftKey,revealMotionPolicy.reduceMotion,com.yujian.ai.ui.recognition.v3.SwimPage.RESULT,selectedKey)
     fun togglePond() {
         if (!turnReady) return
-        pond.toggle(face.toggleTarget(),!face.busy && face.turn.value==1f) { back ->
+        pond.toggle(pond.returning || face.toggleTarget(),!face.busy && face.turn.value==1f) { back ->
             scope.launch(start=kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                 if(revealMotionPolicy.reduceMotion) face.turn.snapTo(if(back) 1f else 0f)
                 else face.show(back)
@@ -932,7 +932,7 @@ fun RecognitionResultScreen(
         if (action == PendingExitAction.BACK) {
             if (pond.collapse()) return
             if (face.busy || face.turn.value > 0f) {
-                if (!face.toggleTarget()) togglePond()
+                if (!pond.returning && !face.toggleTarget()) togglePond()
                 return
             }
         }
@@ -1409,18 +1409,18 @@ fun RecognitionResultScreen(
                     active && !imeShown,heroRootRect,rootViewportRect,resolvedHeroPlan,::togglePond,
                     { if(active) showOriginalViewer=true }, resultFixed=pendingState,
                     onResultBack={ requestExit(PendingExitAction.BACK) })
-                if (!waiting && !pendingState && face.turn.value == 0f && !face.busy && !selectorVisible && !showOriginalViewer) {
+                if (!waiting && !pendingState && (face.turn.value == 0f || face.busy || pond.returning) && !selectorVisible && !showOriginalViewer) {
                     com.yujian.ai.ui.recognition.v3.ResultControls04(
                         modifier = Modifier.align(Alignment.TopCenter).rfRow(clock,1),
-                        top = safeInsets.top, enabled = active, turnReady = turnReady && !saveBusy,
+                        top = safeInsets.top, enabled = mayTurn, turnReady = turnReady && !saveBusy,
                         onBack = { requestExit(PendingExitAction.BACK) },
                         onTurn = { if (mayTurn) togglePond() },
-                        onOriginal = { if (active) showOriginalViewer = true })
+                        onOriginal = { if (mayTurn) { pond.cancelTap(); showOriginalViewer = true } })
                 } else if (!waiting && !selectorVisible && turnReady && !showOriginalViewer && !saveBusy) {
                     TextButton(
                         enabled = mayTurn,
                         border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xB8FFFFFF)),
-                            modifier = Modifier.align(Alignment.TopEnd).rfRow(clock,1).padding(top = if (com.yujian.ai.ui.recognition.v3.PageMatte.enabled) safeInsets.top + 8.dp else 72.dp, end = 16.dp),
+                            modifier = Modifier.align(Alignment.TopEnd).rfRow(clock,1).padding(top = if (com.yujian.ai.ui.recognition.v3.PageMatte.enabled) safeInsets.top + 8.dp else 72.dp, end = if (pendingState) 16.dp else 66.dp),
                         colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                             containerColor = androidx.compose.ui.graphics.Color(0x99063542),
                             contentColor = androidx.compose.ui.graphics.Color.White),

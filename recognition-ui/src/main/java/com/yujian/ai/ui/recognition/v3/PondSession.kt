@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -52,7 +53,14 @@ internal class PondRequest(ready:Boolean) {
     }
 }
 
-class PondSession internal constructor(internal val master:RealmMaster?, internal val reduced:Boolean) {
+class PondSession internal constructor(internal val master:RealmMaster?, internal val reduced:Boolean,
+                                       internal val page:SwimPage=SwimPage.RESULT) {
+    internal var rig by mutableStateOf<SwimRig?>(null)
+    internal var held by mutableStateOf(false)
+    internal var gesture=0L
+    internal var reach:SwimRouteR2.Touch?=null
+    val returning get()=closing
+    fun cancelTap() { gesture++ }
     val boundMaster get() = master
     internal var requested by mutableStateOf(false)
     internal var prepared by mutableStateOf<PondScene?>(null)
@@ -67,14 +75,23 @@ class PondSession internal constructor(internal val master:RealmMaster?, interna
     internal var reverse:(()->Unit)?=null
     internal var call:PondCall?=null
     internal var enabled=false
+    internal var viewport=SwimViewport(420.0,872.0)
     internal var immersive by mutableStateOf(false)
-    val active get()=scene!=null
+    val active get()=held || scene!=null
     fun toggle(toBack:Boolean,stable:Boolean,change:(Boolean)->Unit) {
-        if(closing) return
+        cancelTap()
+        if(closing) {
+            if(!toBack) return
+            closing=false
+            reverse=null
+            time.resumePatrol()
+            return
+        }
         requested=toBack
         if(toBack) {
             request.request {
-                if(!active) {
+                if(!active || !stable) {
+                    held=master?.proof!=null && !reduced
                     time=PondTime(reduced)
                     call=null
                     scene=prepared
@@ -91,6 +108,7 @@ class PondSession internal constructor(internal val master:RealmMaster?, interna
                 change(true)
             }
         } else if(active && stable && presenting && !reduced) {
+            requested=true
             closing=true
             call=null
             expanded=false
@@ -102,13 +120,16 @@ class PondSession internal constructor(internal val master:RealmMaster?, interna
         }
     }
     fun collapse():Boolean {
+        cancelTap()
         if(request.waiting) { request.cancel(); return true }
         if(!expanded && !immersive) return false
         expanded=false
         return true
     }
     fun stop() {
+        cancelTap()
         requested=false
+        reach=null
         request.cancel()
         presenting=false
         expanded=false
@@ -120,13 +141,26 @@ class PondSession internal constructor(internal val master:RealmMaster?, interna
     }
     internal fun finish() {
         stop()
+        held=false
         scene=null
     }
     internal fun tap(at:Double,point:Offset,turn:()->Unit) {
         if(!enabled || !presenting || closing) return
         when(pondAction(at,point.y.toDouble(),reduced,closing)) {
             PondAction.RETURN -> turn()
-            PondAction.CALL -> call=PondCall((at-890)/1000,point.x.toDouble(),point.y.toDouble())
+            PondAction.CALL -> {
+                val t=(at-890)/1000
+                if(page==SwimPage.DETAIL) {
+                    val r=rig ?: return
+                    val atRoute=t-POND_APPROACH_SECONDS
+                    if(reach?.let { atRoute-it.at<5.72 }==true) return
+                    reach=SwimRouteR2.call(r.slender,atRoute,r.body.mirror(point.x.toDouble())*393/420,
+                        viewport.inverse(point.y.toDouble(),time.depth),time.depth)
+                }
+                call=PondCall(t,point.x.toDouble(),point.y.toDouble())
+                if(com.yujian.ai.recognition.ui.BuildConfig.DEBUG)
+                    Log.d("PondR2","accepted hit at=$t page=$page depth=${time.depth}")
+            }
             PondAction.NONE -> Unit
         }
     }
@@ -161,14 +195,20 @@ fun Modifier.pondUnderlay(pond:PondSession?)=drawWithContent {
 }
 
 @Composable
-fun rememberPond(master:RealmMaster?,identity:Any?,reduced:Boolean):PondSession {
-    val session=remember(master,identity,reduced) { PondSession(master,reduced) }
+fun rememberPond(master:RealmMaster?,identity:Any?,reduced:Boolean,page:SwimPage,
+                 speciesId:String):PondSession {
+    val session=remember(master,identity,reduced,page) { PondSession(master,reduced,page) }
+    // Freeze the confirmed key once for this media owner. Edits cannot restart active motion.
+    val profile=remember(session) { speciesId }
     val context=LocalContext.current.applicationContext
     LaunchedEffect(session) {
         if(master==null || !PageMatte.enabled || reduced) return@LaunchedEffect
         try {
             session.prepared=withTimeoutOrNull(15_000L) {
-                withContext(Dispatchers.Default) { PondScene.prepare(context,master) }
+                withContext(Dispatchers.Default) { PondScene.prepare(context,master) { rig ->
+                    withContext(Dispatchers.Main.immediate) { ensureActive()
+                        session.rig=rig.copy(slender=swimSlender(profile,rig.slender)) }
+                } }
             }
             V131.note(master.spec.owner.attempt,"pondPreparation" to if(session.prepared==null) "TIMEOUT" else "READY")
         } catch(e:CancellationException) {
@@ -222,136 +262,134 @@ fun PondLayer(session:PondSession,stable:Boolean,front:Boolean,enabled:Boolean,h
         else master.spec.card(hero.width,hero.height)
     } else null
     SideEffect { session.stillPlan = still }
-    val back = !front && stable && session.requested && !session.reduced
-    LaunchedEffect(session,back,session.prepared) {
-        if (back && !session.active && session.prepared!=null && !session.closing) {
-            session.scene = session.prepared
-        }
-    }
-    if (back && !session.presenting && master?.proof!=null && enabled) {
-        val owner = LocalLifecycleOwner.current
-        LaunchedEffect(session,owner) {
-            val time=session.time
-            try {
-                owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                    try {
-                        while(isActive) withFrameNanos {
-                            if(!session.presenting) {
-                                time.frame(it)
-                                master.fallbackSeconds.floatValue=((time.ms-890)/1000).toFloat()
-                            }
-                        }
-                    } finally { time.pause() }
-                }
-            } finally { master.fallbackSeconds.floatValue=0f }
-        }
-    }
-    val scene=session.scene ?: return
     if(!front) SideEffect { session.leftFront=true }
     else if(session.leftFront) LaunchedEffect(session,front) { session.finish() }
-    if(!stable || hero==null || root==null || hero.width<2 || hero.height<2 || root.height<2) {
+    if(!stable || front || master==null || session.reduced || hero==null || root==null ||
+        hero.width<2 || hero.height<2 || root.height<2 || !session.requested) {
         SideEffect { session.presenting=false; session.enabled=false }
         return
     }
     key(session,session.time) {
-        PondSurface(session,scene,hero,root,enabled,plan,turn,viewer,resultFixed,onResultBack)
+        PondSurface(session,hero,root,enabled,plan,turn,viewer,resultFixed,onResultBack)
     }
 }
 
 @Composable
-private fun PondSurface(session:PondSession,scene:PondScene,hero:Rect,root:Rect,enabled:Boolean,
+private fun PondSurface(session:PondSession,hero:Rect,root:Rect,enabled:Boolean,
                         plan:PhotoDisplayPlan?,turn:()->Unit,viewer:()->Unit,resultFixed:Boolean=false,
-              onResultBack:(()->Unit)?=null) {
+                        onResultBack:(()->Unit)?=null) {
     val owner=LocalLifecycleOwner.current
     val master=requireNotNull(session.master)
     val density=LocalDensity.current
     val hardware=LocalView.current.isHardwareAccelerated
     val time=session.time
+    val key=remember { SwimTrace.next() }
+    val scene=session.prepared
+    val rig=session.rig
+    val sheet=remember(rig) { rig?.let(::SwimSheet) }
     var view by remember { mutableStateOf<PondView?>(null) }
     var ready by remember { mutableStateOf(false) }
     var depth by remember { mutableFloatStateOf(0f) }
     var hint by remember { mutableStateOf(false) }
     val visible=hero.bottom>root.top && hero.top<root.bottom
-    val playing=enabled && visible && hardware
+    val playing=enabled && visible
     val w=hero.width
     val h=max(hero.height,root.height)
-    val start=scene.body.start(master.spec,plan?.takeIf {
-        abs(it.heroRect.width-w)<1.5f && abs(it.heroRect.height-hero.height)<1.5f
-    }?.toRealmPlan(master.spec) ?: master.spec.immersed(w,hero.height),w)
     val y=(hero.top-root.top)*(1-depth)
     val x=(hero.left-root.left)*(1-depth)
     val current=hero.height+(h-hero.height)*depth
     val scale=420f/w
     val expanded=session.expanded
-    val currentStart by rememberUpdatedState(start)
     val moving=session.closing
     val focused=androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
-    val visibleLayer=playing && ready
+    val viewport=remember(w,h,hero.height) { SwimViewport((hero.height*scale).toDouble(),(h*scale).toDouble()) }
+    val revision=remember(viewport) { SwimTrace.next().toInt() }
+    val start=remember(rig,viewport) {
+        rig?.body?.start(master.spec,plan?.takeIf {
+            abs(it.heroRect.width-w)<1.5f && abs(it.heroRect.height-hero.height)<1.5f
+        }?.toRealmPlan(master.spec) ?: master.spec.immersed(w,hero.height),w)
+    }
+    val driver=remember { SwimDriver(session.page,master.spec.scene) }
+    val drawing=remember { mutableStateOf<PondFrame?>(null) }
+    val visibleLayer by remember(revision,rig) { derivedStateOf { rig!=null && drawing.value?.viewport==revision } }
     SideEffect {
         session.enabled=playing
         session.presenting=visibleLayer
         session.immersive=depth>0
+        session.viewport=viewport
+        if(scene!=null) session.scene=scene
     }
     DisposableEffect(session) {
-        onDispose { time.pause(); session.presenting=false; session.enabled=false }
-    }
-    fun fallback() {
-        val reverse=session.reverse
-        session.prepared=null
-        session.finish()
-        if(reverse==null) session.requested=true
-        reverse?.invoke()
-    }
-    if(!hardware) {
-        LaunchedEffect(session) { Log.w("PondR2","No hardware layer"); fallback() }
-        return
-    }
-    LaunchedEffect(view,playing,focused,owner,expanded,moving,w,h,hero.height) {
-        val surface=view ?: return@LaunchedEffect
-        if(!playing) {
-            if(moving) { session.reverse?.invoke(); session.stop() }
-            return@LaunchedEffect
+        onDispose {
+            view=null
+            time.pause()
+            session.cancelTap()
+            session.presenting=false
+            session.enabled=false
+            master.fallbackSeconds.floatValue=0f
         }
-        if(!focused) return@LaunchedEffect
+    }
+    LaunchedEffect(view,playing,focused,owner,viewport,rig) {
+        if(!playing || !focused) { time.pause(); session.cancelTap(); return@LaunchedEffect }
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             try {
-                var waitingSince=0L
-                while(isActive) {
-                    val nanos=withFrameNanos { it }
-                    if(!ready) {
-                        if(waitingSince==0L) waitingSince=nanos
-                        if(nanos-waitingSince>2_000_000_000L) {
-                            Log.w("PondR2","Surface unavailable")
-                            fallback()
-                            break
-                        }
-                    }
-                    if(!surface.isAvailable || surface.width<1 || surface.height<1) continue
-                    time.expand=expanded
-                    if(ready || session.reduced) time.frame(nanos)
+                while(isActive) withFrameNanos { nanos ->
+                    view?.latch()
+                    time.expand=session.expanded
+                    time.frame(nanos)
                     depth=time.depth.toFloat()
-                    val height=hero.height+(h-hero.height)*depth
-                    val frame=PondFrame(currentStart,(time.ms-890)/1000,time.depth,time.returnMs,session.call,
-                        height*scale,h*scale,surface.width,surface.height)
-                    surface.offer(frame)
-                    hint=!session.reduced && pondHint(time.ms,session.call!=null,expanded,moving)
-                    if(time.returnMs==900.0) {
-                        session.reverse?.invoke()
-                        session.reverse=null
-                        session.presenting=false
-                        break
+                    val t=(time.ms-890)/1000
+                    if(rig==null || start==null || sheet==null) {
+                        if(master.proof?.turn==null || session.request.terminal)
+                            master.fallbackSeconds.floatValue=t.toFloat()
+                    } else {
+                        val frame=driver.next(key,revision,rig,start,time,viewport,w.roundToInt(),
+                            h.roundToInt(),session.call,session.reach)
+                        val projection=sheet.update(frame)
+                        drawing.value=frame
+                        SwimTrace.pose(session.page,frame,rig.body,projection)
+                        view?.offer(frame,if(ready) null else projection)
                     }
-                    if(session.reduced && ready) break
+                    hint=pondHint(time.ms,session.call!=null,session.expanded,session.closing)
+                    if(time.returnMs==900.0 && session.closing) {
+                        val action=session.reverse
+                        session.stop()
+                        action?.invoke()
+                    }
                 }
             } finally { time.pause() }
         }
     }
     val position=Modifier.offset { IntOffset(x.roundToInt(),y.roundToInt()) }
-    AndroidView(factory={ ctx ->
-        PondView(ctx,scene,{ ready=true },{ fallback() }).also { view=it }
-    },modifier=position.requiredSize(with(density){w.toDp()},with(density){h.toDp()})
-        .graphicsLayer { alpha=if(visibleLayer) 1f else if(playing) .001f else 0f })
+    val bounds=position.requiredSize(with(density){w.toDp()},with(density){h.toDp()})
+    if(scene!=null && hardware) key(revision) {
+        AndroidView(factory={ ctx ->
+            PondView(ctx,scene,{ src,f,epoch ->
+                val now=drawing.value
+                if(src===view && f.key==key && f.viewport==now?.viewport &&
+                    (ready || firstLatchMatches(now,f)) && session.requested) {
+                    src.accepted(f)
+                    ready=true
+                    SwimTrace.event(f,epoch,"accepted")
+                } else SwimTrace.event(f,epoch,"discard")
+            },{ src -> if(src===view) ready=false }).also { view=it;ready=false }
+        },modifier=bounds.graphicsLayer { alpha=if(visibleLayer && ready) 1f else .001f })
+    }
     if(!visibleLayer) return
+    if(!ready && sheet!=null) androidx.compose.foundation.Canvas(bounds) {
+        val f=drawing.value ?: return@Canvas
+        val canvas=drawContext.canvas.nativeCanvas
+        val save=canvas.save()
+        try {
+            canvas.clipRect(0f,0f,w,current)
+            sheet.water(canvas,w,current,depth) {
+                if(!session.water(canvas,w,current))
+                    master.cardBackdrop(canvas,master.spec.immersed(w,current),w,current)
+            }
+            sheet.draw(canvas,f)
+            SwimTrace.event(f,0,"sheet")
+        } finally { canvas.restoreToCount(save) }
+    }
     if(depth>0f || expanded) {
         Box(position.requiredSize(with(density){w.toDp()},with(density){h.toDp()})
             .realmGestures(true,true,turn,viewer,session))
@@ -360,7 +398,7 @@ private fun PondSurface(session:PondSession,scene:PondScene,hero:Rect,root:Rect,
         ResultHeader(resultFixed,with(density){(w*(if(resultFixed) 149f/393 else 136f/420)).toDp()},
             Modifier,onResultBack)
     }
-    if(hint) Text("轻点水面，唤它过来",color=Color.White,fontSize=13.sp,
+    if(hint && session.page==SwimPage.DETAIL) Text("轻点水面，唤它过来",color=Color.White,fontSize=13.sp,
         modifier=Modifier.offset { IntOffset((x+w*.32f).roundToInt(),(y+current*.74f).roundToInt()) }
             .background(Color(0x77063542),CircleShape).padding(horizontal=10.dp,vertical=5.dp))
     if(!moving) Box(Modifier.offset {
@@ -368,7 +406,11 @@ private fun PondSurface(session:PondSession,scene:PondScene,hero:Rect,root:Rect,
         IntOffset((x+w*.895f).roundToInt()-half,(y+current*(.75f+.14f*depth)).roundToInt()-half)
     }.size(48.dp).background(Color(0x77063542),CircleShape)
         .semantics { contentDescription=if(expanded) "收起观鱼" else "沉浸观鱼" }
-        .clickable { session.expanded=!expanded },contentAlignment=Alignment.Center) {
+        .clickable {
+            session.cancelTap()
+            session.reach=session.reach?.cancel((time.ms-890)/1000-POND_APPROACH_SECONDS)
+            session.expanded=!expanded
+        },contentAlignment=Alignment.Center) {
         Text(if(expanded) "⤡" else "⤢",color=Color.White,fontSize=23.sp)
     }
 }

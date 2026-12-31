@@ -132,7 +132,7 @@ internal class PondScene(val body:PondBody,val texture:Bitmap,val front:Bitmap,v
     val brook = water == RealmPairs.brook
     val night = water.scene.id=="r262_moon"
     companion object {
-        suspend fun prepare(context:Context, master:RealmMaster): PondScene {
+        suspend fun prepare(context:Context, master:RealmMaster, onRig: suspend (SwimRig) -> Unit): PondScene {
             val s=master.spec
             val original=RealmPairs.archived.single { (a,b) ->
                 a.id==s.scene && a.version==s.revision && a.sha256==s.sceneSha && b.sha256==s.cardHash
@@ -147,15 +147,42 @@ internal class PondScene(val body:PondBody,val texture:Bitmap,val front:Bitmap,v
             raw.getPixels(m0,0,raw.width,0,0,raw.width,raw.height)
             val (head,side)=PondBody.heading(raw.width,raw.height,m0,layer.direction,layer.turn)
             val (image,pad)=master.pondTexture(layer)
-            val data=IntArray(image.width*image.height)
-            image.getPixels(data,0,image.width,0,0,image.width,image.height)
-            val fitted=PondBody.fit(image.width,image.height,data,pad,head,side)
+            // Decorative trim must never stretch the measured axis or change body class.
+            val fitted=PondBody.fit(raw.width,raw.height,m0,0,head,side)
+            if(pad!=0) for(i in fitted.vertices.indices step 8) {
+                fitted.vertices[i+4]=(fitted.vertices[i+4]*raw.width+pad)/image.width
+                fitted.vertices[i+5]=(fitted.vertices[i+5]*raw.height+pad)/image.height
+            }
             val sx=s.cut.width/raw.width
             val sy=s.cut.height/raw.height
             val body=if(sx==1f && sy==1f) fitted else PondBody(
                 Offset(fitted.center.x*sx,fitted.center.y*sy),
                 fitted.length*hypot(head.x*sx,head.y*sy),fitted.sign,fitted.rotation,
                 fitted.aspect,fitted.vertices,fitted.stations,fitted.indices)
+            val axis = -head
+            val down = Offset(head.y,-head.x)
+            val spans = IntArray(33)
+            val a = FloatArray(33) { Float.MAX_VALUE }
+            val b = FloatArray(33) { -Float.MAX_VALUE }
+            var minU = Float.MAX_VALUE
+            var maxU = -Float.MAX_VALUE
+            for(i in m0.indices) if(m0[i] ushr 24 >= 130) {
+                val x=i%raw.width+.5f-fitted.center.x
+                val y=i/raw.width+.5f-fitted.center.y
+                val u=x*axis.x+y*axis.y
+                minU=min(minU,u)
+                maxU=max(maxU,u)
+                val j=((u/fitted.length+.5f)*64).roundToInt()-14
+                if(j in spans.indices) {
+                    val h=x*down.x+y*down.y
+                    a[j]=min(a[j],h)
+                    b[j]=max(b[j],h)
+                }
+            }
+            for(i in spans.indices) spans[i]=max(0f,b[i]-a[i]).toInt()
+            spans.sort()
+            val span=(maxU-minU).coerceIn(.7f*fitted.length,fitted.length)
+            onRig(SwimRig(body,image,spans[16]/span < .296f,(span/fitted.length).toDouble()))
             val pair=original
             val loader=FishRealmAssetLoader(context)
             suspend fun decode(scene:FishRealmScene):Bitmap {

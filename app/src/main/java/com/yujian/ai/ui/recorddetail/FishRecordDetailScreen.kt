@@ -660,7 +660,7 @@ fun FishRecordDetailScreen(
                 } else 1f
                 var flipMoving by remember(record.id) { mutableStateOf(false) }
                 val popTarget = onRequestBack ?: onBack
-                val pond = rememberPond(master,listOf(ownerScope,record.id,record.imageUrl),reduceMotion)
+                val pond = rememberPond(master,listOf(ownerScope,record.id,record.imageUrl),reduceMotion,com.yujian.ai.ui.recognition.v3.SwimPage.DETAIL,record.speciesId)
                 var pondAtBack by remember(pond) { mutableStateOf(false) }
                 val handleBack: () -> Unit = {
                     if (!returningFromBside && !pond.collapse()) {
@@ -977,11 +977,11 @@ fun FishRecordDetailScreen(
                                 }
                                 val toggleFace: () -> Unit = {
                                 if (editor == null && !returningFromBside && !activeTransition && !showOriginalViewer)
-                                    pond.toggle(!showingBside,pondAtBack && !flipMoving) { showingBside=it }
+                                    pond.toggle(pond.returning || !showingBside,pondAtBack && !flipMoving) { showingBside=it }
                             }
                             val openViewer: (() -> Unit)? =
                                 if (editor != null || returningFromBside || activeTransition) null
-                                else ({ if (!flipMoving) showOriginalViewer = true })
+                                else ({ pond.cancelTap(); showOriginalViewer = true })
                             @Composable fun heroMedia() {
                                     FishRecordHeroCard(
                                         record = record,

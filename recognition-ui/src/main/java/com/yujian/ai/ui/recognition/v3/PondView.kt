@@ -6,30 +6,91 @@ import android.opengl.EGL14.*
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.TextureView
-import java.util.concurrent.atomic.AtomicReference
 
 internal class PondView(context:Context,private val scene:PondScene,
-                        private val ready:()->Unit,private val failed:()->Unit):
+                        private val ready:(PondView,PondFrame,Long)->Unit,
+                        private val failed:(PondView)->Unit):
     TextureView(context), TextureView.SurfaceTextureListener {
     private var pump:Pump?=null
-    private var delivered=false
+    private var waiting:PondFrame?=null
+    private var ticket=0L
+    private var started=0.0
+    private var acceptedAt:Double?=null
+    private var projection:SwimProjection?=null
+    private var expired=false
+    private var updateObserved=false
+
+    // TextureView may report onSurfaceTextureUpdated before HWUI consumes the buffer.
+    // Recheck the original ticket on display callbacks. Never advance on timestamp 0
+    // or on the previous latch, even when this is the only outstanding swap.
+    fun latch() {
+        if(!updateObserved || expired) return
+        val p=pump ?: return
+        val f=waiting ?: return
+        val stamp=p.surface.timestamp
+        if(stamp!=ticket) return
+        updateObserved=false
+        waiting=null
+        SwimTrace.event(f,p.epoch,"texture",stamp)
+        if(!p.agreed) {
+            SwimTrace.event(f,p.epoch,"projection_mismatch")
+            expired=true
+            failed(this)
+            return
+        }
+        ready(this,f,p.epoch)
+    }
     init {
         isOpaque=false
         isClickable=false
         surfaceTextureListener=this
     }
-    fun offer(frame:PondFrame) { pump?.offer(frame) }
+    // Never replace an unacknowledged texture. EGL preparation runs before the first request.
+    fun offer(frame:PondFrame,light:SwimProjection?) {
+        val p=pump ?: return
+        if(expired) return
+        if(waiting!=null || !p.initialized) {
+            if(started==0.0) started=frame.t
+            if(frame.t-started>2.0) {
+                expired=true
+                SwimTrace.event(frame,p.epoch,"timeout")
+                failed(this)
+            }
+            return
+        }
+        started=frame.t
+        updateObserved=false
+        waiting=frame
+        ticket=System.nanoTime()
+        projection=light
+        SwimTrace.event(frame,p.epoch,"submit",ticket)
+        p.offer(frame,ticket,acceptedAt?.let { pondEase(0.0,.42,frame.t-it) } ?: 0.0)
+    }
     override fun onSurfaceTextureAvailable(surface:SurfaceTexture,w:Int,h:Int) {
-        delivered=false
-        pump=Pump(surface)
+        updateObserved=false
+        acceptedAt=null
+        waiting=null
+        expired=false
+        started=0.0
+        pump=Pump(surface).also { it.prepare() }
     }
     override fun onSurfaceTextureUpdated(surface:SurfaceTexture) {
-        if(!delivered && pump!=null) { delivered=true; ready() }
+        val p=pump ?: return
+        val f=waiting ?: return
+        if(surface!==p.surface || expired) return
+        updateObserved=true
+        SwimTrace.event(f,p.epoch,"update",surface.timestamp)
+        latch()
     }
+    fun accepted(f:PondFrame) { if(acceptedAt==null) acceptedAt=f.t }
     override fun onSurfaceTextureSizeChanged(surface:SurfaceTexture,w:Int,h:Int) = Unit
     override fun onSurfaceTextureDestroyed(surface:SurfaceTexture):Boolean {
         val old=pump ?: return true
+        if(surface!==old.surface) return true
         pump=null
+        updateObserved=false
+        waiting=null
+        failed(this)
         old.stop()
         return false
     }
@@ -37,7 +98,9 @@ internal class PondView(context:Context,private val scene:PondScene,
     private inner class Pump(val surface:SurfaceTexture) {
         private val thread=HandlerThread("PondR2").apply { start() }
         private val handler=Handler(thread.looper)
-        private val pending=AtomicReference<PondFrame?>()
+        val epoch=SwimTrace.next()
+        @Volatile var initialized=false
+        @Volatile var agreed=false
         private var display=EGL_NO_DISPLAY
         private var context=EGL_NO_CONTEXT
         private var window=EGL_NO_SURFACE
@@ -59,26 +122,35 @@ internal class PondView(context:Context,private val scene:PondScene,
             return PondRenderer(scene)
         }
 
-        fun offer(frame:PondFrame) {
-            if(closed || pending.getAndSet(frame)!=null) return
+        private fun enqueue(action:()->Unit) {
             handler.post {
-                val next=pending.getAndSet(null) ?: return@post
                 if(closed) return@post
-                try {
-                    val draw=renderer ?: initGl().also { renderer=it }
-                    draw.draw(next)
-                    check(eglSwapBuffers(display,window))
-                } catch (error:Throwable) {
+                try { action() } catch (error:Throwable) {
                     closed=true
                     android.util.Log.w("PondR2","EGL fallback ${error.javaClass.simpleName} code=${eglGetError()}")
-                    this@PondView.post { if(pump===this) failed() }
+                    this@PondView.post { if(pump===this) failed(this@PondView) }
                 }
+            }
+        }
+        fun prepare()=enqueue {
+            renderer=initGl()
+            initialized=true
+        }
+        fun offer(f:PondFrame,stamp:Long,gain:Double) {
+            val reference=projection
+            enqueue {
+                val draw=requireNotNull(renderer)
+                draw.draw(f,gain)
+                agreed=reference==null || reference.matches(draw.projection(f))
+                SwimTrace.event(f,epoch,"render",stamp)
+                check(android.opengl.EGLExt.eglPresentationTimeANDROID(display,window,stamp))
+                check(eglSwapBuffers(display,window))
+                SwimTrace.event(f,epoch,"swap",stamp)
             }
         }
 
         fun stop() {
             closed=true
-            pending.set(null)
             handler.post {
                 renderer=null
                 if(display!=EGL_NO_DISPLAY) {

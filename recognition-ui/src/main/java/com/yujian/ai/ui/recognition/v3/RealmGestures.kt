@@ -39,10 +39,12 @@ internal fun Modifier.photoTaps(full: Boolean, single: () -> Unit, pond: PondSes
                     two(next)
                 } else {
                     if (prior) send()
+                    val generation = pond?.gesture
                     val at = pond?.time?.ms
                     val hit = next * (420f / size.width.coerceAtLeast(1))
                     val dynamic = pond?.presenting == true
-                    send = {
+                    send = action@{
+                        if(generation != pond?.gesture) return@action
                         if (dynamic && at != null) pond?.tap(at,hit,one) else one()
                     }
                     point = next

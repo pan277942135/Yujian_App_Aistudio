@@ -1,0 +1,92 @@
+package com.yujian.ai.ui.recognition.v3
+
+import org.junit.Assert.*
+import org.junit.Test
+import kotlin.math.*
+
+class Swim081Test {
+    @Test fun aConfirmedProfileSurvivesAmbiguousMasks() {
+        assertFalse(swimSlender("mandarin_fish",true))
+        assertTrue(swimSlender("grass_carp",false))
+        assertTrue(swimSlender("",true))
+        assertFalse(swimSlender("unconfirmed",false))
+    }
+
+    @Test fun obliqueEntryProtectsLengthWithoutInflatingTheTurn() {
+        for(long in listOf(true,false)) {
+            val w=420*(if(long) .408 else .37)
+            for(axis in listOf(.85,.92,1.0)) {
+                val fit=broadsideFit(w,.998,axis,long,1.0,.56)
+                val actual=(w+fit)*.998*axis/420
+                assertTrue(if(long) actual in 0.38..0.44 else actual in 0.34..0.40)
+                assertEquals(0.0,broadsideFit(w,.998,axis,long,1.0,4.0),0.0)
+                assertEquals(0.0,broadsideFit(w,.998,axis,long,0.0,.0),0.0)
+            }
+        }
+    }
+
+    @Test fun interpolationAndImpulseRelease() {
+        for(long in listOf(true,false)) for(page in listOf(SwimPage.RESULT,SwimPage.DETAIL)) {
+            val a=SwimRouteR2.pose(page,long,0.0)
+            val b=SwimRouteR2.pose(page,long,4.0)
+            assertTrue((a.x-b.x)/393>.30)
+            for(hz in listOf(30,60,120)) {
+                var prev=a
+                for(i in 1..(2*hz*page.period).toInt()) {
+                    val next=SwimRouteR2.pose(page,long,i.toDouble()/hz)
+                    assertTrue(abs(next.x-prev.x)<3.5)
+                    assertTrue(next.wave>prev.wave)
+                    prev=next
+                }
+                assertEquals(a.x,prev.x,.0001)
+            }
+            for(x in listOf(20.0,350.0)) {
+                val tap=SwimRouteR2.call(long,29.5,x,410.0)
+                fun at(t:Double,hit:SwimRouteR2.Touch?)=SwimRouteR2.pose(page,long,t,1.0,0.0,hit)
+                assertEquals(at(35.7,null),at(35.7,tap))
+                assertEquals(if(page==SwimPage.DETAIL) 1.0 else 0.0,at(31.65,tap).reach,.001)
+                assertEquals(at(32.4,null),at(32.4,tap.cancel(31.45)))
+            }
+        }
+    }
+
+    @Test fun clockHasOneOwnerAndCanReverseFromHome() {
+        for(rate in listOf(16,33,48)) for(stall in listOf(60,150,300)) {
+            val c=PondTime(false)
+            var n=1L
+            fun step(ms:Int) { n+=ms*1000000L; c.frame(n); c.frame(n) }
+            c.frame(n)
+            step(rate)
+            step(stall)
+            assertEquals(890.0+rate+min(stall,126),c.ms,.0001)
+            val t=c.ms
+            c.pause()
+            step(10000)
+            assertEquals(t,c.ms,.0)
+            c.home()
+            step(rate)
+            step(rate)
+            c.resumePatrol()
+            step(rate)
+            assertEquals(rate.toDouble(),c.returnMs!!,.00001)
+            step(rate)
+            assertNull(c.returnMs)
+        }
+    }
+
+    @Test fun trajectorySweepsEveryTenMilliseconds() {
+        for(long in listOf(true,false)) for(page in listOf(SwimPage.RESULT,SwimPage.DETAIL))
+            for(height in listOf(220.0,460.0,880.0)) {
+                val viewport=SwimViewport(height,max(640.0,height))
+                for(ms in 0..(1000*page.period).toInt() step 10) {
+                    val t=ms*.001
+                    val d=pondEase(5.0,7.0,t)*(1-pondEase(14.0,15.0,t))
+                    val pose=SwimRouteR2.pose(page,long,t,d)
+                    val y=viewport.y(pose.y,d)
+                    assertTrue(y in 0.0..height+(viewport.full-height)*d)
+                    assertEquals(pose.y,viewport.inverse(y,d),1e-6)
+                    assertTrue(pose.x in 90.0..305.0)
+                }
+            }
+    }
+}

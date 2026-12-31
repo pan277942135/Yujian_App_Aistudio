@@ -21,7 +21,7 @@ internal data class PondCall(val t: Double, val x: Double, val y: Double) {
 internal data class PondPose(
     val x: Double, val y: Double, val w: Double, val yaw: Double, val z: Double,
     val phase: Double, val turn: Double, val angle: Double, val speed: Double,
-    val bank: Double, val amp: Double, val tilt: Double,
+    val bank: Double, val amp: Double, val tilt: Double, val tailLag:Double=.44,
 ) {
     // Reserve the measured body height on short cards. The photograph endpoints stay exact.
     fun inViewport(height:Double,aspect:Double,k:Double):PondPose {
@@ -65,9 +65,9 @@ internal class PondSpine {
         for (i in joints.indices) {
             val j = joints[i]
             val u = i/96.0
-            val delay = .485*pondEase(.13,.90,u)+.11*u
+            val delay = p.tailLag*(.55*u+.45*pondEase(.10,.94,u))
             val swing = (.029+.4*u*u+.27*pondEase(.70,.92,u))*p.amp
-            j.a = p.yaw-p.turn*delay+swing*sin(p.phase-5.65*u)+.055*p.amp*sin(2*p.phase-6*u)*u*u
+            j.a = p.yaw-p.turn*delay+swing*sin(p.phase-5.65*u-.48*pondEase(.78,1.0,u))+.055*p.amp*sin(2*p.phase-6*u)*u*u
             j.b = p.angle+.021*p.amp*sin(p.phase-4.2*u)*u+.053*k*u*sin(.6*p.phase-2*u)
             j.roll = p.bank*(1-.6*u)+.04*p.amp*sin(p.phase-5*u)
             if (i > 0) {
@@ -229,19 +229,23 @@ internal class PondTime(val reduced: Boolean) {
         private set
     private var last = 0L
     fun pause() { last = 0L }
+    private var rejoining=false
+    fun resumePatrol() { rejoining=returnMs!=null }
     fun home() {
+        rejoining=false
         if (returnMs == null) returnMs = if (reduced) 900.0 else 0.0
         expand = false
     }
 
     fun frame(nanos: Long) {
+        if(nanos<=last) return
         val dt = if (last == 0L) 0.0 else ((nanos-last)*1e-6).coerceIn(0.0,126.0)
         last = nanos
         val goal = if (ms >= 1600 && expand) 1.0 else 0.0
         depth = if (reduced || abs(goal-depth)<.002) goal else mix(depth,goal,1-exp(-dt/157))
         val returning = returnMs
         if (returning != null) {
-            returnMs = min(900.0,returning+dt)
+            returnMs = if(rejoining) (returning-dt).takeIf { it>0 } else min(900.0,returning+dt)
             if(returnMs==900.0) depth=0.0
         }
         else if (!reduced) ms += dt

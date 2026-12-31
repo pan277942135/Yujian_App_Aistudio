@@ -65,7 +65,7 @@ attribute vec4 shape;attribute vec3 bone;attribute vec3 angles;
     const val bodyFragment="""
 varying mediump vec2 local;
 precision mediump float; uniform vec4 screen; uniform vec2 pass;uniform sampler2D photo;uniform vec4 state,stroke;
-    uniform vec3 sun,aqua;uniform vec2 clock;
+    uniform vec3 sun,aqua;uniform vec2 clock;uniform float glint;
     varying vec2 uv;varying vec3 N;varying vec3 pos;varying float part;
     void main(){
      float t=clock.x,k=state.x;
@@ -88,6 +88,9 @@ precision mediump float; uniform vec4 screen; uniform vec2 pass;uniform sampler2
      float lit=clamp(dot(N,vec3(.28,-.82,.48)),0.,1.);
      float rim=pow(1.-min(1.,abs(N.z)),3.);
      vec3 body=c.rgb*(.77+.34*lit+.09*pos.z)+sun*(net*(.16+.88*lit)+rim*.079);
+     float shoulder=smoothstep(.17,.28,local.x)*(1.-smoothstep(.48,.69,local.x));
+     float beam=local.x+.24*local.y-.49-.028*sin(t*3.7);
+     body+=sun*(glint*shoulder*exp(-beam*beam*47.)*.23*lit*c.a);
      float haze=.14+.21*clock.y-.09*pos.z;
      body=mix(body,aqua,haze);
      body+=sun*pow(max(0.,dot(N,vec3(.14,-.5,.85))),27.)*.11;

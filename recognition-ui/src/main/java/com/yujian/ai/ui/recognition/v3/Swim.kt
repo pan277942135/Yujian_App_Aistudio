@@ -22,6 +22,8 @@ internal class Swim private constructor(
     private val unsigned get()=route=="IN_PLACE" || route=="CURRENT"
     val decorationAllowed get() = cruise?.decorated ?: driftDecorated
     private data class Pose(val center: Offset, val angle: Float)
+    private val arcStart=SwimRouteR2.arc(2.10)
+    private val arcEnd=SwimRouteR2.arc(6.42)
     private val normal = Offset(-axis.y,axis.x)
     private val length = abs(axis.x)*source.width + abs(axis.y)*source.height
     val columns = if (abs(axis.x) > .3f) 48 else 10
@@ -49,19 +51,26 @@ internal class Swim private constructor(
             val u=((time-TURN_END)/(handoff-TURN_END)).coerceIn(0f,1f)
             // Four strokes, two thrusts per stroke. The derivative stays positive.
             val stroke=8f*PI.toFloat()
-            val t=smooth(u-.32f*sin(2f*stroke*u)/(2f*stroke))
+            val frozen=cruise.target!=null && !unsigned && route!="STRAIGHT"
+            val local=2.10+4.32*u
+            val arc=if(frozen) SwimRouteR2.arc(local) else null
+            val t=if(arc==null) smooth(u-.32f*sin(2f*stroke*u)/(2f*stroke))
+                else ((arcStart.first-arc.first)/(arcStart.first-arcEnd.first)).toFloat().coerceIn(0f,1f)
             val bend=if (cruise.lane==0f) .68f else .92f*cruise.lane
             val shrink=smooth((time-3860f)/cruise.settle)
             val along=when (route) {
                 "STRAIGHT" -> axis*t
                 "CURRENT" -> Offset(cruise.sign*t, .5f*t*(1-t))
-                else -> Offset(cruise.sign*t,bend*t*t*(1-t)*(1-t))
+                else -> if(arc==null) Offset(cruise.sign*t,bend*t*t*(1-t)*(1-t))
+                    else Offset(cruise.sign*t,((arc.second-arcStart.second)/136.0).toFloat()*
+                        (if(cruise.lane==0f) 1f else .60f))
             }
             pos=source.center+(cruise.start-source.center)*shrink+along*cruise.travel+
-                Offset(0f,cruise.dive*smooth(t))
+                Offset(0f,if(frozen) 0f else cruise.dive*smooth(t))
             // Follow the curve without pitching the body out of its horizontal envelope.
             val slope=6f*cruise.dive/max(1f,cruise.travel)+2*bend*(1-2*t)
-            val tangent=atan(t*(1-t)*slope).coerceIn(-.18f,.18f)
+            val tangent=if(frozen) (-.17f*sin(2f*PI.toFloat()*u))
+                else atan(t*(1-t)*slope).coerceIn(-.18f,.18f)
             angle=if (unsigned) 0f else cruise.turn*smooth((time-TURN_BEGIN)/TURN_SPAN)+tangent*cruise.sign
             val home=smooth(register/220f)
             val distance=if (unsigned) shrink else .58f*shrink+.42f*smooth(progress)
@@ -77,7 +86,11 @@ internal class Swim private constructor(
                     (ratio-level)*smooth(u/.23f)+(end-ratio)*smooth((u-.75f)/.25f)
             } ?: (1f+(ratio-1f)*distance)
             val attack=smooth((time-3860f)/800f)
-            val cycle=stroke*(time-TURN_END)/(handoff-TURN_END)
+            val cycle=if(frozen) {
+                val omega=if(ratio>.42f*(cruise.target ?: 1f)) 5.53 else 6.30
+                val phase=2.10+4.32*(time-TURN_END)/(handoff-TURN_END)
+                (omega*phase+.32*sin(4*phase)+.27*sin(7*phase-.6)).toFloat()
+            } else stroke*(time-TURN_END)/(handoff-TURN_END)
             val strength=cruise.amplitude*attack*(.90f+.10f*cos(2f*cycle))
             return Frame(pos+(base.center-pos)*home,scale+(base.width/source.width-scale)*home,
                 angle*(1-home),strength*(1f-home),cycle)
