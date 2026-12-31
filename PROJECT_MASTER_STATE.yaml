@@ -6,7 +6,7 @@ project:
   scope: Independent Aistudio control plane and Android environment. Product code is shared only through its own Aistudio
     history.
 state_control:
-  execution_baseline_sha: 922cbfd4f1ebb2c7ad647a22a1e04869c32f0825
+  execution_baseline_sha: e736b5aefad427a410ec213b96169b3569256c98
   current_branch: main
   current_pr: null
   base_sha: bb613358b135dda9e43dc0111a2016498a84149d
@@ -138,7 +138,7 @@ runtime_gates:
     api36: FAIL
     huawei: DEVICE_PENDING
   exact_head:
-    sha: 922cbfd4f1ebb2c7ad647a22a1e04869c32f0825
+    sha: e736b5aefad427a410ec213b96169b3569256c98
     api36: NOT_RUN
     huawei: DEVICE_PENDING
   historical_pre_r8:
@@ -387,7 +387,7 @@ current_work:
   id: YUJIAN_V24_R8
   phase: P6
   task_id: YUJIAN_V24_R8
-  exact_head: 922cbfd4f1ebb2c7ad647a22a1e04869c32f0825
+  exact_head: e736b5aefad427a410ec213b96169b3569256c98
   status: BLOCKED
   stage: NIGHT_1229_T4_R3
 blockers:

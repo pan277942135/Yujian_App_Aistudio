@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "922cbfd4f1ebb2c7ad647a22a1e04869c32f0825",
-  "checkpoint_updated_at": "2026-12-31T17:51:37Z",
+  "source_sha": "e736b5aefad427a410ec213b96169b3569256c98",
+  "checkpoint_updated_at": "2026-12-31T18:09:52Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "922cbfd4f1ebb2c7ad647a22a1e04869c32f0825",
+    "exact_head": "e736b5aefad427a410ec213b96169b3569256c98",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,16 @@
     }
   ],
   "evidence": {
+    "MAIN_CLOSURE_09_R031": {
+      "revision": "e736b5aefad427a410ec213b96169b3569256c98",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_09/R031.md",
+      "tested_source": "6be42c5bdb768de160d90a32bd5c58dac8456464",
+      "base": "73c6a34caa994be29af66e2e835c07b70dc9df4a",
+      "status": "同图明暗空底消失，短屏时钟通过，详情与群游性能未达标，保留完整台账",
+      "contract": "Yujian_Visual_QA@9c33e669d7fc27e7a3da7f9123fc211e0ff40fe0/MAIN_CLOSURE_09",
+      "accepted": false
+    },
     "MAIN_CLOSURE_09_R030": {
       "revision": "922cbfd4f1ebb2c7ad647a22a1e04869c32f0825",
       "release": false,
