@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "b183a994a9f6ce540413055c0de317decccdea05",
-  "checkpoint_updated_at": "2026-12-31T17:24:06Z",
+  "source_sha": "df863ff88e1044ca6d48b1e6ece79f618fd62fbf",
+  "checkpoint_updated_at": "2026-12-31T17:40:54Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "b183a994a9f6ce540413055c0de317decccdea05",
+    "exact_head": "df863ff88e1044ca6d48b1e6ece79f618fd62fbf",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,16 @@
     }
   ],
   "evidence": {
+    "MAIN_CLOSURE_09_R028": {
+      "revision": "df863ff88e1044ca6d48b1e6ece79f618fd62fbf",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_09/R028.md",
+      "tested_source": "4eb44887a18aef3328cdf48aca93aa2407ffccbd",
+      "base": "de3d32abd07860417f8bca9ba679254db6825dc0",
+      "status": "保留两组首测 66 项、详情 20 次往返及 QA 覆盖实证，定位背面缺帧和误翻面",
+      "contract": "Yujian_Visual_QA@9c33e669d7fc27e7a3da7f9123fc211e0ff40fe0/MAIN_CLOSURE_09",
+      "accepted": false
+    },
     "MAIN_CLOSURE_09_R027": {
       "revision": "b183a994a9f6ce540413055c0de317decccdea05",
       "release": false,
