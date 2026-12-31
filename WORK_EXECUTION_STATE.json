@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "6f41f94fc4eadcc0765b445f0a355ee74f4dc139",
-  "checkpoint_updated_at": "2026-12-31T13:34:57Z",
+  "source_sha": "97e3e8a7610e5703d60e0381d4f8e2e63995ae1a",
+  "checkpoint_updated_at": "2026-12-31T13:40:19Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "6f41f94fc4eadcc0765b445f0a355ee74f4dc139",
+    "exact_head": "97e3e8a7610e5703d60e0381d4f8e2e63995ae1a",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,16 @@
     }
   ],
   "evidence": {
+    "MAIN_CLOSURE_09_R004": {
+      "revision": "97e3e8a7610e5703d60e0381d4f8e2e63995ae1a",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_09/R004.md",
+      "tested_source": "6a9451eedc1e40a244c555ed288d88ded870244d",
+      "base": "7df55e4f4815a2211c4a518081ca33687410b838",
+      "status": "scope early back to home transition and expose a duplicate archive push",
+      "contract": "Yujian_Visual_QA@4c6cbd0509cf026faec4baa5d7c8793065a00dea/MAIN_CLOSURE_09",
+      "accepted": false
+    },
     "MAIN_CLOSURE_09_R003": {
       "revision": "6f41f94fc4eadcc0765b445f0a355ee74f4dc139",
       "release": false,
