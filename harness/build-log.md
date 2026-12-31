@@ -1317,3 +1317,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-31 · MAIN_CLOSURE_09 R033
 
 [R033](reports/MAIN_CLOSURE_09/R033.md) — 单卡验证复用、分离飞行表单，保留前版返回回退和六段推进复算
+
+## 2026-12-31 · MAIN_CLOSURE_09 R034
+
+[R034](reports/MAIN_CLOSURE_09/R034.md) — 复用归档背景，修复记忆区滚动行程，记录同包冷热进退及三档群游结果
