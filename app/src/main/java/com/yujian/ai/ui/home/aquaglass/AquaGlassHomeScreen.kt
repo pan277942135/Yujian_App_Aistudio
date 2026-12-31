@@ -1095,7 +1095,9 @@ private fun AquaGlassAlbumPager(
                         if (transitionController?.phase == CatchDetailTransitionPhase.RETURN ||
                             transitionController?.phase == CatchDetailTransitionPhase.RETURN_PREVIEW
                         ) {
-                            if (isSettledCenter) transitionController.onHomeTargetMeasured(item.recordId, rect, cornerPx)
+                            if (isSettledCenter && returning?.ownerScope == ownerScope &&
+                                returning.sourceVersion == item.catch.imageUrl && returning.recordId == item.recordId)
+                                transitionController.onHomeTargetMeasured(item.recordId, rect, cornerPx)
                         }
                     },
                 )

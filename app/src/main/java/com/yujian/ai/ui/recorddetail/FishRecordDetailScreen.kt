@@ -1,16 +1,20 @@
 package com.yujian.ai.ui.recorddetail
 
 import com.yujian.ai.ui.recognition.v3.GlassNote
-import com.yujian.ai.ui.recognition.v3.ImmersiveFacts
 import com.yujian.ai.ui.recognition.v3.ImmersiveHeading
 import com.yujian.ai.ui.recognition.v3.ImmersiveWindow
 import com.yujian.ai.ui.recognition.v3.PhotoCompositionSpec
 import com.yujian.ai.ui.recognition.v3.PhotoDisplayPlan
-import com.yujian.ai.ui.recognition.v3.ResultFields
+import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.graphics.nativeCanvas
+import com.yujian.ai.ui.recognition.v3.immersiveWater
+import com.yujian.ai.ui.recognition.v3.rememberEdge
+import com.yujian.ai.ui.recognition.v3.rememberDetailOptics05
+import com.yujian.ai.ui.home.aquaglass.CatchSharedPhotoOverlay
+import com.yujian.ai.ui.home.aquaglass.AquaGlassStaticArchiveBackdrop
 import com.yujian.ai.ui.recognition.v3.fishBox
 import com.yujian.ai.ui.recognition.v3.formTop
-import com.yujian.ai.ui.recognition.v3.immersiveBasin
-import com.yujian.ai.ui.recognition.v3.immersiveWater
 import com.yujian.ai.ui.recognition.v3.project
 import com.yujian.ai.ui.recognition.v3.rememberPond
 import com.yujian.ai.ui.recognition.v3.PondLayer
@@ -325,6 +329,8 @@ fun FishRecordDetailScreen(
             }
             is FishRecordDetailUiState.Success -> {
                 val record = uiState.record
+                val identity05 = listOf(ownerScope,record.id,record.clientRecordId,record.imageUrl)
+                var restored05 by remember(identity05) { mutableStateOf(false) }
                 var loaded by remember(ownerScope,record.id,record.clientRecordId,record.imageUrl) {
                     mutableStateOf(false)
                 }
@@ -378,6 +384,7 @@ fun FishRecordDetailScreen(
                             RealmMaster.restore(context,ownerScope,record.id,record.clientRecordId,record.imageUrl)
                         }.onFailure { android.util.Log.w("FishScan","R14_DETAIL_UNAVAILABLE",it) }.getOrNull()
                     }
+                    restored05 = true
                 }
                 LaunchedEffect(master) { detailMasterReady = master != null }
                 val bsideUrl = if (master == null) bsideUrlFor(record) else null
@@ -529,7 +536,7 @@ fun FishRecordDetailScreen(
                 var detailProtectedSubject by remember(ownerScope, record.id, record.imageUrl) {
                     mutableStateOf(ProtectedSubjectGeometry())
                 }
-                LaunchedEffect(master, filmVerification) {
+                LaunchedEffect(identity05, master, filmVerification) {
                     detailProtectedSubject = withContext(Dispatchers.Default) {
                         val currentMaster = master
                         if (currentMaster != null) {
@@ -578,7 +585,7 @@ fun FishRecordDetailScreen(
                 }
                 val saved = acceptedComposition?.immersive
                 val fallbackWindow = remember(ownerScope, record.id,record.imageUrl,loaded,
-                    localDims,intrinsicSizePx,record.compositionHint,saved) {
+                    identity05,localDims,intrinsicSizePx,record.compositionHint,saved,uprightDims,detailProtectedSubject) {
                     val dims = localDims?.let { it.widthPx to it.heightPx } ?: intrinsicSizePx ?: uprightDims
                     val hint = record.compositionHint?.takeIf { it.isValid && !it.ambiguous && it.confidence >= .45f &&
                         it.coordinateSpace == "DISPLAY_ORIENTED" }
@@ -588,8 +595,19 @@ fun FishRecordDetailScreen(
                         ImmersiveWindow.auto(dims.first,dims.second,main ?: mask,mask?.takeIf { main != null })
                     }
                 }
-                val browse = saved ?: fallbackWindow
-                val planCache = remember(ownerScope,record.id,record.imageUrl,browse) {
+                // Wait for archive resolution before choosing the first measured destination.
+                val candidate = fallbackWindow.takeIf { restored05 }
+                var selected by remember(identity05, localDims, uprightDims) { mutableStateOf<ImmersiveWindow?>(null) }
+                val inFlight = transitionController?.hasActiveSessionFor(record.id) == true &&
+                    transitionController.phase != CatchDetailTransitionPhase.DETAIL_A
+                LaunchedEffect(identity05, saved, candidate, inFlight) {
+                    if (saved == null && candidate != null &&
+                        (selected == null || (!inFlight && selected?.level == "L4" && candidate.level != "L4"))) {
+                        selected = candidate
+                    }
+                }
+                val browse = saved ?: selected
+                val planCache = remember(identity05,browse,localDims,uprightDims,detailProtectedSubject,safeInsets) {
                     object { var value: PhotoDisplayPlan? = null }
                 }
                 val fullWidth = geometry.heroWidthDp + 2 * geometry.horizontalMarginDp
@@ -825,7 +843,8 @@ fun FishRecordDetailScreen(
                     val editHeight = (viewport.hero(editProgress, padProgress, ime, editor?.noteActive == true) * dp)
                         .roundToInt().coerceAtLeast(1).toFloat()
                     val surface = browse.takeIf { editor == null }
-                    val maxHeroPx = surface?.let { (it.p*columnWidthPx/393).roundToInt().toFloat() } ?: editHeight
+                    val browseHeight = browse?.let { (it.p*columnWidthPx/393).roundToInt().toFloat() } ?: editHeight
+                    val maxHeroPx = if (editor == null) browseHeight else browseHeight + (editHeight-browseHeight)*editProgress
                     val fallbackPx = columnWidthPx.roundToInt().coerceAtLeast(1)
                     val dims = uprightDims ?: (fallbackPx to fallbackPx)
                     val request = PhotoDisplayRequest(
@@ -846,16 +865,57 @@ fun FishRecordDetailScreen(
                                 "detail saved=${saved!=null} ${surface.level} p=${surface.p} s=${surface.s} x=${surface.x} y=${surface.y} draw=${it.imageDrawRect}")
                         }
                     } else if (editor != null && uprightDims != null) {
-                        val sourcePlan = acceptedComposition?.let { PhotoDisplayPlanner.solveCanonical(request,it) }
+                        val sourcePlan = browse?.project(request) ?: acceptedComposition?.let { PhotoDisplayPlanner.solveCanonical(request,it) }
                             ?: PhotoDisplayPlanner.solve(request)
-                        sourcePlan.forDetail(maxHeroPx,statusPx+45*dp,dp,acceptedComposition != null)
+                        val target = sourcePlan.forDetail(maxHeroPx,statusPx+45*dp,dp,browse != null || acceptedComposition != null)
+                        if (browse == null) target else {
+                            val image = androidx.compose.ui.geometry.lerp(sourcePlan.imageDrawRect,target.imageDrawRect,editProgress)
+                            target.copy(imageDrawRect = image, sourceToDisplayOffset = image.topLeft,
+                                sourceToDisplayScale = image.width / target.uprightWidthPx)
+                        }
                     } else null
                     val heroHeightDp = with(density) { maxHeroPx.toDp() }
                     val contentPlaceables = subcompose("detail_content") {
                         CompositionLocalProvider(LocalDetailLayout provides viewport, LocalKeyProgress provides padProgress, LocalEditProgress provides editProgress) {
-                        Box(Modifier.fillMaxSize().detailBounds("root")
-                            .then(if (surface != null) Modifier.immersiveBasin() else Modifier)) {
-                            val toggleFace: () -> Unit = {
+                        // Editing and IME relayout must not evict the unchanged browsing plate.
+                            val browsePlan = if (surface != null) detailDisplayPlan else
+                                planCache.value?.takeIf { it.viewportWidthPx == columnWidthPx }
+                            val plate = rememberDetailOptics05(identity05,browsePlan.takeIf { restored05 },
+                                original, master, rootH.roundToInt())
+                            val edge = rememberEdge(original,browsePlan.takeIf { sourceSession != null })
+                            val blend = if (activeTransition) CatchDetailTransitionTimings.panelBlend(tProgress) else 1f
+                            val backWater = showingBside || pondAtBack || flipMoving
+                            LaunchedEffect(plate,measured,sourceSession?.token,detailDisplayPlan?.planId) {
+                                val pose = measured ?: return@LaunchedEffect
+                                if (surface != null && plate != null && sourceSession != null) transitionController?.onDetailTargetMeasured(
+                                    recordId = record.id, targetRectPx = pose.box, targetCornerPx = pose.top,
+                                    targetPose = pose, scope = scope, token = sourceSession.token, version = record.imageUrl)
+                            }
+                            Box(Modifier.fillMaxSize().detailBounds("root")
+                                .then(if (surface != null) Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    listOf(Color(0xff527e82),Color(0xffc9f5ef),Color(0xffb3e5e5)))) else Modifier)) {
+                                if (surface != null && plate != null) {
+                                    // The lower plate stays mounted even if the list recycles its hero.
+                                    Canvas(Modifier.align(Alignment.TopCenter).size((columnWidthPx/dp).dp,(rootH/dp).dp)) {
+                                        val seam = (surface.formTop*columnWidthPx/393f).roundToInt().toFloat()
+                                        val offset = if (listState.firstVisibleItemIndex == 0)
+                                            listState.firstVisibleItemScrollOffset.toFloat().coerceAtMost(seam) else seam
+                                        val c = drawContext.canvas.nativeCanvas
+                                        val mark = c.save()
+                                        c.clipRect(0f,seam-offset,size.width,size.height)
+                                        c.translate(0f,seam-offset)
+                                        c.scale(1f,1f+offset/(rootH-seam).coerceAtLeast(1f))
+                                        c.translate(0f,-seam)
+                                        plate.draw(c,backWater,blend)
+                                        c.restoreToCount(mark)
+                                    }
+                                }
+                                if (activeTransition && sourceSession != null && transitionController != null) {
+                                    if (blend < 1f) AquaGlassStaticArchiveBackdrop(Modifier.fillMaxSize().alpha(1f-blend))
+                                    CatchSharedPhotoOverlay(transitionController,detailPlan=detailDisplayPlan,
+                                        detailEdge=edge,localToken=sourceSession.token,localProgress=tProgress)
+                                }
+                                val toggleFace: () -> Unit = {
                                 if (editor == null && !returningFromBside && !activeTransition && !showOriginalViewer)
                                     pond.toggle(!showingBside,pondAtBack && !flipMoving) { showingBside=it }
                             }
@@ -930,16 +990,7 @@ fun FishRecordDetailScreen(
                                                 pose, true, -1, "detail",
                                             )
                                             onDirectBox(pose)
-                                            transitionController?.onDetailTargetMeasured(
-                                                recordId = record.id,
-                                                targetRectPx = rectPx,
-                                                targetCornerPx = cornerPx,
-                                                targetPose = pose,
-                                                scope = scope,
-                                                token = sourceSession?.token,
-                                                version = record.imageUrl,
-                                            )
-                                        },
+                                                                                    },
                                         onFirstPhotoDrawnWithVersion = { version ->
                                             if (version == record.imageUrl) {
                                                 onFirstPhotoDrawn?.invoke(record.id)
@@ -990,16 +1041,20 @@ fun FishRecordDetailScreen(
                                             }
                                             Box(Modifier.fillMaxWidth().height((surface.formTop*columnWidthPx/393f/dp).dp)) {
                                                 heroMedia()
+                                                Canvas(Modifier.fillMaxSize()) {
+                                                    val c = drawContext.canvas.nativeCanvas
+                                                    val mark = c.save()
+                                                    c.clipRect(0f,0f,size.width,size.height)
+                                                    plate?.draw(c,backWater,blend)
+                                                    c.restoreToCount(mark)
+                                                }
                                                 ImmersiveHeading(surface,info.speciesName,
-                                                    Modifier.fillMaxSize().alpha(metaAlpha).immersiveWater(surface, pond),
-                                                    { open(CatchEditTarget.SPECIES) })
+                                                    Modifier.fillMaxSize().alpha(metaAlpha)
+                                                        .then(if (plate == null) Modifier.immersiveWater(surface,pond) else Modifier),
+                                                    { open(CatchEditTarget.SPECIES) },result04=true)
                                             }
-                                            ImmersiveFacts(ResultFields(date,false,
-                                                record.lengthCm?.toString().orEmpty(),record.weightKg?.toString().orEmpty(),
-                                                info.location.orEmpty()),null,Modifier.alpha(metaAlpha),
-                                                editMetric = { open(if (it) CatchEditTarget.LENGTH else CatchEditTarget.WEIGHT) },
-                                                onPlace = { open(CatchEditTarget.LOCATION) },
-                                                onTime = { open(CatchEditTarget.TIME) })
+                                            DetailFacts05(record.lengthCm?.toString(),record.weightKg?.toString(),
+                                                info.location.orEmpty(),date,Modifier.alpha(metaAlpha),::open)
                                         } else {
                                             if (editor == null) Box(Modifier.fillMaxWidth().alpha(0f)) { heroMedia() }
                                             else heroMedia()
@@ -1018,7 +1073,7 @@ fun FishRecordDetailScreen(
                                 }
                                 item(key = "story") {
                                     Box(
-                                        Modifier.padding(horizontal = ((if (editor != null) 20 else 19) * viewport.scale).dp)
+                                        Modifier.padding(horizontal = ((if (editor != null) 20 else 14) * viewport.scale).dp)
                                             .graphicsLayer {
                                                 alpha = noteAlpha
                                                 translationY = (1f - noteAlpha) * noteRisePx
@@ -1027,7 +1082,7 @@ fun FishRecordDetailScreen(
                                         if (editor != null) Column { editor.note() }
                                         else {
                                             val editStory = { if (!flipMoving) startQuick(CatchEditTarget.STORY) }
-                                            GlassNote(Modifier.testTag("detail_note_edit_button"),editStory,false) {
+                                            GlassNote(Modifier.testTag("detail_note_edit_button"),editStory,false,result04=true) {
                                                 Text(FishRecordDetailPresentation.story(record) ?: "记录这一刻的感受…",
                                                     Modifier.weight(1f).clickable(onClick = editStory).padding(vertical = 10.dp),
                                                     maxLines = 1,overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -1073,8 +1128,8 @@ fun FishRecordDetailScreen(
                                 editor==null && !showOriginalViewer && pageResumed && !activeTransition &&
                                     !suppressHeroPhoto && !returningFromBside && heroVisible && !bsideUnavailable,
                                 detailHeroBoundsRoot,detailRootRect,detailDisplayPlan,toggleFace,{ openViewer?.invoke() })
-                            Box(modifier = Modifier.alpha(if (activeTransition) FishFilmMotion.smoothstep(149f, 351f, tProgress * CatchDetailTransitionTimings.OPEN_TOTAL_MS) else 1f).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color(if (PageMatte.enabled) 0x82052D38 else 0xA6E8FFFD), androidx.compose.ui.graphics.Color.Transparent)))) {
-                                if (bsideUnavailable && master == null && record.bsideStatus == BsideStatus.READY &&
+                            Box(modifier = Modifier.alpha(metaAlpha)) {
+                                    if (bsideUnavailable && master == null && record.bsideStatus == BsideStatus.READY &&
                     !bsideUrl.isNullOrBlank() && editor == null && !activeTransition) {
                     RfBar(rfTitle(160),rfAction(160),{
                         bsideUnavailable = false
@@ -1243,19 +1298,16 @@ internal fun FishRecordDetailTopBar(
     onRecover: (() -> Unit)? = null,
 ) {
     var menu by remember(recordId) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(
-        listOf(Color(0xCD092A30), Color(0x99092A30), Color.Transparent))).statusBarsPadding()
+    val bar = if (editor == null) Modifier.semantics { paneTitle = "鱼获详情" } else Modifier
+    Column(bar.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(Color(if (editor == null) 0x62092A30 else 0xCD092A30),Color.Transparent))).statusBarsPadding()
         .padding(top = 5.dp, bottom = 14.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 2.dp, end = 12.dp)) {
             val whole = editor?.whole == true
-            val tight = maxWidth < 448.dp || LocalDensity.current.fontScale > 1.05f
-            val side = if (editor != null) 75.dp else if (onToggle != null) {
-                if (tight) 144.dp else 177.dp
-            } else 96.dp
-            val showInlineToggle = onToggle != null && maxWidth >= 340.dp && maxWidth >= (288 + 52 * LocalDensity.current.fontScale).dp
-            val room = if (onToggle != null && !showInlineToggle && editor == null) 96.dp else side
-            Text(if (whole) "编辑鱼获" else "鱼获详情", color = Color.White,
-                fontWeight = FontWeight.Bold, fontSize = (if (tight && editor == null) 16 else 19).sp,
+            val room = 75.dp
+            val showInlineToggle = maxWidth >= 200.dp
+            if (editor != null) Text(if (whole) "编辑鱼获" else "鱼获详情", color = Color.White,
+                fontWeight = FontWeight.Bold, fontSize = 19.sp,
                 textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = room).detailBounds("title"))
             if (editor != null) {
@@ -1275,19 +1327,23 @@ internal fun FishRecordDetailTopBar(
                     Text("‹", fontSize = 32.sp, color = Color.White, modifier = Modifier.semantics { contentDescription = "返回" })
                 }
                 Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
-                if (showInlineToggle && onToggle != null) {
-                    if (tight) androidx.compose.material3.IconButton(onClick = onToggle, modifier = Modifier.testTag("detail_flip_button")) {
-                        Icon(Icons.Rounded.Flip, if (backFace) "切回鱼获照片" else "查看水下鱼境", tint = Color.White)
-                    } else HeroFlipPill(if (backFace) "原照" else "鱼境",
-                        if (backFace) "切回鱼获照片" else "查看水下鱼境", onToggle)
-                }
-                androidx.compose.material3.IconButton(onClick = onEdit, modifier = Modifier.testTag("detail_edit_button")) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "编辑鱼获信息", tint = Color.White)
-                }
+                    val pill = RoundedCornerShape(19.dp)
+                    if (showInlineToggle) Box(Modifier.size(86.dp,48.dp),contentAlignment = Alignment.Center) {
+                        if (onToggle != null) Box(Modifier.fillMaxSize().testTag("detail_flip_button")
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button,onClick = onToggle)
+                            .semantics { contentDescription = if (backFace) "切回鱼获照片" else "查看水下鱼境" },
+                            contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(78.dp,35.dp).background(Color(0x65052530),pill)
+                                .border(1.dp,Color(0x7dffffff),pill),contentAlignment = Alignment.Center) {
+                                Text(if (backFace) "原照 ⇄" else "鱼境 ⇄",color = Color.White,
+                                    fontSize = (16f/LocalDensity.current.fontScale.coerceAtLeast(1f)).sp,maxLines=1)
+                            }
+                        }
+                    }
                 Box {
                     androidx.compose.material3.IconButton(onClick = { menu = true },
                         modifier = Modifier.testTag("detail_more_button").semantics { contentDescription = "更多" }) {
-                        Canvas(Modifier.size(34.dp).background(Color(0x74051E2C), androidx.compose.foundation.shape.CircleShape)) {
+                        Canvas(Modifier.size(35.dp).background(Color(0x65052530),pill).border(1.dp,Color(0x7dffffff),pill)) {
                             for (i in -1..1) drawCircle(Color.White, 2.dp.toPx(), center + Offset(i * 7.dp.toPx(), 0f))
                         }
                     }

@@ -62,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -132,12 +133,7 @@ fun FishMediaPicker(
         }.joinToString(" · ")
     }
 
-    YuJianGlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        level = YuJianGlassLevel.Medium,
-        shape = RoundedCornerShape(20.dp),
-        contentPadding = PaddingValues(16.dp),
-    ) {
+    Box(Modifier.fillMaxWidth().padding(top=14.dp)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -146,6 +142,10 @@ fun FishMediaPicker(
             ) {
                 Text(
                     text = FishMemoryEmptyStateCopy.title,
+                    modifier = Modifier.drawBehind {
+                        drawRoundRect(Color(0xffdeac51),androidx.compose.ui.geometry.Offset(0f,size.height),
+                            androidx.compose.ui.geometry.Size(77.dp.toPx(),2.dp.toPx()))
+                    },
                     style = YuJianTypography.sectionTitle,
                 )
                 if (countLabel.isNotEmpty()) {
@@ -160,18 +160,20 @@ fun FishMediaPicker(
             }
 
             if (media.isEmpty()) {
-                BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    @Composable fun actions(modifier: Modifier) {
-                        MemoryMediaAction("添加影像", Icons.Outlined.Image, onAddPhotosOrVideos,
-                            modifier.testTag("detail_add_media_button"))
-                        MemoryMediaAction("继续拍照", Icons.Rounded.CameraAlt, onContinuePhoto,
-                            modifier.testTag("detail_continue_photo_button"))
-                        MemoryMediaAction("录制视频", Icons.Rounded.Videocam, onRecordVideo,
-                            modifier.testTag("detail_record_video_button"))
+                Row(Modifier.fillMaxWidth().padding(top=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                    val ink = Color(0xff074649)
+                    @Composable fun action(label:String, icon:ImageVector, tag:String, click:()->Unit) {
+                        Column(Modifier.weight(1f).testTag(tag).clickable(role=Role.Button,onClick=click)
+                            .padding(vertical=6.dp), horizontalAlignment=Alignment.CenterHorizontally) {
+                            Icon(icon,null,Modifier.size(28.dp),ink)
+                            Text(label,Modifier.padding(top=4.dp),fontSize=16.sp,color=ink)
+                        }
                     }
-                    if (FishMemoryActionLayout.resolve(maxWidth.value, fontScale) == FishMemoryActionsArrangement.STACKED)
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { actions(Modifier.fillMaxWidth()) }
-                    else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { actions(Modifier.weight(1f)) }
+                    action("添加影像",Icons.Outlined.Image,"detail_add_media_button",onAddPhotosOrVideos)
+                    Spacer(Modifier.size(1.dp,39.dp).background(ink.copy(alpha=.2f)))
+                    action("继续拍照",Icons.Rounded.CameraAlt,"detail_continue_photo_button",onContinuePhoto)
+                    Spacer(Modifier.size(1.dp,39.dp).background(ink.copy(alpha=.2f)))
+                    action("录制视频",Icons.Rounded.Videocam,"detail_record_video_button",onRecordVideo)
                 }
             }
             var present by remember { mutableStateOf(false) }

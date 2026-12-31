@@ -61,15 +61,15 @@ object CatchDetailTransitionTimings {
     const val PRESS_RELEASE_END_MS = 70f
     const val CHROME_EXIT_START_MS = 40f
     const val CHROME_EXIT_END_MS = 168f
-    const val PHOTO_START_MS = 40f
-    const val PHOTO_END_MS = 330f
-    const val PANEL_BLEND_START_MS = 0f
-    const val PANEL_BLEND_END_MS = 120f
-    const val META_START_MS = 205f
-    const val META_END_MS = 380f
-    const val NOTE_START_MS = 210f
-    const val NOTE_END_MS = 375f
-    const val GALLERY_START_MS = 255f
+    const val PHOTO_START_MS = 59f
+    const val PHOTO_END_MS = 257f
+    const val PANEL_BLEND_START_MS = 158f
+    const val PANEL_BLEND_END_MS = 316f
+    const val META_START_MS = 237f
+    const val META_END_MS = 375f
+    const val NOTE_START_MS = 332f
+    const val NOTE_END_MS = 395f
+    const val GALLERY_START_MS = 335f
     const val GALLERY_END_MS = 395f
 
     const val NOTE_RISE_DP = 8f
@@ -181,6 +181,7 @@ class CatchDetailTransitionController {
     private var sourcePaint = CompletableDeferred<Unit>()
     private var lastOverlayPhase: CatchDetailTransitionPhase? = null
     private var sampledMotion = false
+    private var atSource = CompletableDeferred<Unit>()
 
     /** Acknowledge a successful draw only. Measuring the target does not grant this lease. */
     internal fun overlayDrawn(token: String, drawnPhase: CatchDetailTransitionPhase) {
@@ -190,6 +191,9 @@ class CatchDetailTransitionController {
             lastOverlayPhase = drawnPhase
             sampledMotion = false
             logEvent(active, "OVERLAY_FIRST_DRAW", "overlay")
+        }
+        if (drawnPhase == CatchDetailTransitionPhase.RETURN && progress <= 0f && !atSource.isCompleted) {
+            atSource.complete(Unit)
         }
         val q = CatchDetailTransitionTimings.photoMove(progress)
         if (!sampledMotion && q > 0f && q < 1f) {
@@ -348,12 +352,10 @@ class CatchDetailTransitionController {
         val current = session ?: return
         if (current.recordId != recordId || token != current.token || version != current.sourceVersion) return
         if (targetRectPx.width <= 1f || targetRectPx.height <= 1f) return
+        if (phase == CatchDetailTransitionPhase.RETURN || phase == CatchDetailTransitionPhase.RETURN_PREVIEW) return
+        if (phase == CatchDetailTransitionPhase.SHARED && current.targetRectPx?.size == targetRectPx.size) return
         // Lock the active SHARED flight endpoint plan so async master restoration cannot snap FIT -> immersed mid-flight.
-        val lockedPose = if (phase == CatchDetailTransitionPhase.SHARED && current.targetPose != null) {
-            current.targetPose
-        } else {
-            targetPose
-        }
+        val lockedPose = targetPose
         val updated = current.copy(targetRectPx = targetRectPx, targetCornerPx = targetCornerPx, targetPose = lockedPose)
         session = updated
         if (phase != CatchDetailTransitionPhase.PREPARE || current.fallbackFade) return
@@ -503,7 +505,8 @@ class CatchDetailTransitionController {
         val startProgress = progress.coerceIn(0f, 1f)
         phase = CatchDetailTransitionPhase.RETURN
         logEvent(current, "BACK_COMMIT", "overlay")
-        onPopBack()
+        val landed = CompletableDeferred<Unit>()
+        atSource = landed
 
         val remainingMs = (CatchDetailTransitionTimings.RETURN_TOTAL_MS * startProgress)
             .roundToInt()
@@ -516,6 +519,14 @@ class CatchDetailTransitionController {
             ) {
                 progress = value
             }
+            // Keep the detail hierarchy (including its ink and water) alive through contraction.
+            val painted = withTimeoutOrNull(CatchDetailTransitionTimings.PREPARE_TIMEOUT_MS) {
+                landed.await()
+                withFrameNanos { true }
+            } == true
+            if (session?.token != current.token || phase != CatchDetailTransitionPhase.RETURN) return@launch
+            logEvent(current,if (painted) "RETURN_SOURCE_DRAWN" else "RETURN_DRAW_TIMEOUT","overlay")
+            onPopBack()
             val stamp = kotlinx.coroutines.withTimeoutOrNull(5000) { receipt.await() }
             if (session?.token != current.token || phase != CatchDetailTransitionPhase.RETURN) return@launch
             if (stamp != null) {
@@ -601,12 +612,21 @@ class CatchDetailTransitionController {
 fun CatchSharedPhotoOverlay(
     controller: CatchDetailTransitionController,
     modifier: Modifier = Modifier,
+    detailPlan: com.yujian.ai.ui.recognition.v3.PhotoDisplayPlan? = null,
+    detailEdge: com.yujian.ai.ui.recognition.v3.EdgePlate? = null,
+    localToken: String? = null,
+    // Snapshot from the same composition that sets the receiving hero's alpha.
+    localProgress: Float? = null,
 ) {
     val session = controller.session ?: return
     if (!controller.isOverlayVisible) return
     val bitmap = session.bitmap ?: return
     if (bitmap.isRecycled) return
     val phase = controller.phase
+    val frameProgress = localProgress ?: controller.progress
+    val local = phase != CatchDetailTransitionPhase.PREPARE &&
+        !(phase == CatchDetailTransitionPhase.RETURN && frameProgress <= 0f)
+    if (local != (localToken != null) || (local && localToken != session.token)) return
     val target = session.targetRectPx
     if (phase != CatchDetailTransitionPhase.PREPARE && target == null) return
 
@@ -636,9 +656,20 @@ fun CatchSharedPhotoOverlay(
     val dst = session.targetPose?.takeIf { it.box == target }?.copy(membraneAlpha = 0f)
         ?: target?.let { PhotoEndpoint.fit(it, aspect, session.targetCornerPx).copy(membraneAlpha = 0f) }
     Canvas(modifier.fillMaxSize()) {
-        val q = CatchDetailTransitionTimings.photoMove(controller.progress)
-        val pose = if (phase == CatchDetailTransitionPhase.PREPARE || dst == null) src else src.toward(dst, q)
-        if (drawSharedSource(bitmap, pose)) {
+        val q = CatchDetailTransitionTimings.photoMove(frameProgress)
+        val fish = detailPlan?.immersive?.primary
+        val center = if (fish == null) androidx.compose.ui.geometry.Offset(.5f,.5f) else
+            androidx.compose.ui.geometry.Offset(((fish.left+fish.right)*.5).toFloat(),((fish.top+fish.bottom)*.5).toFloat())
+        val pose = if (phase == CatchDetailTransitionPhase.PREPARE || dst == null) src else detailPose05(src,dst,q,center)
+        // Reading live progress inside draw previously cleared the outgoing photo a
+        // frame before SubcomposeLayout made the incoming hero visible.
+        // Retain the exact endpoint under the receiver until its first draw releases SHARED.
+        if (local && phase != CatchDetailTransitionPhase.SHARED && frameProgress >= 1f) return@Canvas
+        val drawn = if (q <= 0f) drawSharedSource(bitmap,src)
+            else detailPhoto05(bitmap,pose,detailPlan,detailEdge,q,session.sourceClipPx)
+        if (drawn) {
+            if (com.yujian.ai.BuildConfig.DEBUG) Log.d("Detail05",
+                "flight token=${session.token.take(8)} phase=$phase p=$frameProgress q=$q box=${pose.box} image=${pose.image}")
             controller.overlayDrawn(session.token, phase)
         }
     }
