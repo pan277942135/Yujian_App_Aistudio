@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "8e2e885d67c6ea9700d529a336de215a12175704",
-  "checkpoint_updated_at": "2026-12-31T02:23:14Z",
+  "source_sha": "20fb9ee262422bc6478924f7bae06fcc4c67b09c",
+  "checkpoint_updated_at": "2026-12-31T03:08:01Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "8e2e885d67c6ea9700d529a336de215a12175704",
+    "exact_head": "20fb9ee262422bc6478924f7bae06fcc4c67b09c",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,33 @@
     }
   ],
   "evidence": {
+    "CAPTURE_LIGHT_FIX_03": {
+      "revision": "20fb9ee262422bc6478924f7bae06fcc4c67b09c",
+      "release": false,
+      "base": "761c791865158b46995153f10749e10e39204245",
+      "report": "harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md",
+      "rounds": {
+        "R1": {
+          "PASS": 8,
+          "BLOCKED": 6,
+          "FAIL": 3,
+          "NOT_RUN": 0
+        },
+        "R2": {
+          "PASS": 10,
+          "BLOCKED": 6,
+          "FAIL": 1,
+          "NOT_RUN": 0
+        }
+      },
+      "remaining_rounds": 0,
+      "protected": 30,
+      "patch_sha256": "6be3028b411086dddd8f3c758f250bedc05abb48f3c413d2439189482d14b63f",
+      "local_apk_sha256": "c5469e274d3dfbea47278f5bdb95a812ad7a0b558f8ff42a0cf2b7bc4e93ac54",
+      "result": "NOT_PASSED",
+      "inherited": "SAVE_INPUT_FIX_01 D08 and module lint errors",
+      "ci": "pending push of checkpoint to main"
+    },
     "FISH_SWIM_FIX_02": {
       "revision": "8e2e885d67c6ea9700d529a336de215a12175704",
       "release": false,
