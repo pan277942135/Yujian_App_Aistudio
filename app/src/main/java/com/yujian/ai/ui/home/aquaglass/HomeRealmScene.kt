@@ -189,7 +189,11 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             world.leaderId=current
             world.leaderVersion=page?.version
         }
-        val freeze=mode==RealmMode.Viewer || mode==RealmMode.Sheet
+        val preparing = controller?.phase == CatchDetailTransitionPhase.PREPARE &&
+            controller.session?.recordId == current
+        // Keep the photographed source steady until the overlay has actually drawn.
+        // The source and overlay receipts still gate navigation and release.
+        val freeze=mode==RealmMode.Viewer || mode==RealmMode.Sheet || (back && preparing)
         val running=rememberUpdatedState(!back && !arriving && review==null && mode!=RealmMode.Flip)
         val dragging=rememberUpdatedState(mode==RealmMode.Drag || mode==RealmMode.Settle)
         val target=rememberUpdatedState(group)
@@ -434,7 +438,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             if(showBack) {
                 Column(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.137f,end=unit*24)) {
                     if(visible?.playable==true) GlassAction("看鱼境",enabled){turn()}
-                    GlassAction("鱼获详情",enabled){detail()}
+                    GlassAction("鱼获详情",enabled,waiting = preparing){detail()}
                 }
                 Box(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.586f,end=unit*22)) {
                     GlassAction("⤢",enabled && visible?.image!=null,"查看原图"){mode=RealmMode.Viewer}
@@ -468,10 +472,12 @@ private fun Label(text:String,size:Int,strong:Boolean=false,dark:Boolean=false){
 }
 
 @Composable
-private fun GlassAction(label:String,enabled:Boolean,description:String=label,click:()->Unit){
-    Box(Modifier.padding(bottom=6.dp).background(Color(0x620b2631),CircleShape)
+private fun GlassAction(label:String,enabled:Boolean,description:String=label,
+                        waiting:Boolean=false,click:()->Unit){
+    Box(Modifier.padding(bottom=6.dp).background(
+        if (waiting) Color(0xb9046571) else Color(0x620b2631), CircleShape)
         .border(.8.dp,Color(0x91ffffff),CircleShape).semantics { contentDescription=description }
-        .clickable(enabled=enabled,onClick=click).padding(horizontal=13.dp,vertical=8.dp)){
+        .clickable(enabled=enabled && !waiting,onClick=click).padding(horizontal=13.dp,vertical=8.dp)){
         Label(label,if(label.length==1)22 else 14)
     }
 }

@@ -85,6 +85,7 @@ internal fun DrawScope.drawFlightWaterMembrane(
     pose: PhotoEndpoint,
     liftProgress: Float,
     ownerKey: String,
+    detail: Boolean,
 ): Boolean {
     val alpha = pose.membraneAlpha.coerceIn(0f, 1f)
     if (alpha <= 0.004f || !pose.box.isFinite || pose.box.isEmpty || size.width <= 0f || size.height <= 0f) {
@@ -113,7 +114,24 @@ internal fun DrawScope.drawFlightWaterMembrane(
             localMinTopPx = pose.box.top.coerceAtLeast(0f),
             localClipLeftPx = pose.box.left.coerceAtLeast(0f),
             localClipRightPx = pose.box.right.coerceAtMost(size.width),
-            protectSubject = null,
+            // A destination water surface is already visible below the overlay.
+            // Taper the moving membrane inside its own isolated layer, leaving
+            // the photo and the receiving surface untouched.
+            protectSubject = if (!detail) null else { canvas ->
+                val bottom = minOf(pose.box.bottom, size.height)
+                val band = com.yujian.ai.ui.recognition.v3.WaterTextureAnchor.foregroundFeatherBand(
+                    size.width, size.height, pose.box.bottom, false, pose.box.top.coerceAtLeast(0f))
+                val top = (band.topPx + bottom) * .5f
+                if (bottom > top) {
+                    val pen = android.graphics.Paint().apply {
+                        shader = android.graphics.LinearGradient(0f, top, 0f, bottom,
+                            android.graphics.Color.BLACK, android.graphics.Color.TRANSPARENT,
+                            android.graphics.Shader.TileMode.CLAMP)
+                        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+                    }
+                    canvas.drawRect(0f, top, size.width, bottom, pen)
+                }
+            },
         )
     }
     return drawn
@@ -405,8 +423,9 @@ fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
             return@Canvas
         }
         val q = SaveMotion.position(p)
+        val seam = SaveMotion.seam(p, source.membraneAlpha, target.membraneAlpha)
         val pose = source.toward(target, q).copy(
-            membraneAlpha = SaveMotion.seam(p, source.membraneAlpha, target.membraneAlpha),
+            membraneAlpha = if (flight.key.home) seam else seam * (1f - SaveMotion.destinationOpacity(p)),
         )
         val trusted = flight.master != null || com.yujian.ai.ui.recognition.v3.PageMatte.enabled
         val start = SaveMotion.fadeStart(source.box, size, trusted, source.membraneAlpha)
@@ -450,7 +469,7 @@ fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
             ) { painted = drawSharedSource(flight.bitmap, local) }
         }
         if (painted) {
-            drawFlightWaterMembrane(pose, q, flight.key.token)
+            drawFlightWaterMembrane(pose, q, flight.key.token, detail = !flight.key.home)
             if (flight.target != null) flight.paintedOverlay(q)
         }
     }

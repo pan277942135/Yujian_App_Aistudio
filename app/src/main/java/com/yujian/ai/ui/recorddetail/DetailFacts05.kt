@@ -67,8 +67,9 @@ internal fun DetailFacts05(length: String?, weight: String?, location: String, t
         val divider = u * 13
         val available = maxWidth - u * 24
         // Keep the whole localized clock, including its icon. Round each occupied slot up.
+        val clockText = with(density) { width(stamp, clockStyle).toDp() + 4.dp }
         val clock = with(density) {
-            maxOf(48.dp, (icon.roundToPx() + gap.roundToPx() + width(stamp, clockStyle)).toDp() + 4.dp)
+            maxOf(48.dp, (icon.roundToPx() + gap.roundToPx()).toDp() + clockText)
         }
         val minimum = with(density) {
             maxOf(48.dp, icon + gap + minOf(width(place, placeStyle), width("待补充", placeStyle)).toDp() + 2.dp)
@@ -84,9 +85,10 @@ internal fun DetailFacts05(length: String?, weight: String?, location: String, t
                 Icon(if (isTime) Icons.Outlined.Schedule else Icons.Outlined.LocationOn,
                     if (isTime) "钓获时间" else "地点", Modifier.size(icon), ink)
                 Spacer(Modifier.width(gap))
-                // Premeasurement selects the arrangement, not a hard text bound. Let the
-                // unweighted clock take its actual intrinsic width before the place.
-                if (isTime) BasicText(timeLines, style = clockStyle, softWrap = false)
+                // Give the glyphs their measured width including the rounding allowance.
+                // Padding the parent alone leaves BasicText at its intrinsic line edge.
+                if (isTime) BasicText(timeLines, modifier = Modifier.width(clockText),
+                    style = clockStyle, softWrap = true, maxLines = if (stamp == timeLines) 1 else 2)
                 else Text(place, style = placeStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
