@@ -1225,3 +1225,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-31 · MAIN_CLOSURE_09 R002
 
 [R002](reports/MAIN_CLOSURE_09/R002.md) — two guest writes verified, raised metric title absent
+
+## 2026-12-31 · MAIN_CLOSURE_09 R003
+
+[R003](reports/MAIN_CLOSURE_09/R003.md) — restore lifted heading and verify both guest destinations
