@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "fb7685d4e8afdc91df3f1df8674e4ac130949840",
-  "checkpoint_updated_at": "2026-12-31T14:03:17Z",
+  "source_sha": "74ce5b8439ddebe52dc8fce799a5b58e36325cf4",
+  "checkpoint_updated_at": "2026-12-31T14:24:03Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "fb7685d4e8afdc91df3f1df8674e4ac130949840",
+    "exact_head": "74ce5b8439ddebe52dc8fce799a5b58e36325cf4",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,16 @@
     }
   ],
   "evidence": {
+    "MAIN_CLOSURE_09_R014": {
+      "revision": "74ce5b8439ddebe52dc8fce799a5b58e36325cf4",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_09/R014.md",
+      "tested_source": "e60d100d4dc134cc179bb9555b30bc171e646b66",
+      "base": "4c5999c927a711c60c3475c66e5262c818f0362f",
+      "status": "verify offline art and test isolated receipt playback",
+      "contract": "Yujian_Visual_QA@4c6cbd0509cf026faec4baa5d7c8793065a00dea/MAIN_CLOSURE_09",
+      "accepted": false
+    },
     "MAIN_CLOSURE_09_R013": {
       "revision": "fb7685d4e8afdc91df3f1df8674e4ac130949840",
       "release": false,
