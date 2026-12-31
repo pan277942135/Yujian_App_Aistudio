@@ -3,7 +3,6 @@ package com.yujian.ai.ui.recorddetail
 import com.yujian.ai.ui.recognition.v3.GlassNote
 import com.yujian.ai.ui.recognition.v3.ImmersiveHeading
 import com.yujian.ai.ui.recognition.v3.ImmersiveWindow
-import com.yujian.ai.ui.recognition.v3.PhotoCompositionSpec
 import com.yujian.ai.ui.recognition.v3.PhotoDisplayPlan
 import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.paneTitle
@@ -156,7 +155,6 @@ import com.yujian.ai.ui.home.aquaglass.resolveAquaGlassCapability
 import com.yujian.ai.ui.home.rememberHomeMotionState
 import com.yujian.ai.ui.recognition.realm.FishRealmRuntime
 import com.yujian.ai.ui.recognition.v3.AquaWater
-import com.yujian.ai.ui.recognition.v3.LocalPhotoDimensionsReader
 import com.yujian.ai.ui.recognition.v3.PhotoDisplayPlanner
 import com.yujian.ai.ui.recognition.v3.PhotoDisplayRequest
 import com.yujian.ai.ui.recognition.v3.PhotoDisplayStage
@@ -331,10 +329,13 @@ fun FishRecordDetailScreen(
                 val record = uiState.record
                 val identity05 = listOf(ownerScope, record.id, record.clientRecordId, record.imageUrl)
                 val resolvedSourceUrl = imageUrlFor(record)
-                var dimensions051 by remember(identity05) {
-                    mutableStateOf<LocalPhotoDimensionsReader.UprightDimensions?>(null)
+                val warm = remember(identity05, transitionController?.session?.token) {
+                    transitionController?.session?.let {
+                        transitionController.localPhoto?.detail(it.token,ownerScope,record)
+                    }
                 }
-                var content051 by remember(identity05) { mutableStateOf<String?>(null) }
+                var dimensions051 by remember(identity05) { mutableStateOf(warm?.dimensions) }
+                var content051 by remember(identity05) { mutableStateOf(warm?.digest) }
                 fun mark051(stage: String) {
                     if (com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d("Detail051",
                         "$stage up=${android.os.SystemClock.uptimeMillis()} cpu=${android.os.SystemClock.currentThreadTimeMillis()}")
@@ -343,30 +344,21 @@ fun FishRecordDetailScreen(
                     RealmArchive.attachmentRevision(ownerScope, record.id, record.clientRecordId)
                 }.collectAsState()
                 var restored05 by remember(identity05, attachmentRevision) { mutableStateOf(false) }
-                var loaded by remember(ownerScope,record.id,record.clientRecordId,record.imageUrl) {
-                    mutableStateOf(false)
-                }
-                var acceptedComposition by remember(ownerScope,record.id,record.clientRecordId,record.imageUrl) {
-                    mutableStateOf<PhotoCompositionSpec?>(null)
-                }
-                LaunchedEffect(ownerScope,record.id,record.clientRecordId,record.imageUrl) {
+                var loaded by remember(identity05) { mutableStateOf(warm != null) }
+                var acceptedComposition by remember(identity05) { mutableStateOf(warm?.composition) }
+                LaunchedEffect(identity05) {
                     mark051("read:start")
-                    val (dimensions, composition, digest) = withContext(Dispatchers.IO) {
-                        mark051("io:start")
-                        val dims = LocalPhotoDimensionsReader.readFromUriOrPath(resolvedSourceUrl)
-                        mark051("io:dimensions")
-                        val saved = ResultPhotoCompositionStore.load(context,ownerScope,record.id,record.clientRecordId,record.imageUrl)
-                        mark051("io:saved")
-                        val file = java.io.File(record.imageUrl.removePrefix("file://"))
-                        val hash = if (file.isAbsolute && file.isFile && file.length() > 0L) try {
-                            ResultPhotoCompositionStore.content(file)
-                        } catch (_: java.io.IOException) { null }
-                        catch (_: IllegalArgumentException) { null } else null
-                        Triple(dims, saved, hash)
+                    if (warm != null) {
+                        mark051("read:prefetched")
+                        return@LaunchedEffect
                     }
-                    dimensions051 = dimensions
-                    content051 = digest
-                    acceptedComposition = composition
+                    val read = withContext(Dispatchers.IO) {
+                        mark051("io:start")
+                        com.yujian.ai.ui.home.aquaglass.DetailPhotoRead.read(context,ownerScope,record,resolvedSourceUrl)
+                    }
+                    dimensions051 = read.dimensions
+                    content051 = read.digest
+                    acceptedComposition = read.composition
                     loaded = true
                     mark051("read:commit")
                 }

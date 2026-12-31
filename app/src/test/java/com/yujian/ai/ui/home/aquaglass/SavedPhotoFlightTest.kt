@@ -31,6 +31,16 @@ class SavedPhotoFlightTest {
         assertTrue(detail.accepts(detail,false))
     }
 
+    @Test fun directSaveNeverExposesTheBackdropBelowTheFlyingPhoto() {
+        for (ms in 0..320) {
+            val p = SaveMotion.elapsedProgress(ms.toLong())
+            val outgoing = SaveMotion.opacity(p)
+            val detail = SaveMotion.pageOpacity(p, home = false)
+            assertEquals("gap at $ms ms", 1f, outgoing + (1f - outgoing) * detail, 1e-6f)
+            assertEquals(SaveMotion.destinationOpacity(p), SaveMotion.pageOpacity(p, home = true), 0f)
+        }
+    }
+
     @Test fun departureAndDestinationUseIndependentWindows() {
         for (ms in 0..320) {
             val p = ms/320f

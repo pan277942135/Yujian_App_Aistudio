@@ -40,7 +40,8 @@ import kotlin.math.*
 private val decoder=Dispatchers.IO.limitedParallelism(2)
 
 @Composable
-private fun visiblePage(owner:String,r:RemoteCatch,url:String?,token:String,trip:SavedPhotoFlight?,retry:Int):RealmPage? {
+private fun visiblePage(owner:String,r:RemoteCatch,url:String?,token:String,trip:SavedPhotoFlight?,retry:Int,
+                        controller:CatchDetailTransitionController?):RealmPage? {
     val context=LocalContext.current
     val revision by remember(owner,r.id,r.clientRecordId){
         RealmArchive.attachmentRevision(owner,r.id,r.clientRecordId)
@@ -51,7 +52,9 @@ private fun visiblePage(owner:String,r:RemoteCatch,url:String?,token:String,trip
         // A late flight must paint its own committed pixels. Keep the old frame on screen
         // while decoding and retain the accepted page when the ticket is withdrawn.
         if(page==null || arrival!=null && page?.image!==arrival.bitmap) {
-            page=arrival?.entry?.prepared ?: withContext(decoder) { RealmPage.load(context,owner,r,url,token,arrival) }
+            val received = if (arrival == null && controller?.phase == CatchDetailTransitionPhase.RETURN)
+                controller.session?.let { controller.localPhoto?.takeHome(it.token,owner,r) } else null
+            page=arrival?.entry?.prepared ?: received ?: withContext(decoder) { RealmPage.load(context,owner,r,url,token,arrival) }
         }
     }
     DisposableEffect(page){ val old=page;onDispose { old?.release() } }
@@ -100,7 +103,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     for(i in window) {
         val r=records[i]
         pages[i]=key(owner,r,token) {
-            visiblePage(owner,r,resolve(r.imageUrl),token,trip,if(i==index) retry else 0)
+            visiblePage(owner,r,resolve(r.imageUrl),token,trip,if(i==index) retry else 0,if(receiving && i==index) controller else null)
         }
     }
     val page=pages[index]
@@ -322,7 +325,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                 }
             }
         }) {
-            if(plane==null || page==null || page.image==null || now==0L || hidden) return@Canvas
+            if(plane==null || page==null || page.image==null || (now==0L && !receiving) || hidden) return@Canvas
             val c=drawContext.canvas.nativeCanvas
             val ns=now
             c.saved {

@@ -2305,6 +2305,12 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                     }
                                 },
                             )
+                            catchDetailTransition.session?.let { opened ->
+                                catchesState.catches.firstOrNull { it.id == opened.recordId }?.let { record ->
+                                    catchDetailTransition.localPhoto =
+                                        com.yujian.ai.ui.home.aquaglass.LocalPhotoTransfer.start(context,scope,opened,record)
+                                }
+                            }
                             detailDispatcher?.let { dispatcher ->
                                 catchDetailTransition.protectOpening(
                                     dispatcher,

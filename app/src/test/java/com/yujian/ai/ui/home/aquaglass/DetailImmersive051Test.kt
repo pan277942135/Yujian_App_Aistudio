@@ -8,6 +8,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DetailImmersive051Test {
+    @Test fun prefetchBelongsToOneLocalTransitionAndFileRevision() {
+        val k = PhotoReadKey("t", "guest:a", "one", "c", "file", 1L, 245L, 42L)
+        assertEquals(k, k.copy())
+        listOf(k.copy(token="other"), k.copy(owner="guest:b"), k.copy(id="two"), k.copy(client=null),
+            k.copy(version="other"), k.copy(revision=2), k.copy(bytes=244), k.copy(modified=43))
+            .forEach { assertNotEquals(k, it) }
+    }
+
     @Test fun earlyBackOnlyConsumesTheMatchingHomeOpen() {
         assertEquals(EarlyDetailBack.CANCEL, earlyDetailBack(true, true, false))
         assertEquals(EarlyDetailBack.POP, earlyDetailBack(true, false, true))

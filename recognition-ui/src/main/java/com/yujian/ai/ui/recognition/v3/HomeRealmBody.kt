@@ -179,27 +179,51 @@ class HomeRealmBody private constructor(
         }
     }
 
-    private fun project(i:Int,v:Float,p:HomePose,side:Float,out:FloatArray,j:Int) {
+    // Each draw lease owns one scratch column. Side and fin phases vary along
+    // the spine, never across the rows of the same cross-section.
+    private val rowFin = FloatArray(M+1)
+    private val column = Section()
+    private class Section {
+        var fin=0f; var cheek=0f; var gillScale=0f; var depthBeat=0f
+        var radial=0f; var tip=0f; var tipWave=0f; var twist=0f; var bite=0f
+        var swing=0f; var stroke=0f; var lift=0f; var jaw=0f; var gape=0f
+
+        fun solve(p:HomePose,u:Float,side:Float,style:SwimStyle,focus:Float) {
+            fin=sm(.13f,.28f,u)*sm(.49f,.3f,u)
+            cheek=sm(.07f,.18f,u)*sm(.36f,.22f,u)
+            gillScale=1+.09f*(cheek*p.breath*(.5f+.5f*sin(p.t*5)))
+            depthBeat=.56f+.44f*sin(p.t*(if(p.finBeat>0)4.6f else 7f)-.75f*side)
+            radial=sm(1f,.7f,u)
+            tip=sm(.23f,.45f,u)
+            tipWave=cos(p.phase-5.8f*u)
+            twist=.07f*p.twist*sm(.72f,1f,u)
+            bite=.03f*sm(.2f,0f,u)
+            if(p.finBeat>0 && focus<1) {
+                swing=sin(p.t*3.6f+style.seed)
+                stroke=sin(p.phase*.79f+side*.73f)
+                lift=cos(p.phase*.79f+.5f*side)
+                jaw=sm(.17f,0f,u)
+                gape=-.92f+p.breath*(.13f+.1f*sin(4*p.t))+p.bite*1.1f
+            }
+        }
+    }
+    private fun project(i:Int,v:Float,p:HomePose,side:Float,out:FloatArray,j:Int,finWave:Float) {
         val k=i*6
         val u=i.toFloat()/N
         val q=(v-mid[i])/radius[i]
-        val fin=sm(.13f,.28f,u)*sm(.49f,.3f,u)*sm(.1f,.65f,q)
-        val cheek=sm(.07f,.18f,u)*sm(.36f,.22f,u)
-        val gill=cheek*p.breath*(.5f+.5f*sin(p.t*5))
-        val rad=radius[i]*ratio*.53f*sqrt(max(0f,1-q*q))*sm(1f,.7f,u)
-        var z=side*(rad*(1+.09f*gill)+.047f*fin*p.amp*(.56f+.44f*sin(p.t*(if(p.finBeat>0)4.6f else 7f)-.75f*side)))*(1-focus)
-        val tip=sm(.58f,1f,abs(q))*sm(.23f,.45f,u)
-        var local=(v-.5f)*ratio+.018f*fin*p.amp*sin(p.phase*.6f-2*v)+
-            .012f*tip*p.amp*cos(p.phase-5.8f*u)+.07f*p.twist*sm(.72f,1f,u)+
-            .03f*sm(.2f,0f,u)*max(q,0f)*p.bite
+        val fin=column.fin*sm(.1f,.65f,q)
+        val rad=radius[i]*ratio*.53f*sqrt(max(0f,1-q*q))*column.radial
+        var z=side*(rad*column.gillScale+.047f*fin*p.amp*column.depthBeat)*(1-focus)
+        val tip=sm(.58f,1f,abs(q))*column.tip
+        var local=(v-.5f)*ratio+.018f*fin*p.amp*finWave+
+            .012f*tip*p.amp*column.tipWave+column.twist+column.bite*max(q,0f)*p.bite
         if(p.finBeat>0 && focus<1) {
-            val swing=sin(p.t*3.6f+style.seed)
-            local+=(.019f*cheek*swing+.041f*fin*(.42f+p.amp)*sin(p.phase*.79f+side*.73f))*(1-focus)
-            z+=(fin*.055f*cos(p.phase*.79f+.5f*side)+side*rad*.028f*p.breath*swing)*(1-focus)
+            local+=(.019f*column.cheek*column.swing+.041f*fin*(.42f+p.amp)*column.stroke)*(1-focus)
+            z+=(fin*.055f*column.lift+side*rad*.028f*p.breath*column.swing)*(1-focus)
             if(u<.225f) {
-                val jaw=sm(.17f,0f,u)*sm(0f,.22f,q)
+                val jaw=column.jaw*sm(0f,.22f,q)
                 val gap=if(style==SwimStyle.Mandarin).047f else .015f
-                local+=gap*jaw*(-.92f+p.breath*(.13f+.1f*sin(4*p.t))+p.bite*1.1f)*(1-focus)
+                local+=gap*jaw*column.gape*(1-focus)
             }
         }
         val rr=local*rollCos[i]+z*spine[k+5]
@@ -211,8 +235,10 @@ class HomeRealmBody private constructor(
     }
     private fun endpoints(p:HomePose) {
         spine(p)
-        project(0,mid[0],p,0f,ends,0)
-        project(N,mid[N],p,0f,ends,2)
+        column.solve(p,0f,0f,style,focus)
+        project(0,mid[0],p,0f,ends,0,sin(p.phase*.6f-2*mid[0]))
+        column.solve(p,1f,0f,style,focus)
+        project(N,mid[N],p,0f,ends,2,sin(p.phase*.6f-2*mid[N]))
     }
     fun anchor(p:HomePose,tail:Boolean):PointF {
         focus=0f; endpoints(p)
@@ -251,19 +277,24 @@ class HomeRealmBody private constructor(
         var right=-left
         var top=left
         var bottom=right
-        for(j in 0..M) rowWave[j]=1.2f*sin(8*(j.toFloat()/M)+world)
+        for(j in 0..M) {
+            val v=j.toFloat()/M
+            rowWave[j]=1.2f*sin(8*v+world)
+            rowFin[j]=sin(p.phase*.6f-2*v)
+        }
         val spot=.45f+.21f*sin(world*1.7f)
         tail.set(x+cs*ends[2]-sn*ends[3],y+sn*ends[2]+cs*ends[3])
         for(i in 0..N) {
             val side=sm(-.32f,.32f,spine[i*6+4])*2-1
             val u=i.toFloat()/N
+            column.solve(p,u,side,style,focus)
             val glint=max(0f,1-abs(shine-u)*6)
             val beam=max(0f,1-abs(spot-u)*6)*.21f
             for(j in 0..M) {
                 val v=j.toFloat()/M
                 val n=j*(N+1)+i
                 val k=n*2
-                project(i,v,p,side,mesh,k)
+                project(i,v,p,side,mesh,k,rowFin[j])
                 val a=mesh[k];val b=mesh[k+1]
                 mesh[k]=x+cs*a-sn*b
                 mesh[k+1]=y+sn*a+cs*b

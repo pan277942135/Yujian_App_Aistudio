@@ -185,6 +185,7 @@ class CatchDetailTransitionController {
         private set
 
     internal val homeAnchor = HomeAnchor()
+    internal var localPhoto: LocalPhotoTransfer? = null
 
     var returningFromDetail by mutableStateOf(false)
         private set
@@ -537,6 +538,7 @@ class CatchDetailTransitionController {
         val startProgress = progress.coerceIn(0f, 1f)
         phase = CatchDetailTransitionPhase.RETURN
         logEvent(current, "BACK_COMMIT", "overlay")
+        localPhoto?.returning(scope)
 
         val remainingMs = (CatchDetailTransitionTimings.RETURN_TOTAL_MS * startProgress)
             .roundToInt()
@@ -662,6 +664,8 @@ class CatchDetailTransitionController {
         sourcePaint.cancel()
         atSource.cancel()
         returnDraw.cancel()
+        localPhoto?.close()
+        localPhoto = null
         session = null
         progress = 0f
         fallbackFadeAlpha = 1f

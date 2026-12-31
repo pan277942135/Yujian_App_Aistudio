@@ -176,6 +176,10 @@ internal object SaveMotion {
     fun position(p: Float) = FishFilmMotion.smoothstep(0f, 1f, p)
     fun opacity(p: Float) = 1f - FishFilmMotion.smoothstep(0f, .32f, p)
     fun destinationOpacity(p: Float) = FishFilmMotion.smoothstep(.16f, .81f, p)
+    // Outside the travelling photo only the source sheet should fade. Fading the
+    // underlying detail as well exposes the app background at ~100 ms.
+    fun pageOpacity(p: Float, home: Boolean) = if (home) destinationOpacity(p) else 1f
+
     fun seam(p: Float, from: Float, to: Float) =
         from + (to - from) * FishFilmMotion.smoothstep(.66f, 1f, p)
     // A transparent destination membrane means the detail already paints its
@@ -395,7 +399,7 @@ fun Modifier.freezeDeparture(flight: SavedPhotoFlight?, layer: GraphicsLayer): M
     if (flight == null) return this
     if (flight.departing && flight.entry!=null) return this
     if (flight.departing) return graphicsLayer {
-        alpha = SaveMotion.destinationOpacity(flight.progress.value)
+        alpha = SaveMotion.pageOpacity(flight.progress.value, flight.key.home)
     }
     return drawWithContent {
         layer.alpha = 1f
