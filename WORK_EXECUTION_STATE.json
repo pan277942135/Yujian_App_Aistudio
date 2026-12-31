@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "1dff3d9566b81a12d7d20c8c1ce89978135bfe63",
-  "checkpoint_updated_at": "2026-12-31T23:06:55Z",
+  "source_sha": "c86b8e04f210d876fe1d7392bfc42498973c15b7",
+  "checkpoint_updated_at": "2026-12-31T23:24:32Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "1dff3d9566b81a12d7d20c8c1ce89978135bfe63",
+    "exact_head": "c86b8e04f210d876fe1d7392bfc42498973c15b7",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,16 @@
     }
   ],
   "evidence": {
+    "MAIN_CLOSURE_09_R034": {
+      "revision": "c86b8e04f210d876fe1d7392bfc42498973c15b7",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_09/R034.md",
+      "tested_source": "7c84d609963d427360783d59590e06b32e131d91",
+      "base": "521c390801549490b63708d4fd5a0bbd8923044e",
+      "status": "复用归档背景，修复记忆区滚动行程，记录同包冷热进退及三档群游结果",
+      "contract": "Yujian_Visual_QA@9c33e669d7fc27e7a3da7f9123fc211e0ff40fe0/MAIN_CLOSURE_09",
+      "accepted": false
+    },
     "MAIN_CLOSURE_09_R033": {
       "revision": "1dff3d9566b81a12d7d20c8c1ce89978135bfe63",
       "release": false,
