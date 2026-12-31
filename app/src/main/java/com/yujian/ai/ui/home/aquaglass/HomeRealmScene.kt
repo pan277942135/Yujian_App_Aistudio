@@ -260,6 +260,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                 open(CatchTransitionSource(current,index,record.imageUrl,record.imageUrl,
                     endpoint.box,endpoint.box,0f,bitmap=b,sourceAspectRatio=b.width.toFloat()/b.height,
                     sourcePose=endpoint,sourceFitsCover=false,ownerScope=owner))
+                controller?.localPhoto?.retain(requireNotNull(page))
             } else fallback(current)
             return true
         }
@@ -480,11 +481,21 @@ private fun Label(text:String,size:Int,strong:Boolean=false,dark:Boolean=false){
 
 @Composable
 private fun GlassAction(label:String,enabled:Boolean,description:String=label,
-                        waiting:Boolean=false,click:()->Unit){
+                        waiting:Boolean?=null,click:()->Unit){
+    val press = if (waiting != null) remember { MutableInteractionSource() } else null
+    val active = waiting == true || press?.collectIsPressedAsState()?.value == true
+    val trace = if (waiting != null && com.yujian.ai.BuildConfig.DEBUG) Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false,
+                pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+            Log.d("Detail051","press:down event=${down.uptimeMillis} up=${android.os.SystemClock.uptimeMillis()}")
+        }
+    } else Modifier
     Box(Modifier.padding(bottom=6.dp).background(
-        if (waiting) Color(0xb9046571) else Color(0x620b2631), CircleShape)
+        if (active) Color(0xb9046571) else Color(0x620b2631), CircleShape)
         .border(.8.dp,Color(0x91ffffff),CircleShape).semantics { contentDescription=description }
-        .clickable(enabled=enabled && !waiting,onClick=click).padding(horizontal=13.dp,vertical=8.dp)){
+        .then(trace).clickable(interactionSource=press,indication=LocalIndication.current,
+            enabled=enabled && waiting!=true,onClick=click).padding(horizontal=13.dp,vertical=8.dp)){
         Label(label,if(label.length==1)22 else 14)
     }
 }

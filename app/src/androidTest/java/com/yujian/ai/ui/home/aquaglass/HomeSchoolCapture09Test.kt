@@ -29,7 +29,13 @@ class HomeSchoolCapture09Test {
         val size = requireNotNull(input).toInt()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val owner = "guest:${UserSessionManager(context).guestId()}"
-        val archive = GuestCatchRepository(context).listCatchesDirect()
+        val records = GuestCatchRepository(context).listCatchesDirect()
+        // New saves append to the archive. Compare the same cohort without
+        // modifying guest data or silently switching to the latest water scene.
+        val limit = InstrumentationRegistry.getArguments().getString("realmArchiveCount")
+            ?.toInt() ?: records.size
+        require(limit in size..records.size)
+        val archive = records.take(limit)
         // Guest storage appends new records. Old rows may have a species
         // label but no playable archive. Use the local file resolver from
         // the guest home and require the same restoration as RealmPage.
@@ -61,7 +67,9 @@ class HomeSchoolCapture09Test {
         }
         // Run on the activity's real frame clock and check actual companion actions.
         ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+            lateinit var host: ComponentActivity
             scenario.onActivity { activity ->
+                host = activity
                 activity.setContent {
                     YujianTheme {
                         HomeScreen(
@@ -82,8 +90,13 @@ class HomeSchoolCapture09Test {
             assertEquals(size, occupants(automation.rootInActiveWindow))
             Log.i("SchoolCapture09", "ready count=$size")
             // The host records a complete patrol and frame stats within this window.
-            SystemClock.sleep(39_000)
-            assertEquals(size, occupants(automation.rootInActiveWindow))
+            try {
+                SystemClock.sleep(39_000)
+                assertEquals(size, occupants(automation.rootInActiveWindow))
+            } finally {
+                // Stop the continuous frame clock before ActivityScenario waits for idle.
+                host.runOnUiThread { host.finish() }
+            }
         }
     }
 }

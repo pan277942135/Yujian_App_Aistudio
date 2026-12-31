@@ -180,6 +180,10 @@ internal object SaveMotion {
     // underlying detail as well exposes the app background at ~100 ms.
     fun pageOpacity(p: Float, home: Boolean) = if (home) destinationOpacity(p) else 1f
 
+    // The first draw already presents the whole captured result. Thereafter
+    // the moving photo and water are separate; never superpose two sets of labels.
+    fun sheetOpacity(p: Float, home: Boolean) = if (home || p <= 0f) opacity(p) else 0f
+
     fun seam(p: Float, from: Float, to: Float) =
         from + (to - from) * FishFilmMotion.smoothstep(.66f, 1f, p)
     // A transparent destination membrane means the detail already paints its
@@ -439,7 +443,7 @@ fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
         val trusted = flight.master != null || com.yujian.ai.ui.recognition.v3.PageMatte.enabled
         val start = SaveMotion.fadeStart(source.box, size, trusted, source.membraneAlpha)
         val end = SaveMotion.arrivalFade(target, size, trusted, flight.key.home)
-        val alpha = SaveMotion.opacity(p)
+        val alpha = SaveMotion.sheetOpacity(p, flight.key.home)
         if (alpha > 0f && flight.sourceReady.isCompleted) {
             val box = source.box
             val mask = Brush.verticalGradient(

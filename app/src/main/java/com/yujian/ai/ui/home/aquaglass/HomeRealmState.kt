@@ -35,12 +35,20 @@ internal class RealmArt(val lake:Lake,val sky:Bitmap,val water:Bitmap)
 
 internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:String,
     val composition:PhotoCompositionSpec?,val body:HomeRealmBody?,val lake:Lake?,
-    val sky:Bitmap?,val water:Bitmap?,val blur:Bitmap?,val mark:Bitmap?) {
+    val sky:Bitmap?,val water:Bitmap?,val blur:Bitmap?,val mark:Bitmap?,
+    val sourceDigest:String = "", val attachmentRevision:Long = -1L) {
     val art=if(lake!=null && sky!=null && water!=null) RealmArt(lake,sky,water) else null
     val style=com.yujian.ai.ui.recognition.v3.SwimStyle.of(record.schoolKey())
     val playable get()=body!=null && lake!=null && sky!=null && water!=null && image!=null
     var epoch=0L
     fun release()=body?.close()
+
+    // Keep at most one verified local card, never neighbours or animation state.
+    fun forReturn(): RealmPage? {
+        if (!playable || sourceDigest.isEmpty()) return null
+        return RealmPage(record,image,version,composition,body?.returnLease(),lake,
+            sky,water,blur,mark,sourceDigest,attachmentRevision)
+    }
 
     companion object {
         // Immutable packaged art only. Pages retain strong references for their own lifetime.
@@ -67,11 +75,12 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
             val blur=photo?.let {
                 Bitmap.createScaledBitmap(it,10,10,true)
             }
-            val version=identity(owner,r,digest,spec,com.yujian.ai.ui.recognition.v3.RealmArchive.attachmentRevision(owner,r.id,r.clientRecordId).value)
+            val revision=com.yujian.ai.ui.recognition.v3.RealmArchive.attachmentRevision(owner,r.id,r.clientRecordId).value
+            val version=identity(owner,r,digest,spec,revision)
             if(com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d("HomeR21",
                 "ready page=${homeAuditHash(r.id)} photo=${photo!=null} scene=$lake fish=${fish!=null}")
             return RealmPage(r,photo,version,saved,fish,lake,
-                fish?.let { art(context,"sky${lake!!.ordinal}") },fish?.let { art(context,"water${lake!!.ordinal}") },blur,art(context,"mark"))
+                fish?.let { art(context,"sky${lake!!.ordinal}") },fish?.let { art(context,"water${lake!!.ordinal}") },blur,art(context,"mark"),digest,revision)
         }
     }
 }

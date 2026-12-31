@@ -72,27 +72,44 @@ internal class LocalPhotoTransfer private constructor(
     fun detail(token: String, owner: String, r: RemoteCatch) =
         detail?.takeIf { key == identity(token,owner,r) }
 
+    fun retain(page: RealmPage) {
+        if (page.record != record || key.revision != page.attachmentRevision || home != null) return
+        home = page.forReturn()
+    }
+
+    // Check the bytes while contracting. If the check is still in flight the
+    // receiving card joins it instead of launching another decode of the same file.
+    private var verification: Deferred<Boolean>? = null
+
     fun returning(scope: CoroutineScope) {
-        job?.cancel()
-        job = scope.launch {
-            home = try { withContext(Dispatchers.IO) {
-                RealmPage.load(context,key.owner,record,key.version,"")
-            } } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null // A failed prefetch must still use the normal loader.
-            }
+        val page = home ?: return
+        verification = scope.async(Dispatchers.IO) {
+            try {
+                val file = File(key.version.removePrefix("file://"))
+                page.sourceDigest == ResultPhotoCompositionStore.content(file) &&
+                    page.composition == ResultPhotoCompositionStore.load(
+                        context,key.owner,key.id,key.client,key.version)
+            } catch (_: java.io.IOException) { false }
+            catch (_: IllegalArgumentException) { false }
         }
     }
 
-    fun takeHome(token: String, owner: String, r: RemoteCatch): RealmPage? {
+    suspend fun takeHome(token: String, owner: String, r: RemoteCatch): RealmPage? {
         val ready = home ?: return null
-        if (record != r || key != identity(token,owner,r) || ready.image == null) return null
+        if (record != r || key != identity(token,owner,r)) return null
+        val valid = try { verification?.await() == true } catch (_: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            false
+        }
+        if (!valid || home !== ready || ready.image?.isRecycled != false ||
+            key != identity(token,owner,r)) return null
         home = null
+        if (com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d("Detail051","card:verified")
         return ready
     }
 
     fun close() {
+        verification?.cancel()
         job?.cancel()
         home?.release()
         home = null

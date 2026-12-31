@@ -791,7 +791,12 @@ fun FishRecordDetailScreen(
     LaunchedEffect(seekMemory, listState, activeTransition, flightPending, editor == null) {
         if (!seekMemory || editor != null || activeTransition || flightPending) return@LaunchedEffect
         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it >= 3 }
-        listState.scrollToItem(2)
+        val layout = listState.layoutInfo
+        val item = layout.visibleItemsInfo.firstOrNull { it.key == memoryKey }
+        if (item == null || item.offset < layout.viewportStartOffset ||
+            item.offset + item.size > layout.viewportEndOffset) {
+            if (reduceMotion) listState.scrollToItem(2) else listState.animateScrollToItem(2)
+        }
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { item ->
             item.key == memoryKey && item.offset + item.size > 0 && item.offset < listState.layoutInfo.viewportEndOffset
         } }.first { it }

@@ -137,6 +137,12 @@ class HomeRealmBody private constructor(
     // until the last lease AND any queued hardware display lists have retired.
     private val N=mid.lastIndex
     private val M=if(N==FULL)30 else 14
+    /** Independent draw buffers; only immutable texture and rig samples are shared. */
+    fun returnLease(): HomeRealmBody {
+        check(active)
+        return HomeRealmBody(skin,mid,radius,mouthX,mouthY,tailX,tailY)
+    }
+
     fun companionLease():HomeRealmBody {
         val stride=N/28
         return HomeRealmBody(skin,FloatArray(29){mid[it*stride]},FloatArray(29){radius[it*stride]},
