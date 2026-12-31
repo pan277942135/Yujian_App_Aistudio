@@ -34,7 +34,7 @@ class BadgeImages(
     private val assets: AssetManager,
     budget: Int = 6 * 1024 * 1024,
 ) : Closeable {
-    private data class Key(val version: String, val art: String, val sample: Int, val digest: String)
+    private data class Key(val version: String, val art: String, val sample: Int, val contentSha256: String)
 
     private val memory = object : LruCache<Key, Bitmap>(budget) {
         override fun sizeOf(key: Key, value: Bitmap) = value.allocationByteCount
