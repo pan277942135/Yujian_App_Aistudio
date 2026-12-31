@@ -1265,3 +1265,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-31 · MAIN_CLOSURE_09 R019
 
 [R019](reports/MAIN_CLOSURE_09/R019.md) — Z01 reveals pre-navigation flight loss, preserve archive and visual evidence
+
+## 2026-12-31 · MAIN_CLOSURE_09 R020
+
+[R020](reports/MAIN_CLOSURE_09/R020.md) — fix premature HOME flight loss and verify same-package save, return and isolated accounts
