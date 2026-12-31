@@ -1281,3 +1281,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-31 · MAIN_CLOSURE_09 R024
 
 [R024](reports/MAIN_CLOSURE_09/R024.md) — 恢复首帧实绘接管，保留草鱼收身逆移失败及首个地图版制品
+
+## 2026-12-31 · MAIN_CLOSURE_09 R025
+
+[R025](reports/MAIN_CLOSURE_09/R025.md) — 受信 QA 版本签名与地图交互补验
