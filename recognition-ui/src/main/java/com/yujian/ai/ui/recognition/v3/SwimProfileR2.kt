@@ -10,6 +10,12 @@ internal fun swimSlender(id:String,measured:Boolean)=when(id) {
     else -> measured
 }
 
+// In unmirrored route space the nose points left. Finish a tailward
+// recenter before the shrinking body enters the first broadside window.
+// Rotation, apparent length, depth and the patrol clock retain their easing.
+internal fun approachPosition(page:SwimPage,startX:Double,x:Double,k:Double):Double =
+    if(page!=SwimPage.REVEAL && x>startX) 1-(1-k)*(1-k) else k
+
 internal fun broadsideFit(span:Double,visible:Double,projected:Double,long:Boolean,
                            blend:Double,seconds:Double):Double {
     val target=if(long) .405 else .363
@@ -57,7 +63,8 @@ internal class SwimDriver(private val page:SwimPage,scene:String) {
         val span=min(requested,limit)
         val x=canonical.x*420/393
         val y=view.y(canonical.y,d)
-        val initial=PondPose(start.x+(x-start.x)*k,start.y+(y-start.y)*k,
+        val position=approachPosition(page,start.x,x,k)
+        val initial=PondPose(start.x+(x-start.x)*position,start.y+(y-start.y)*position,
             start.length+(span-start.length)*k,heading*k,1-near,canonical.wave,rate*k,
             canonical.pitch*k,canonical.speed,-rate*.054*k,canonical.swing*k,
             (.19+.08*abs(sin(a)))*k,if(rig.slender) .52 else .44)

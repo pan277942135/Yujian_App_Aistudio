@@ -5,6 +5,19 @@ import org.junit.Test
 import kotlin.math.*
 
 class Swim081Test {
+    @Test fun tailwardRecenterSettlesBeforeTheFirstNearPose() {
+        fun weight(t:Double)=approachPosition(SwimPage.RESULT,206.7,262.8,pondIntro(t))
+        assertEquals(.0,weight(.0),.0)
+        assertEquals(1.0,weight(POND_APPROACH_SECONDS),.0)
+        for(i in 0..90) assertTrue(weight(i*.01)<=weight((i+1)*.01))
+        // Grass, R024 #27–28. Include vertical displacement projected onto the head axis.
+        val residual=(weight(.887)-weight(.804))*(56.1*.972+115.3*.234)/420
+        assertTrue(residual<.003)
+        assertEquals(.6,approachPosition(SwimPage.RESULT,290.0,262.8,.6),.0)
+        assertEquals(.6,approachPosition(SwimPage.REVEAL,140.0,150.0,.6),.0)
+        assertEquals(.84,approachPosition(SwimPage.DETAIL,140.0,150.0,.6),.00001)
+    }
+
     @Test fun earlyTextureCrossesOnceWithoutReplayingThePreviousSheet() {
         val pose=PondPose(1.0,1.0,1.0,.0,.0,.0,.0,.0,.0,.0,.0,.0)
         val a=PondFrame(PondStart(.0,.0,1.0),5L,12L,3,pose,1.0,1.0,.0,null,.0,
