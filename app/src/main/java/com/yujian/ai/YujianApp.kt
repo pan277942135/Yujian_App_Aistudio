@@ -3808,7 +3808,12 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                             if (path != null && File(path).exists()) "file://$path" else catchRepository.resolveUrl(path)
                         },
                         accessToken = active?.accessToken.orEmpty(),
-                        onCatch = { catchId -> nav.navigate("catch/${Uri.encode(catchId)}") },
+                        onCatch = { catchId ->
+                            // The outgoing list is still composed during the shared photo flight.
+                            if (nav.currentBackStackEntry === entry) {
+                                nav.navigate("catch/${Uri.encode(catchId)}") { launchSingleTop = true }
+                            }
+                        },
                         onBack = { nav.popBackStack() },
                     )
                     }
@@ -3844,7 +3849,12 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                         },
                         accessToken = active?.accessToken.orEmpty(),
                         onBack = { nav.popBackStack() },
-                        onCatch = { catchId -> nav.navigate("catch/${Uri.encode(catchId)}") },
+                        onCatch = { catchId ->
+                            // The outgoing list is still composed during the shared photo flight.
+                            if (nav.currentBackStackEntry === entry) {
+                                nav.navigate("catch/${Uri.encode(catchId)}") { launchSingleTop = true }
+                            }
+                        },
                         onRetry = { catchReload++ },
                         onDayDetail = { day ->
                             val dayKey = day.key
