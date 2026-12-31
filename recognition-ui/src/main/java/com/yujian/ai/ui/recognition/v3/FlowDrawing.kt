@@ -4,94 +4,174 @@ import android.graphics.*
 import androidx.compose.ui.geometry.Offset
 import kotlin.math.*
 
-/** The outer glass carries the light. The unrounded original always draws last. */
-internal class ScanGlass(private val plane: PhotoPlane) {
-    private val photo = RectF(plane.photo.left,plane.photo.top,plane.photo.right,plane.photo.bottom)
-    private val backing = plane.outer.run { RectF(left,top,right,bottom) }
-    private val radius = plane.trackRadius
-    private val image = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val body = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = LinearGradient(backing.left, backing.top,backing.right,backing.bottom,
-            intArrayOf(0x8855b8c5.toInt(),0x36478792,0x5441a1ae,0x8078b9b0.toInt()),null,Shader.TileMode.CLAMP)
+/** One path for the photograph, the lip and the outside-only waiting track. */
+internal class ScanGlass(private val plane:PhotoPlane) {
+    private val box=plane.photo.run { RectF(left,top,right,bottom) }
+    private val radius=plane.clipRadius
+    private val unit=plane.viewport.protection.width/694f
+    private val shadow=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color=0xff000e15.toInt()
+        setShadowLayer(32*unit,0f,11*unit,0x95000e15.toInt())
     }
-    private val lip = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = min(plane.viewport.protection.width / 420f,radius*.1f)
-        shader = LinearGradient(backing.left,backing.bottom,backing.right,backing.top,
+    private val lip=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style=Paint.Style.STROKE
+        strokeWidth=1.68f*unit
+        shader=LinearGradient(box.left,box.bottom,box.right,box.top,
             intArrayOf(0x8edcffff.toInt(),0x466ac6d2,0xa6ffe3ab.toInt()),null,Shader.TileMode.CLAMP)
     }
+    private val plain=Paint(Paint.FILTER_BITMAP_FLAG)
+    private val image=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private var bound:Bitmap?=null
 
-    fun draw(c: Canvas, source: Bitmap, surround: FlowR2MainSurround, dst: androidx.compose.ui.geometry.Rect) {
+    fun draw(c:Canvas, source:Bitmap, surround:FlowR2MainSurround, dst:androidx.compose.ui.geometry.Rect) {
         if (source.isRecycled) return
-        surround.draw(c)
-        if (dst == plane.photo) {
-            if (plane.fit?.mode == ScanMode.FRAME) {
-                c.drawRoundRect(backing,radius,radius,body)
-                c.drawRoundRect(backing,radius,radius,lip)
-            }
-            c.drawBitmap(source,null,photo,image)
-        } else {
-            // Only the existing return can move this photo. Never move the frame into the result.
-            val saved = c.save()
+        if (dst!=plane.photo) {
+            // The return shares only the photo, without the capture artwork.
+            val saved=c.save()
             c.translate(dst.left,dst.top)
-            c.scale(dst.width/photo.width(),dst.height/photo.height())
-            c.translate(-photo.left,-photo.top)
-            c.drawBitmap(source,null,photo,image)
+            c.scale(dst.width/box.width(),dst.height/box.height())
+            c.translate(-box.left,-box.top)
+            c.drawBitmap(source,null,box,plain)
             c.restoreToCount(saved)
+            return
         }
+        if (plane.fit?.mode==ScanMode.FILL) {
+            c.drawBitmap(source,null,box,plain)
+            return
+        }
+        surround.draw(c)
+        if (bound!==source) {
+            image.shader=BitmapShader(source,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP).apply {
+                setLocalMatrix(Matrix().apply {
+                    setScale(box.width()/source.width,box.height()/source.height)
+                    postTranslate(box.left,box.top)
+                })
+            }
+            bound=source
+        }
+        c.drawRoundRect(box,radius,radius,shadow)
+        c.drawRoundRect(box,radius,radius,image)
+        c.drawRoundRect(box,radius,radius,lip)
     }
 }
 
-/** Fixed light-track samples and true contour arc lengths, prepared once per projection. */
-internal class FlowBeams(stage:ScanProjection, arc:androidx.compose.ui.graphics.PathMeasure) {
-    private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        strokeCap=Paint.Cap.ROUND
-        xfermode=PorterDuffXfermode(PorterDuff.Mode.SCREEN)
-    }
+/** The wait clock lands at 1470 and holds there throughout the staggered departures. */
+internal class FlowBeams(private val stage:ScanProjection, arc:androidx.compose.ui.graphics.PathMeasure,
+                         private val luma:FloatArray?=null, heading:Offset?=null) {
     private val scale=stage.viewport.width/694f
-    private val starts=FloatArray(92)
-    private val ends=Array(46) { arc.getPosition(arc.length*((it*73+(it*197%91))%1024)/1024f) }
-    init {
-        val box=stage.plane.outer
-        val r=stage.radius
-        val track=WaitGlow(box.width.toDouble(),box.height.toDouble(),r.toDouble())
-        val light=track.lightAt(1470)
-        val path=Path().apply { addRoundRect(box.left,box.top,box.right,box.bottom,r,r,Path.Direction.CW) }
-        val perimeter=PathMeasure(path,true)
-        val point=FloatArray(2)
-        repeat(46) { j ->
-            val anchor=if(j%2==0) light.hot else light.cold
-            val shift=if(j<2) 0.0 else (j*47%101/100.0-.5)*.145
-            val fraction=(anchor/(2*WaitGlow.LENGTH)+shift+1)%1
-            perimeter.getPosTan((fraction*perimeter.length).toFloat(),point,null)
-            starts[j*2]=point[0]
-            starts[j*2+1]=point[1]
+    private val ink=Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap=Paint.Cap.ROUND }
+    private val colors=intArrayOf(0xff39f8cf.toInt(),0xff57bcff.toInt(),0xffffd078.toInt())
+    private val core=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=0xfff5fffe.toInt() }
+    private val glow=Array(3) { i ->
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val rgb=colors[i] and 0xffffff
+            shader=RadialGradient(0f,0f,1f,intArrayOf(colors[i],rgb or 0xdb000000.toInt(),
+                rgb or 0x58000000,rgb or 0x16000000,rgb),floatArrayOf(0f,.18f,.40f,.68f,1f),Shader.TileMode.CLAMP)
         }
     }
-    fun draw(canvas:Canvas,time:Long):Int {
-        if(time !in 1350L..2225L) return 0
-        var count=0
-        for(j in ends.indices) {
-            val k=((time-1360-(if(j<2) 0 else j*83%199)).toFloat()/(540+j*67%121)).coerceIn(0f,1f)
-            val gain=R13.ease(0f,.16f,k)*(1-R13.ease(.77f,1.05f,k))
-            if(gain<.01f || k>=1f) continue
-            val x=starts[j*2]; val y=starts[j*2+1]
-            val dx=ends[j].x-x; val dy=ends[j].y-y
-            val bend=(if(j%2==1) -1 else 1)*(22+j*43%95)*2*scale/max(1f,hypot(dx,dy))
-            paint.color=when { j%6==0 -> 0xffffd383.toInt(); j%2==1 -> 0xff7bccff.toInt(); else -> 0xff59ffe3.toInt() }
-            paint.strokeWidth=scale*if(j<2) 2.36f else .5f+j%7*.25f
-            var a=x;var b=y
-            for(n in 0..12) {
-                val u=R13.ease(0f,1f,k-(12-n)*.025f)
-                val z=bend*u*(1-u)
-                val px=x+dx*u-dy*z;val py=y+dy*u+dx*z
-                if(n>0) {
-                    paint.alpha=(gain*n*n*1.7f).toInt()
-                    canvas.drawLine(a,b,px,py,paint)
+    internal class Ray(val start:Offset,val end:Offset,val hue:Int,val delay:Int,val duration:Int,
+                       val bend:Float,val size:Float,val width:Float,val anchor:Boolean) {
+        private val dx=end.x-start.x
+        private val dy=end.y-start.y
+        fun x(t:Float)=start.x+t*(dx-dy*bend*(1-t))
+        fun y(t:Float)=start.y+t*(dy+dx*bend*(1-t))
+    }
+    val rays:List<Ray>
+    init {
+        val box=stage.photo
+        val r=stage.radius
+        val perimeter=GlowPerimeter(box,r)
+        val light=perimeter.track.lightAt(1470)
+        val plan=ArrayList<Ray>(46)
+        val samples=if(arc.length>0 && arc.length.isFinite() && stage.framed)
+            List(368) { arc.getPosition(arc.length*it/368f) }.filter { it.x.isFinite() && it.y.isFinite() } else emptyList()
+        val dir=heading?.takeIf { it.getDistance()>.9f }
+        val along=if (dir==null) emptyList() else samples.sortedByDescending { it.x*dir.x+it.y*dir.y }
+        if (samples.isNotEmpty()) for (j in 0 until 46) {
+            val hot=j%2==0
+            val start=if (j<34) {
+                val peak=if(hot) light.hot else light.cold
+                val offset=if(j<2) 0f else ((j/2+1)/2)*(if(j/2%2==0) -.010f else .010f)
+                perimeter.position(peak*.5 + WaitGlow.LENGTH*offset)
+            } else {
+                val k=j-34
+                val f=(1+k/4)*.25f
+                val x=box.left+r+f*(box.width-2*r)
+                val y=box.top+r+f*(box.height-2*r)
+                when(k%4) {
+                    0->Offset(x,box.top)
+                    1->Offset(box.right,y)
+                    2->Offset(x,box.bottom)
+                    else->Offset(box.left,y)
                 }
-                a=px;b=py
             }
-            canvas.drawCircle(a,b,paint.strokeWidth*1.25f,paint)
+            val rank=(j*17)%46
+            val choices=if(along.isEmpty()) samples else along
+            var idx=rank*choices.size/46
+            for (k in 0..7) {
+                val candidate=(rank*choices.size/46+k)%choices.size
+                idx=candidate
+                if (plan.none { (it.end-choices[idx]).getDistance()<scale*2f }) break
+            }
+            val end=choices[idx]
+            val distance=max(1f,(end-start).getDistance())
+            val bend=(if(j%3==0) -1f else 1f)*min(.84f,(56+j*47%119)*scale/distance)
+            val hue=when((j*21)%46) { in 0..19->0;in 20..35->1;else->2 }
+            val delay=if(j<2) 0 else 1+(j*83)%198
+            plan+=Ray(start,end,hue,delay,if(j<2) 580 else 540+j*67%121,
+                bend,(if(j<2) 32f else 18f+j*11%14)*scale,(if(j<2) 2.4f else 1.2f+j%7*.18f)*scale,j<2)
+        }
+        rays=plan
+    }
+
+    private fun brightness(x:Float,y:Float):Float {
+        val field=luma ?: return .5f
+        val u=((x-stage.photo.left)*15/stage.photo.width).coerceIn(0f,15f)
+        val v=((y-stage.photo.top)*15/stage.photo.height).coerceIn(0f,15f)
+        val i=u.toInt().coerceAtMost(14)
+        val j=v.toInt().coerceAtMost(14)*16+i
+        val dx=u-i
+        val dy=v-j/16
+        return (field[j]*(1-dx)+field[j+1]*dx)*(1-dy)+(field[j+16]*(1-dx)+field[j+17]*dx)*dy
+    }
+    fun draw(canvas:Canvas,time:Long):Int {
+        if(time !in 1360L until 2225L) return 0
+        var count=0
+        for (ray in rays) {
+            val k=(time-1360-ray.delay).toFloat()/ray.duration
+            if(k<=0f || k>=1f) continue
+            val t=R13.ease(0f,1f,k)
+            val x=ray.x(t)
+            val y=ray.y(t)
+            val brightness=brightness(x,y)
+            val gain=R13.ease(0f,.09f,k)*(1-R13.ease(.80f,1f,k))*(if(ray.anchor) 1f else .84f)
+            ink.color=colors[ray.hue]
+            var a=x
+            var b=y
+            val length=.23f*(1-R13.ease(.67f,1f,k))
+            for(i in 1..10) {
+                val u=R13.ease(0f,1f,k-length*i*.1f)
+                val px=ray.x(u)
+                val py=ray.y(u)
+                val fade=gain*(11-i)*.1f
+                ink.strokeWidth=ray.width*2.9f
+                ink.alpha=(65*fade).toInt()
+                canvas.drawLine(a,b,px,py,ink)
+                ink.strokeWidth=ray.width
+                ink.alpha=(220*fade).toInt()
+                canvas.drawLine(a,b,px,py,ink)
+                a=px
+                b=py
+            }
+            val p=glow[ray.hue]
+            p.alpha=(255*gain*(.78f+.22f*brightness)).toInt()
+            val save=canvas.save()
+            canvas.translate(x,y)
+            canvas.scale(ray.size,ray.size)
+            canvas.drawCircle(0f,0f,1f,p)
+            canvas.restoreToCount(save)
+            core.alpha=(230*gain*(1-.6f*brightness)).toInt()
+            canvas.drawCircle(x,y,ray.size*.088f,core)
             count++
         }
         return count

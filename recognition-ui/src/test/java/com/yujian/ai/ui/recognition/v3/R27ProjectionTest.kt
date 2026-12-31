@@ -19,7 +19,8 @@ class R27ProjectionTest {
             assertEquals(minOf(cap*area.width/w,(area.height-.08f*minOf(area.width,area.height))/h),
                 full.sourceToWindow.scale,.0001f)
             assertEquals(preview.plane,full.plane)
-            assertEquals(0f,full.plane.clipRadius,0f)
+            assertEquals(full.radius,full.plane.clipRadius,0f)
+            assertEquals(full.photo,full.plane.outer)
             assertTrue(full.radius>0f)
             for (uv in listOf(Offset.Zero,Offset(1f,0f),Offset(0f,1f),Offset(1f,1f),Offset(.23f,.41f))) {
                 val screen=full.map(uv)
@@ -34,18 +35,20 @@ class R27ProjectionTest {
     @Test fun actualExposureIsSeparateFromTheGlowRadiusAndSubjectReceipt() {
         val full=Rect(0f,0f,1f,1f)
         val initial=ScanProjection.flow(key,view,1600,900)
-        assertTrue(initial.retains(full))
+        assertFalse(initial.retains(full))
+        assertTrue(initial.shrink(0f).retains(full))
         assertFalse(initial.fillsWindow)
         assertFalse(initial.retains(Rect(-.01f,0f,1f,1f)))
         assertFalse(initial.retains(Rect.Zero))
-        val expected=.92f*initial.photo.height/view.protection.height
+        val expected=(initial.photo.width*initial.photo.height-(4f-Math.PI.toFloat())*initial.radius*initial.radius)/(view.protection.width*view.protection.height)
         assertEquals(expected,requireNotNull(initial.coverage),.0001f)
         assertEquals(0f,initial.sourceWindow.left,.001f)
         assertEquals(1600f,initial.sourceWindow.right,.001f)
         val resized=view.copy(safeTop=62f)
         val later=ScanProjection.flow(key,resized,1600,900)
         assertNotEquals(initial.plane,later.plane)
-        assertTrue(later.retains(full))
+        assertFalse(later.retains(full))
+        assertTrue(later.shrink(0f).retains(full))
         assertFalse(initial.accepts(key,resized))
     }
 

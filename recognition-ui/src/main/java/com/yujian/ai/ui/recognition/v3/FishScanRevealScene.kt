@@ -104,6 +104,7 @@ fun FishScanRevealScene(
     val appContext = LocalContext.current.applicationContext
     var frame by remember(scanKey) { mutableStateOf(FishScanFrame(FishScanStage.PHOTO_STABLE, 0f)) }
     var assets by remember(scanKey) { mutableStateOf<FishScanRenderAssets?>(null) }
+    var beamHeading by remember(scanKey) { mutableStateOf(Offset.Unspecified) }
     var alias by remember(scanKey) { mutableStateOf("") }
     var speciesName by remember(scanKey) { mutableStateOf<String?>(null) }
     // K02: the water world and the brush face are ready before the first reveal frame.
@@ -127,6 +128,18 @@ fun FishScanRevealScene(
     var resultHeroPlan by remember(scanKey) { mutableStateOf<PhotoDisplayPlan?>(null) }
 
     val timeline = remember(scanKey) { GalleryLight.claim(scanKey) }
+    val display=androidx.compose.runtime.saveable.rememberSaveable(scanKey,
+        saver=androidx.compose.runtime.saveable.Saver<CaptureBackdrop,LongArray>(
+            save={it.save()},restore={CaptureBackdrop.restore(it)})) { timeline.exposure() }
+    androidx.compose.runtime.SideEffect {
+        timeline.display=display
+        GalleryLight.assets=appContext.assets
+    }
+    androidx.compose.runtime.DisposableEffect(display) {
+        onDispose {
+            if (BuildConfig.DEBUG) android.util.Log.d("Capture03","exit token=${display.token} key=${display.effective}")
+        }
+    }
     val renderHost = androidx.compose.ui.platform.LocalView.current
     var original by remember(scanKey) { mutableStateOf(timeline.staged?.takeIf { it.stage.owner == scanKey }) }
     val captureTime = remember(scanKey) {
@@ -298,7 +311,10 @@ fun FishScanRevealScene(
                 return@LaunchedEffect
             }
             val rebuilt = withContext(Dispatchers.Default) {
-                optionalVisual(scanKey.attempt,"plate") { selected.preparePlate(scanKey,view) }
+                optionalVisual(scanKey.attempt,"plate") { selected.preparePlate(scanKey,view,display=display).let { plate ->
+                    val ready=assets
+                    if (ready==null) plate else plate.protect(selected.bitmap,ready.fishCutout.asAndroidBitmap(),ready.cutoutSrcPx)
+                } }
             } ?: return@LaunchedEffect
             ensureActive()
             if (currentView!=view || cancelled || original!==cached) return@LaunchedEffect
@@ -853,6 +869,19 @@ fun FishScanRevealScene(
                 }
                 return true
             }
+            // Complete a corner reveal before publishing the first mask-dependent frame.
+            val exposed=original
+            if (prepared!=null && exposed!=null && selected!=null && exposed.stage.owner==scanKey) {
+                val protected=withContext(Dispatchers.Default) {
+                    exposed.protect(selected.bitmap,prepared.fishCutout.asAndroidBitmap(),prepared.cutoutSrcPx)
+                }
+                if (protected!==exposed && original===exposed && !cancelled && currentView==protected.stage.viewport) {
+                    original=protected
+                    timeline.retain(protected)
+                    timeline.projection(protected.stage)
+                }
+            }
+            beamHeading=drive?.rawDirection?.takeUnless { it.conflict }?.axis ?: Offset.Unspecified
             assets = prepared
             // Prepare R4 off-main-thread assets: InkRank BFS map, 264 paired shutter samples, wave flecks.
             val (r4Ink,pairedSamples) = timers.foregroundBudget("ink",::remaining) {
@@ -887,7 +916,7 @@ fun FishScanRevealScene(
                 "shutter=${shutterImage!=null} samples=${pairedSamples.size}")
             suspend fun prelude() {
                 val stage = original?.stage ?: return
-                if (stage.radius<=0 || !BuildConfig.WAIT_GLOW || reduceMotion) return
+                if (!stage.framed || !BuildConfig.WAIT_GLOW || reduceMotion) return
                 val began = visibleClock.time(SystemClock.uptimeMillis())
                 var stalled=0L
                 val from = (waitMs.longValue % 6000L).toInt()
@@ -1135,7 +1164,7 @@ fun FishScanRevealScene(
             val displayClock=FlowClock(start,controller.timeline.sToOrderBudgetMs.toInt(),wave?.master?.turnDurationMs ?: 640)
             if (BuildConfig.DEBUG) Log.d("FlowR1","attempt=$glowId source="+
                 (if(selected.source=="gallery") "gallery" else "camera")+" frame="+
-                (original?.stage?.radius!=0f)+" duration="+controller.timeline.sToOrderBudgetMs+" eligibility="+reason)
+                (original?.stage?.framed==true)+" duration="+controller.timeline.sToOrderBudgetMs+" eligibility="+reason)
             var lastSerial=draws.serial
             var lastIssued=start
             V131.note(attemptKey,"timer.canvas" to "startUptimeMs=$start foregroundLimitMs=3000")
@@ -1508,7 +1537,7 @@ fun FishScanRevealScene(
                 drawEpoch = measures,
                 drawFrameSeq = if (directDraw) -1L else drawFrameSeq,
                 timeline = timeline,
-                original = visible,
+                original = visible, beamHeading=beamHeading,
                 waitElapsedMs = waitMs, draws=draws, preludeMs=preludeMs, edgeMs=edgeMs,
                 waitActive = waiting && !cancelled,
                 reduceMotion = reduceMotion,

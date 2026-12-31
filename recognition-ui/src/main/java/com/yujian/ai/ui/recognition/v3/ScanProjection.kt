@@ -37,7 +37,7 @@ internal data class PhotoPlane(
     val trackRadius: Float = 0f, val clipRadius: Float = 0f,
     val fit: ScanFit? = null,
 ) {
-    val outer = if (fit?.mode == ScanMode.FRAME) photo.inflate(trackRadius*.292894f + minOf(1f,trackRadius*.06f)) else photo
+    val outer get() = photo
     val unit = viewport.unit
     fun opacity(y: Float): Float {
         val t = ((y - fadeStart) / (fadeEnd - fadeStart)).coerceIn(0f, 1f)
@@ -58,9 +58,9 @@ class ScanProjection private constructor(
     val radius: Float = 0f,
     internal val fit: ScanFit? = null,
 ) {
-    // Keep the outer light track even when an unknown subject could occupy a corner.
+    internal val framed get() = fit?.mode == ScanMode.FRAME || radius>0f
     internal val plane = PhotoPlane(viewport, photo, fadeStart, fadeEnd, radius,
-        if (protection == null || fit != null) 0f else radius,fit)
+        radius,fit)
     val unit get() = viewport.unit
     val sourceToWindow = PhotoMatrix(photo.width / sourceWidth, photo.topLeft)
     val windowToSource = sourceToWindow.inverse()
@@ -107,6 +107,19 @@ class ScanProjection private constructor(
             if (fit != null && radius == 0f) ScanFit.PROTECTED else null)
     }
 
+    internal fun shrink(limit:Float):ScanProjection {
+        if (!framed || limit>=radius) return this
+        return ScanProjection(owner,viewport,sourceWidth,sourceHeight,photo,fadeStart,fadeEnd,
+            protection,limit.coerceAtLeast(0f),fit)
+    }
+
+    internal fun safeRadius(left:Float,top:Float,right:Float,bottom:Float):Float {
+        // Largest circle tangent to both edges that still contains this pixel.
+        val x=(minOf(left,sourceWidth-right)*sourceToWindow.scale).coerceAtLeast(0f)
+        val y=(minOf(top,sourceHeight-bottom)*sourceToWindow.scale).coerceAtLeast(0f)
+        return minOf(radius,x+y+kotlin.math.sqrt(2f*x*y))
+    }
+
     fun bounce(bounds: Rect, centroid: Offset): BounceLimit {
         val area = viewport.protection
         val box = map(bounds).translate(-area.topLeft)
@@ -119,14 +132,22 @@ class ScanProjection private constructor(
             val v = view.protection
             val free = minOf(box.left-v.left,v.right-box.right,box.top-v.top,v.bottom-box.bottom)
             val radius = if (fit.mode == ScanMode.FRAME)
-                minOf(43f*v.width/694f,box.width*.109f,box.height*.112f,free*1.8f) else 0f
+                minOf(43f*v.width/694f,box.width*.109f,box.height*.112f,free*1.8f).coerceAtLeast(0f) else 0f
             return ScanProjection(owner,view,width,height,box,box.bottom,box.bottom+1f,null,radius,fit)
         }
 
         /** Bind an upright preview after its canonical image identity becomes available.
          * Callers verify the actual bitmap and generation, or the complete retry identity. */
         internal fun bind(owner: ScanOwner, width: Int, height: Int, plane: PhotoPlane): ScanProjection {
-            require(width>0 && height>0 && plane.clipRadius==0f)
+            require(width>0 && height>0 && !plane.photo.isEmpty && plane.photo.isFinite)
+            require(owner.image.isNotBlank() && owner.sha.isNotBlank())
+            require(plane.clipRadius==plane.trackRadius && plane.trackRadius>=0f)
+            val expected=flow(owner,plane.viewport,width,height)
+            val box=expected.photo
+            require((box.topLeft-plane.photo.topLeft).getDistance()<.01f &&
+                (box.bottomRight-plane.photo.bottomRight).getDistance()<.01f &&
+                plane.trackRadius<=expected.radius+.001f && plane.fit?.mode==expected.fit?.mode &&
+                plane.fadeStart==plane.photo.bottom && plane.fadeEnd==plane.fadeStart+1f)
             require(kotlin.math.abs(plane.photo.width*height/(plane.photo.height*width)-1f)<.0001f)
             return ScanProjection(owner,plane.viewport,width,height,plane.photo,plane.fadeStart,plane.fadeEnd,
                 null,plane.trackRadius,plane.fit)

@@ -103,6 +103,7 @@ internal fun FishScanRevealOverlay(
     onInkDrawn: (Offset) -> Unit = {},
     timeline: CrystalTimeline? = null,
     original: ScanPlate,
+    beamHeading:Offset=Offset.Unspecified,
     onFinalDrawn: () -> Unit = {},
     waitElapsedMs: androidx.compose.runtime.LongState? = null,
     waitActive: Boolean = false,
@@ -174,8 +175,10 @@ internal fun FishScanRevealOverlay(
             )
         }
     }
-    val beams=remember(arc,original,waitRenderer) {
-        if(arc!=null && arc.length>0 && waitRenderer!=null) FlowBeams(original.stage,arc.measure) else null
+    val beams=remember(arc,original,waitRenderer,beamHeading,reduceMotion,noContour) {
+        if(arc!=null && arc.length>0 && waitRenderer!=null && !reduceMotion && !noContour)
+            FlowBeams(original.stage,arc.measure,original.lightField,beamHeading.takeUnless { it==Offset.Unspecified })
+        else null
     }
     val hidden = androidx.compose.runtime.produceState(false,appContext) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { FishScanDebugClock.waterIconHidden(appContext) }
@@ -347,8 +350,12 @@ internal fun FishScanRevealOverlay(
                     draws?.record(1,if(lead<0) -(waitElapsedMs?.longValue ?: 0) else opticalMs)
                 }
             }
-            if(!noContour && beams!=null && beams.draw(drawContext.canvas.nativeCanvas,opticalMs)>0)
-                draws?.record(2,opticalMs)
+            if (!noContour && !reduceMotion && beams!=null && opticalMs in 1350L..2250L) {
+                val count=beams.draw(drawContext.canvas.nativeCanvas,opticalMs)
+                if (count>0) draws?.record(2,opticalMs)
+                if (com.yujian.ai.recognition.ui.BuildConfig.DEBUG)
+                    android.util.Log.d("Capture03","token=${original.display.token} key=${original.display.effective} optical=$opticalMs active=$count")
+            }
             if(lead>=0) draws?.prelude=lead
             if(photoOnly && wave!=null && sEl>2300 && !reduceMotion) {
                 if(sEl<3420f && wave.hasField) {

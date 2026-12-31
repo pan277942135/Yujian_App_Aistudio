@@ -36,12 +36,13 @@ class DualFrameTest {
             assertEquals(id,top,p.photo.top,.01f)
             assertEquals(id,left+dw,p.photo.right,.01f)
             assertEquals(id,top+dh,p.photo.bottom,.01f)
-            assertTrue(id,p.retains(if (kind=="safe") safe else all))
-            assertEquals(id,0f,p.plane.clipRadius,0f)
+            assertTrue(id,p.shrink(0f).retains(if (kind=="safe") safe else all))
+            assertEquals(id,p.radius,p.plane.clipRadius,0f)
             if (mode == ScanMode.FRAME) {
-                assertTrue(id,p.radius > 0 && p.plane.outer.left > view.protection.left)
+                assertTrue(id,(p.radius > 0 || kind=="edges") && p.plane.outer.left > view.protection.left)
                 assertTrue(id,p.plane.outer.right < view.protection.right)
-                assertTrue(id,p.photo.left-p.plane.outer.left >= .29289f*p.radius)
+                assertEquals(id,p.photo,p.plane.outer)
+                assertEquals(id,p.radius==0f,p.retains(all))
             } else assertEquals(id,0f,p.radius,0f)
             for (u in listOf(0f,.5f,1f)) for (v in listOf(0f,.5f,1f)) {
                 val uv = Offset(u,v)

@@ -146,7 +146,7 @@ suspend fun prepareWaitGlowTextures() {
 
 @Composable
 internal fun rememberWaitGlow(plate: ScanPlate): WaitGlowRenderer? {
-    if (!BuildConfig.WAIT_GLOW || plate.stage.radius<=0f) return null
+    if (!BuildConfig.WAIT_GLOW || !plate.stage.framed) return null
     val strips = produceState<GlowStrips?>(GlowStrips.ready) {
         value = withContext(Dispatchers.Default) { GlowStrips.cached }
     }
@@ -158,7 +158,7 @@ internal class WaitGlowRenderer(plate: ScanPlate, private val textures: () -> Gl
     val card = stage.plane.outer
     private val radius = stage.radius
     private val track = WaitGlow(card.width.toDouble(), card.height.toDouble(), radius.toDouble())
-    private val unit = track.scale.toFloat().coerceAtMost(radius / 7)
+    private val unit = track.scale.toFloat().coerceAtMost(if(radius>0f) maxOf(radius/7,.35f) else 1f)
     private val token = stage.owner.attempt.hashCode().toUInt().toString(16)
     private val vertices = FloatArray((COLUMNS + 1) * 3 * 2)
     private val screen = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
@@ -176,26 +176,6 @@ internal class WaitGlowRenderer(plate: ScanPlate, private val textures: () -> Gl
     private val clip = Path()
     private val view = stage.viewport
     private val bounds = RectF(0f, 0f, view.width, stage.fadeEnd)
-    // Render the darkened, softened surround once in a tiny texture. The frozen
-    // plate is a software bitmap for this attempt. Do not retain a full-size layer.
-    private val washPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        val low = Bitmap.createScaledBitmap(plate.frozen, 7, 9, true)
-        val wash = Bitmap.createBitmap(48, 96, Bitmap.Config.ARGB_8888)
-        val c = Canvas(wash)
-        val rect = RectF(0f, 0f, 48f, 96f)
-        val p = Paint(Paint.FILTER_BITMAP_FLAG)
-        c.drawBitmap(low, null, rect, p)
-        p.shader = LinearGradient(0f, 82f, 0f, 96f,
-            0xb003212a.toInt(), 0xb006454a.toInt(), Shader.TileMode.CLAMP)
-        c.drawRect(rect, p)
-        p.shader = LinearGradient(0f, 96f * stage.fadeStart / stage.fadeEnd, 0f, 96f,
-            Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        p.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-        c.drawRect(rect, p)
-        shader = BitmapShader(wash, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-            setLocalMatrix(Matrix().apply { setScale(bounds.width() / 48, bounds.height() / 96) })
-        }
-    }
     private var fallback = false
     private var lastLog = -1L
 
@@ -209,13 +189,13 @@ internal class WaitGlowRenderer(plate: ScanPlate, private val textures: () -> Gl
     private val interior=Path().apply {
         // Cover the antialiased boundary samples as well as pixel centres.
         val card = stage.photo
-        val pad=1.5f
+        val pad=.5f
         addRoundRect(card.left-pad,card.top-pad,card.right+pad,card.bottom+pad,
             stage.plane.clipRadius+pad,stage.plane.clipRadius+pad,Path.Direction.CW)
     }
 
     fun drawOutside(canvas:Canvas,elapsed:Long,alpha:Float) {
-        if(radius<=0 || alpha<=0f) return
+        if(!stage.framed || alpha<=0f) return
         val save=canvas.save()
         try {
             if(android.os.Build.VERSION.SDK_INT>=26) canvas.clipOutPath(interior)
@@ -231,8 +211,8 @@ internal class WaitGlowRenderer(plate: ScanPlate, private val textures: () -> Gl
         val light = track.lightAt(if (reduced) 0L else elapsed % 6000L)
         // SCREEN on a transparent intermediate layer darkens the full mesh tiles.
         // Fade the two sources against the existing opaque backdrop instead.
-        val hotAlpha = (light.hotAlpha * opacity.coerceIn(0f,1f)).roundToInt()
-        val coldAlpha = (light.coldAlpha * opacity.coerceIn(0f,1f)).roundToInt()
+        val hotAlpha = (.83f * light.hotAlpha * opacity.coerceIn(0f,1f)).roundToInt()
+        val coldAlpha = (.87f * light.coldAlpha * opacity.coerceIn(0f,1f)).roundToInt()
         val strips = textures()
         val warm = strips?.hot
         val cool = strips?.cold
@@ -325,30 +305,10 @@ internal class WaitGlowRenderer(plate: ScanPlate, private val textures: () -> Gl
         canvas.drawPath(ribbon, stroke)
     }
 
-    /** Inverse arc projection. Each column follows the local outward normal. */
+    private val edge = GlowPerimeter(card, radius, track)
     private fun point(i: Int, distance: Double) {
-        val t = track.top
-        val v = track.side
-        val a = track.arc
-        val d = (distance + WaitGlow.LENGTH) % WaitGlow.LENGTH
-        val l = card.left + radius
-        val r = card.right - radius
-        val u = card.top + radius
-        val b = card.bottom - radius
-        when {
-            d < t -> column(i, l + (d * track.scale).toFloat(), u, 0f, -1f)
-            d < t+a -> bend(i, r, u, (d-t)/a-1)
-            d < t+a+v -> column(i, r, u + ((d-t-a)*track.scale).toFloat(), 1f, 0f)
-            d < t+2*a+v -> bend(i, r, b, (d-t-a-v)/a)
-            d < 2*t+2*a+v -> column(i, r - ((d-t-2*a-v)*track.scale).toFloat(), b, 0f, 1f)
-            d < 2*t+3*a+v -> bend(i, l, b, 1+(d-2*t-2*a-v)/a)
-            d < 2*t+3*a+2*v -> column(i, l, b - ((d-2*t-3*a-v)*track.scale).toFloat(), -1f, 0f)
-            else -> bend(i, l, u, 2+(d-2*t-3*a-2*v)/a)
-        }
+        edge.visit(distance) { x,y,nx,ny -> column(i,x,y,nx,ny) }
     }
-
-    private fun bend(i: Int, x: Float, y: Float, quarter: Double) =
-        column(i, x, y, cos(quarter * PI / 2).toFloat(), sin(quarter * PI / 2).toFloat())
 
     private fun column(i: Int, x: Float, y: Float, nx: Float, ny: Float) {
         var p = i * 2
@@ -358,5 +318,37 @@ internal class WaitGlowRenderer(plate: ScanPlate, private val textures: () -> Gl
             vertices[p+1] = y + offset * ny
             p += 2 * (COLUMNS + 1)
         }
+    }
+}
+
+/** One origin and travel direction for the waiting mesh and the departing rays.
+ * Android PathMeasure can choose a different first tangent for a round rect. */
+internal class GlowPerimeter(val card:Rect, val radius:Float,
+                            val track:WaitGlow = WaitGlow(card.width.toDouble(),card.height.toDouble(),radius.toDouble())) {
+    inline fun visit(distance:Double, put:(Float,Float,Float,Float)->Unit) {
+        val t = track.top
+        val v = track.side
+        val a = track.arc
+        val d = ((distance % WaitGlow.LENGTH) + WaitGlow.LENGTH) % WaitGlow.LENGTH
+        val l = card.left + radius
+        val r = card.right - radius
+        val u = card.top + radius
+        val b = card.bottom - radius
+        when {
+            d < t -> put(l + (d * track.scale).toFloat(), u, 0f, -1f)
+            d < t+a -> { val theta = ((d-t)/a-1)*PI/2; put(r, u, cos(theta).toFloat(), sin(theta).toFloat()) }
+            d < t+a+v -> put(r, u + ((d-t-a)*track.scale).toFloat(), 1f, 0f)
+            d < t+2*a+v -> { val theta = ((d-t-a-v)/a)*PI/2; put(r, b, cos(theta).toFloat(), sin(theta).toFloat()) }
+            d < 2*t+2*a+v -> put(r - ((d-t-2*a-v)*track.scale).toFloat(), b, 0f, 1f)
+            d < 2*t+3*a+v -> { val theta = (1+(d-2*t-2*a-v)/a)*PI/2; put(l, b, cos(theta).toFloat(), sin(theta).toFloat()) }
+            d < 2*t+3*a+2*v -> put(l, b - ((d-2*t-3*a-v)*track.scale).toFloat(), -1f, 0f)
+            a>0 -> { val theta = (2+(d-2*t-3*a-2*v)/a)*PI/2; put(l, u, cos(theta).toFloat(), sin(theta).toFloat()) }
+            else -> put(l,u,0f,-1f)
+        }
+    }
+
+    fun position(distance:Double):androidx.compose.ui.geometry.Offset {
+        visit(distance) { x,y,nx,ny -> return androidx.compose.ui.geometry.Offset(x+nx*radius,y+ny*radius) }
+        error("Unreachable perimeter")
     }
 }

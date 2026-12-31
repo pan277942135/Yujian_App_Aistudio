@@ -35,7 +35,8 @@ class CameraFreezeProjectionTest {
                 val frozen = pendingPhotoPlane(view,w,h)
                 val upright = ScanProjection.flow(owner,view,w*3,h*3)
                 assertLocked(frozen.photo,upright)
-                assertTrue(upright.retains(Rect(0f,0f,1f,1f)))
+                assertTrue(frozen.clipRadius==upright.radius)
+                assertTrue(upright.shrink(0f).retains(Rect(0f,0f,1f,1f)))
             }
         }
     }

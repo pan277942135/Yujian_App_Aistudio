@@ -40,6 +40,8 @@ import kotlinx.coroutines.withContext
 
 /** Uptime is shared across route changes. No URI, photo or inference result in this diagnostic. */
 class CrystalTimeline(val origin: Long) {
+    internal var display:CaptureBackdrop?=null
+    internal fun exposure()=display ?: CaptureBackdrop().also { display=it }
     private val events = linkedMapOf<String, Long>()
     private var lastDraw: Long? = null
     private var submittedWater = 0
@@ -141,6 +143,8 @@ class CrystalTimeline(val origin: Long) {
 }
 
 object GalleryLight {
+    @Volatile internal var assets:android.content.res.AssetManager?=null
+    internal var camera:CaptureBackdrop?=null
     @Volatile var current: CrystalTimeline? = null
         private set
     fun launch() { current = CrystalTimeline(SystemClock.uptimeMillis()) }
@@ -162,7 +166,7 @@ object GalleryLight {
     ): Pair<SelectedImage, PreparedStill> = coroutineScope {
         val clock = requireNotNull(current)
         val initial = viewport()
-        val pending = UprightWork(this, initial)
+        val pending = UprightWork(this, initial).also { it.display=clock.exposure() }
         clock.mark("importStart",SystemClock.uptimeMillis())
         val image = normalize { pixels ->
             clock.mark("uprightReady",SystemClock.uptimeMillis())
@@ -177,31 +181,33 @@ object GalleryLight {
     // Each reader owns a strong reference. No recycle while the render thread or a
     // cancelled native worker may still read the canonical bitmap.
     class UprightWork(private val scope: kotlinx.coroutines.CoroutineScope, private val view: ScanViewport) {
+        internal var display:CaptureBackdrop?=camera
         private var job: Deferred<GalleryBorder?>? = null
         fun start(bitmap: Bitmap) = start(bitmap) {}
         internal fun start(bitmap: Bitmap, show: (GalleryBorder) -> Unit) {
             if (!V131.presentation || view.width <= 0 || view.height <= 0) return
             check(job == null)
+            val choice=display ?: CaptureBackdrop().also { display=it }
             job = scope.async(Dispatchers.Default) {
                 val border = try {
-                    measuredBorder(bitmap, pendingPhotoPlane(view,bitmap.width,bitmap.height), false)
+                    measuredBorder(bitmap, pendingPhotoPlane(view,bitmap.width,bitmap.height), false,choice)
                 } catch (_: OutOfMemoryError) { null } catch (_: IllegalArgumentException) { null }
                 if (border != null) withContext(Dispatchers.Main.immediate) { show(border) }
                 border
             }
         }
         internal suspend fun ready(bitmap: Bitmap) = job?.await()?.takeIf { it.source === bitmap }
-        suspend fun finish(image: SelectedImage, viewport: ScanViewport) = prepare(image, viewport, ready(image.bitmap))
+        suspend fun finish(image: SelectedImage, viewport: ScanViewport) = prepare(image, viewport, ready(image.bitmap),display)
     }
 
-    private fun measuredBorder(bitmap: Bitmap, plane: PhotoPlane, early: Boolean): GalleryBorder {
-        if (!BuildConfig.DEBUG) return GalleryBorder.make(bitmap,plane,early)
+    private fun measuredBorder(bitmap: Bitmap, plane: PhotoPlane, early: Boolean, choice:CaptureBackdrop): GalleryBorder {
+        if (!BuildConfig.DEBUG) return GalleryBorder.make(bitmap,plane,early,display=choice)
         val name = if (early) "scan.previewBorder" else "scan.border"
         val start = SystemClock.uptimeMillis()
         val cpu = SystemClock.currentThreadTimeMillis()
         android.os.Trace.beginSection("YJ.$name")
         return try {
-            GalleryBorder.make(bitmap,plane,early)
+            GalleryBorder.make(bitmap,plane,early,display=choice)
         } finally {
             android.os.Trace.endSection()
             val end = SystemClock.uptimeMillis()
@@ -213,10 +219,12 @@ object GalleryLight {
     suspend fun prepare(image: SelectedImage, view: ScanViewport): PreparedStill =
         prepare(image,view,null)
 
-    private suspend fun prepare(image: SelectedImage, view: ScanViewport, border: GalleryBorder?): PreparedStill {
+    private suspend fun prepare(image: SelectedImage, view: ScanViewport, border: GalleryBorder?, existing:CaptureBackdrop?=null): PreparedStill {
         val clock = if (image.source == "gallery") current else null
         val time = clock ?: CrystalTimeline(SystemClock.uptimeMillis()).also { current = it }
         val key = image.scanOwner(UUID.randomUUID().toString(), UUID.randomUUID().toString())
+        time.display=existing ?: border?.display ?: time.display
+        val choice=time.exposure()
         time.imageId = key.image
         time.owner = key
         val queued = SystemClock.uptimeMillis()
@@ -225,7 +233,7 @@ object GalleryLight {
             val cpu = SystemClock.currentThreadTimeMillis()
             if (BuildConfig.DEBUG) android.os.Trace.beginSection("YJ.scan.plate")
             try {
-                image.preparePlate(key, view, border)
+                image.preparePlate(key, view, border,choice)
             } finally {
                 if (BuildConfig.DEBUG) {
                     android.os.Trace.endSection()
@@ -253,17 +261,19 @@ object GalleryLight {
         clock.imageId = key?.image
         clock.claimed = true
         if (retry && key != null) {
+            clock.display=entry?.display
             clock.staged = entry?.retained?.get()?.retry(key)
             current = clock
         }
         return clock
     }
-    fun abandon() { current = null }
+    fun abandon() { current = null; camera=null }
 }
 
 @Composable
 fun PreloadCrystal() {
     val app = LocalContext.current.applicationContext
+    androidx.compose.runtime.SideEffect { GalleryLight.assets=app.assets }
     LaunchedEffect(app) { withContext(Dispatchers.IO) { SharedShutterAsset.load(app) } }
 }
 
@@ -396,7 +406,7 @@ class GalleryPreview internal constructor(
             val firstExposure=first.getAndSet(false)
             if (firstExposure) clock.mark("previewDraw",SystemClock.uptimeMillis())
             if (BuildConfig.DEBUG && firstExposure) {
-                android.util.Log.d("YJImport", "stage=previewDraw at=${SystemClock.uptimeMillis()} photo=${plane.photo} clipRadius=${plane.clipRadius} track=${plane.trackRadius}")
+                android.util.Log.d("YJImport", "stage=previewDraw token=${border.display.token} key=${border.display.effective} at=${SystemClock.uptimeMillis()} photo=${plane.photo} clipRadius=${plane.clipRadius} track=${plane.trackRadius}")
             }
         }
     }
@@ -408,12 +418,12 @@ internal fun SelectedImage.scanOwner(session: String, attempt: String) =
     ScanOwner(session,attempt,imageId,photoSha256,photoIdentity?.photoContentVersion ?: 0)
 
 internal fun SelectedImage.preparePlate(
-    key: ScanOwner, view: ScanViewport, border: GalleryBorder? = null,
+    key: ScanOwner, view: ScanViewport, border: GalleryBorder? = null, display:CaptureBackdrop=border?.display ?: CaptureBackdrop(),
 ): ScanPlate {
-    val preview = border?.takeIf { it.plane.viewport==view && it.matches(bitmap,it.plane) }
+    val preview = border?.takeIf { it.display===display && it.plane.viewport==view && it.matches(bitmap,it.plane) }
     val stage = if (preview==null) ScanProjection.flow(key,view,bitmap.width,bitmap.height)
         else ScanProjection.bind(key,bitmap.width,bitmap.height,preview.plane)
-    return ScanPlate.prepare(stage,bitmap,preview)
+    return ScanPlate.prepare(stage,bitmap,preview,display)
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -446,7 +456,16 @@ fun FrozenCameraPreview(bitmap: Bitmap, view: ScanViewport) {
     if (view.protection.isEmpty || !view.protection.isFinite || bitmap.isRecycled) return
     val plane = remember(view,bitmap) { pendingPhotoPlane(view,bitmap.width,bitmap.height) }
     val glass = remember(plane) { ScanGlass(plane) }
-    val surround = remember(view,bitmap) { FlowR2MainSurround(bitmap,view) }
+    val display=remember(bitmap) { CaptureBackdrop().also { GalleryLight.camera=it } }
+    androidx.compose.runtime.DisposableEffect(display) {
+        onDispose { if (GalleryLight.camera===display) GalleryLight.camera=null }
+    }
+    val assets=LocalContext.current.assets
+    val surround=androidx.compose.runtime.produceState<FlowR2MainSurround?>(null,display,view) {
+        value=withContext(Dispatchers.Default) {
+            FlowR2MainSurround(bitmap,view,display.prepare(assets,plane.fit?.mode==ScanMode.FRAME))
+        }
+    }.value ?: return
     Canvas(Modifier.fillMaxSize().semantics { contentDescription = "拍摄定格" }) {
         drawIntoCanvas { glass.draw(it.nativeCanvas,bitmap,surround,plane.photo) }
     }

@@ -807,8 +807,9 @@ internal class GalleryBorder private constructor(
     private val generation: Int,
     private val early: Boolean,
     val maskVersion: Long,
+    val display: CaptureBackdrop,
 ) {
-    val surround=FlowR2MainSurround(source,plane.viewport)
+    val surround=FlowR2MainSurround(source,plane.viewport,display.prepare(GalleryLight.assets,plane.fit?.mode==ScanMode.FRAME))
     val glass=ScanGlass(plane)
     fun matches(bitmap: Bitmap, layout: PhotoPlane, expectedMaskVersion: Long = 0L): Boolean =
         !early && source === bitmap && !source.isRecycled &&
@@ -836,9 +837,11 @@ internal class GalleryBorder private constructor(
             subjectMask: ByteArray? = null,
             maskWidth: Int = 0,
             maskHeight: Int = 0,
+            display:CaptureBackdrop=CaptureBackdrop(),
         ): GalleryBorder {
             val id = bitmap.generationId
             val maskVer = computeMaskVersion(subjectMask, maskWidth, maskHeight)
+            if (stage.fit!=null) return GalleryBorder(bitmap,stage,bitmap,id,early,maskVer,display)
             // R25.4/RC-03: smooth low-frequency ambient extension runs at compact resolution while
             // the foreground photograph preserves sharp interior pixels with feathered outer edges.
             val limit = if (early) 224f else 512f
@@ -856,7 +859,7 @@ internal class GalleryBorder private constructor(
                 .raster(stage, w, h)
             val edges = Bitmap.createBitmap(colors, w, h, Bitmap.Config.ARGB_8888)
             check(id == bitmap.generationId)
-            return GalleryBorder(bitmap, stage, edges, id, early, maskVer)
+            return GalleryBorder(bitmap, stage, edges, id, early, maskVer,display)
         }
     }
 }
@@ -958,7 +961,7 @@ internal object PhotoEdgeFeather {
 /** The same frozen scene is used for preview, wait, refraction, wave and fleck colors. */
 internal class ScanPlate private constructor(
     val stage: ScanProjection, private val edges: Bitmap, val frozen: Bitmap,
-    private val surround:FlowR2MainSurround?,
+    private val surround:FlowR2MainSurround?, val display:CaptureBackdrop, val lightField:FloatArray,
 ) {
     private val glass = if (stage.fit != null || stage.radius > 0f) ScanGlass(stage.plane) else null
 
@@ -1004,20 +1007,40 @@ internal class ScanPlate private constructor(
         )
     }
 
+    /** Rebuild the entire plate before revealing the cutout. A coarse detection box
+     * alone cannot remove a corner. Only opaque samples in the source mask count. */
+    fun protect(bitmap:Bitmap, cut:Bitmap, bounds:Rect):ScanPlate {
+        if (!stage.framed || stage.radius<=0f || stage.safeRadius(bounds.left,bounds.top,bounds.right,bounds.bottom)>=stage.radius)
+            return this
+        val row=IntArray(cut.width)
+        var r=stage.radius
+        for (y in 0 until cut.height) {
+            val top=bounds.top+y
+            if (minOf(top,stage.sourceHeight-top-1)*stage.sourceToWindow.scale>=r) continue
+            cut.getPixels(row,0,cut.width,0,y,cut.width,1)
+            val l=row.indexOfFirst { (it ushr 24)!=0 }
+            if (l<0) continue
+            val right=row.indexOfLast { (it ushr 24)!=0 }+1
+            r=minOf(r,stage.safeRadius(bounds.left+l,top,bounds.left+right,top+1))
+            if (r==0f) break
+        }
+        return if (r>=stage.radius) this else prepare(stage.shrink(r),bitmap,display=display)
+    }
+
     // A retry may rebind only the immutable pre-inference pixels. Never carry a mask, ROI or wave.
     fun retry(owner: ScanOwner): ScanPlate? {
         val prior = stage.owner
         if (prior.image != owner.image || prior.sha != owner.sha || prior.version != owner.version ||
             stage.protection != null) return null
         val next = ScanProjection.bind(owner,stage.sourceWidth,stage.sourceHeight,stage.plane)
-        if(next.radius>0f && surround==null || next.plane!=stage.plane) return null
-        return ScanPlate(next, edges, frozen,surround)
+        if(next.framed && surround==null || next.plane!=stage.plane) return null
+        return ScanPlate(next, edges, frozen,surround,display,lightField)
     }
 
     companion object {
-        fun prepare(stage: ScanProjection, bitmap: Bitmap, ready: GalleryBorder? = null): ScanPlate {
+        fun prepare(stage: ScanProjection, bitmap: Bitmap, ready: GalleryBorder? = null, display:CaptureBackdrop=ready?.display ?: CaptureBackdrop()): ScanPlate {
             val v = stage.viewport
-            val edges = if (ready != null && ready.matches(bitmap, stage.plane)) {
+            val edges = if (stage.fit!=null) bitmap else if (ready != null && ready.matches(bitmap, stage.plane)) {
                 ready.edges
             } else {
                 val limit = 512f
@@ -1036,9 +1059,16 @@ internal class ScanPlate private constructor(
             val w = (v.width * minOf(1f, 896f / max(v.width, v.height))).toInt().coerceAtLeast(1)
             val h = (v.height * minOf(1f, 896f / max(v.width, v.height))).toInt().coerceAtLeast(1)
             val surface = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            val surround=if(stage.fit==null && stage.radius<=0f) null else ready?.takeIf { it.matches(bitmap,stage.plane) }?.surround
-                ?: FlowR2MainSurround(bitmap,v)
-            val plate = ScanPlate(stage, edges, surface,surround)
+            val surround=if(stage.fit==null && stage.radius<=0f) null else ready?.takeIf { it.display===display && it.matches(bitmap,stage.plane) }?.surround
+                ?: FlowR2MainSurround(bitmap,v,display.prepare(GalleryLight.assets,stage.framed))
+            val values=if (stage.framed) {
+                val tiny=Bitmap.createScaledBitmap(bitmap,16,16,true)
+                FloatArray(256) {
+                    val c=tiny.getPixel(it%16,it/16)
+                    (((c shr 16) and 255)+2*((c shr 8) and 255)+(c and 255))/1020f
+                }.also { if (tiny!==bitmap) tiny.recycle() }
+            } else FloatArray(0)
+            val plate = ScanPlate(stage, edges, surface,surround,display,values)
             val canvas = Canvas(surface)
             val bg = SharedAquaGlassPlate.current()?.asAndroidBitmap()
             if (bg != null) {
@@ -1059,6 +1089,8 @@ internal class ScanPlate private constructor(
             }
             canvas.scale(w / v.width, h / v.height)
             plate.draw(canvas, bitmap)
+            if (com.yujian.ai.recognition.ui.BuildConfig.DEBUG)
+                android.util.Log.d("Capture03","frozen token=${display.token} key=${display.effective} radius=${stage.radius}")
             return plate
         }
     }

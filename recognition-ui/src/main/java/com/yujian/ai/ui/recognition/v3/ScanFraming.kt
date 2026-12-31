@@ -51,7 +51,13 @@ internal object ScanFraming {
         }
         val gap = .04*min(width,height)
         val rect = centered(min(cap*width/w,(height-2*gap)/h))
-        val frame = ScanProjection.lock(owner,view,w,h,rect,reason)
+        val initial = ScanProjection.lock(owner,view,w,h,rect,reason)
+        val frame=if (proof!=null && initial.accepts(proof.owner,view) && proof.viewport==view &&
+            owner.attempt.isNotBlank() && proof.union.isFinite && !proof.union.isEmpty &&
+            proof.union.intersect(Rect(0f,0f,1f,1f))==proof.union) {
+            val b=proof.union
+            initial.shrink(initial.safeRadius(b.left*w,b.top*h,b.right*w,b.bottom*h))
+        } else initial
         if (reason != ScanFit.REJECTED || proof == null || !frame.accepts(proof.owner, proof.viewport) ||
             owner.session.isBlank() || owner.attempt.isBlank() || owner.image.isBlank() || owner.sha.isBlank() ||
             !proof.fullWidthTop.isFinite()) return frame

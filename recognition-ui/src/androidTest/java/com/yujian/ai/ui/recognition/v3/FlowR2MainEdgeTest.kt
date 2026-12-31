@@ -25,7 +25,7 @@ class FlowR2MainEdgeTest {
             for((pw,ph) in listOf(696 to 928,928 to 696,1080 to 1080,240 to 320,1080 to 1920)) {
                 val stage=ScanProjection.flow(owner,view,pw,ph)
                 val plate=ScanPlate.prepare(stage,source)
-                val renderer=if(stage.radius>0f) WaitGlowRenderer(plate){ GlowStrips.cached } else null
+                val renderer=if(stage.framed) WaitGlowRenderer(plate){ GlowStrips.cached } else null
                 val image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
                 val canvas=Canvas(image)
                 val old=IntArray(w*h)
@@ -37,7 +37,7 @@ class FlowR2MainEdgeTest {
                 val inner=BooleanArray(w*h) { i ->
                     val dx=max(0f,abs(i%w+.5f-box.center.x)-box.width/2+r)
                     val dy=max(0f,abs(i/w+.5f-box.center.y)-box.height/2+r)
-                    if (r==0f) dx==0f && dy==0f else dx*dx+dy*dy<r*r
+                    if (r<=2f) box.contains(androidx.compose.ui.geometry.Offset(i%w+.5f,i/w+.5f)) else dx*dx+dy*dy<(r-2f)*(r-2f)
                 }
                 for(s in listOf(0,1720,4810,5450)) {
                     canvas.drawColor(0xff06373c.toInt())
@@ -51,7 +51,9 @@ class FlowR2MainEdgeTest {
                     var maximum=0
                     for(i in now.indices) if(now[i]!=old[i]) {
                         if(inner[i]) inside++ else outside++
-                        val intensity=Color.red(now[i])+Color.green(now[i])+Color.blue(now[i])
+                        // Compare the emitted light, not the brightness of the static glass lip.
+                        val intensity=Color.red(now[i])+Color.green(now[i])+Color.blue(now[i]) -
+                            Color.red(old[i])-Color.green(old[i])-Color.blue(old[i])
                         if(intensity>maximum) { maximum=intensity; peak=i }
                     }
                     if(peak>=0) peaks+=peak
