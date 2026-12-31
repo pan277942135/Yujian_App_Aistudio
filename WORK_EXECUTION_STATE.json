@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "49a75e430c9c2dad6cec2eb86925664bf557c7da",
-  "checkpoint_updated_at": "2026-12-30T22:13:04Z",
+  "source_sha": "e4f7ebf87781ae4ed4e226d48a86a5df30ccfd6e",
+  "checkpoint_updated_at": "2026-12-31T01:43:11Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "49a75e430c9c2dad6cec2eb86925664bf557c7da",
+    "exact_head": "e4f7ebf87781ae4ed4e226d48a86a5df30ccfd6e",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,99 @@
     }
   ],
   "evidence": {
+    "SAVE_INPUT_FIX_01": {
+      "revision": "e4f7ebf87781ae4ed4e226d48a86a5df30ccfd6e",
+      "release": false,
+      "base": "f95897510a8b6acb623cbaf04007feed3fc6c0f3",
+      "contract": "pan277942135/Yujian_Visual_QA@fe713a5dd27dc356bdd236aae5d50b296e5a41c4/SAVE_INPUT_FIX_01",
+      "patch_sha256": "10d0ed45d1a88fcefe789cbf76187785edbd2be21d2acffa5fc1c626d9ee6194",
+      "round": "1/1",
+      "plan_sha256": "5de4f7b786d020d0427c85fa2df9dff6338fcc8e2f0c79ed15e4aea4160efb0c",
+      "device": "API 36 emulator 720x1600 280dpi 1.0 LatinIME gesture nav",
+      "apk_sha256": "d0c4d069d4ad4968408cd7a88e6ef8e0de34e494c39f9ee92e786ed38b3cdb82",
+      "packages": [
+        "d0c4d069d4ad4968408cd7a88e6ef8e0de34e494c39f9ee92e786ed38b3cdb82  app/build/outputs/apk/debug/app-debug.apk",
+        "326fd3799149cecaa25468e581527e19a0668e88b1c6891e35b9cf4e914a0dea  app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+      ],
+      "bytes": [
+        "app/build/outputs/apk/debug/app-debug.apk 273692906",
+        "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk 8569737"
+      ],
+      "host": "43/43. ResultMetricParityTest 4, RecognitionResultContractsTest 25, CatchSaveMetadataParserTest 4, ResultGeometryTest 5, ResultStoryLimitTest 5. */build/test-results/testDebugUnitTest/",
+      "instrumentation": "ResultSurfaceR253RuntimeTest 3/3. Immersive, legacy, story. Build 108s.",
+      "files": "ImmersiveFields.kt, ResultSurface.kt (I01 L01), RecognitionResultGeometry.kt, RecognitionResultScreen.kt, rf_feedback.xml (S01), ResultMetricParityTest.kt, ResultSurfaceR253RuntimeTest.kt",
+      "diagnosis": "旧生产类允许 16.、1e2、+1，通过范围检查后被共享解析器拒绝，尚未入队。新实现按草稿和字段保存编辑值、选区，区分父级回显与外部重置。原真机光标错位未取得同包事件链，不能确定唯一成因。",
+      "visual": "V1.1 R28-B.1 左屏按宽配准，草鱼 941×1672、鳜鱼替代图 1080×1440 各自同图旧版与当前空表单 588 宽画布 y817–939、1143–1258 区域 RGB 平均绝对差 0。D01 与错误态各自同键盘同行切换偏差 0 px。窗口 1600，IME 469，导航栏 42，scroll/anchor 均 0，普通抬升 43，错误抬升 85。收键盘按钮底约 1516 < 1558。",
+      "infra": "初始 SwiftShader 宿主两次 SIGSEGV，改用原 Lavapipe。一次会话 SIGTERM，断点保留，复核安装包及记录后继续。未重复已测断言。首条进入实际为草鱼，选择器导入索引与实际图不一致，以实绘和归档为准。",
+      "hardware": "Huawei NOT_RUN 无设备",
+      "ci": "尚未推送，回执见交付消息",
+      "results": {
+        "D01": {
+          "status": "PASS",
+          "evidence": "r1/d01 + editsA",
+          "actual": "实际首图为草鱼。Gboard 点击 1、8、Next、1、点、6、Done，逐键光标 1→2 和 1→2→3，重开原值 18 与 1.6。",
+          "expected": "每键 1|→18| 和 1|→1.|→1.6|，竖线为光标，完成显示 18 与 1.6"
+        },
+        "D02": {
+          "status": "BLOCKED",
+          "evidence": "instrument + r1/d02 + d02end",
+          "actual": "沉浸 Compose 在父时间重组、选区替换和换草稿断言通过。普通入口全选后键盘高度从 469 变为 546，自动化触点偏离，未可靠完成该段中插和替换。已退格清空重输 18，重量不变。后续按键盘实时边界定位。",
+          "expected": "依次 129.5 光标 3、17.5 光标 2，空后可重输，另一项不变。只改选区时不回跳",
+          "reason": "沉浸 Compose 在父时间重组、选区替换和换草稿断言通过。普通入口全选后键盘高度从 469 变为 546，自动化触点偏离，未可靠完成该段中插和替换。已退格清空重输 18，重量不变。后续按键盘实时边界定位。"
+        },
+        "D03": {
+          "status": "PASS",
+          "evidence": "r1/d03 + d03fix",
+          "actual": "重量 16. 触发 INCOMPLETE，重量聚焦，入队、回调和新增均 0。修改长度后仍提示，重量纠正后消失。保留时间和空地点、空手记。",
+          "expected": "明确聚焦重量，地点时间手记和另一项保留，改长度不误清错误，offer 与 onSave 和新增数均 0，改正后清除该错误"
+        },
+        "D04": {
+          "status": "PASS",
+          "evidence": "r1/d04 + stable",
+          "actual": "快速双击仅一次 HOME 接收及回调，17→18，详情及强停重开同为 18、1.6，原图可解码，身份及时间一致。",
+          "expected": "同草稿仅一次接收、一次 onSave、记录增量 1，HOME，18 cm 与 1.6 kg 数值相同，图可解码且归属与时间、地点、手记一致"
+        },
+        "D05": {
+          "status": "PASS",
+          "evidence": "r1/grass + d05 + grassSave",
+          "actual": "草鱼同图新识别逐键 16、2，仅一次 HOME 接收及回调，18→19，回读 16、2。",
+          "expected": "仅一次提交，HOME 增量 1，重读 16 cm、2 kg，无前草稿遗留"
+        },
+        "D06": {
+          "status": "PASS",
+          "evidence": "r1/decimal + badLength + corrected + finaldb",
+          "actual": "鳜鱼替代图。18. 与 1.60 先聚焦长度，入队、回调、新增均 0。补 5 后单击一次 MEMORY 接收及回调，19→20，详情和重启回读 18.5、1.6。",
+          "expected": "首次指向长度且无请求，纠正后一次 MEMORY、同一记录增量 1，末位不丢，重开后 18.5 和 1.6 数值一致"
+        },
+        "D07": {
+          "status": "PASS",
+          "evidence": "r1/blanksSave + weightSave + finaldb",
+          "actual": "两项留空 HOME 20→21，回读双 null。只填重量 1.60 的 MEMORY 21→22，回读 null、1.6。五条新增身份唯一，照片校验及解码通过，重开回读无变化。",
+          "expected": "两次目的地各正确且各新增一条，空项重读 null，非空重量 1.6，无上一条残值"
+        },
+        "D08": {
+          "status": "FAIL",
+          "evidence": "r1/geometry + titles + d03/error.xml",
+          "actual": "同键盘同排切换偏差 0 dp，收键盘正常和错误态两按钮安全。重量错误自动聚焦时指标行抬升 85 px，标题顶部被裁切。后续限制标题与表单共用抬升，保留错误可见。",
+          "expected": "指标行位置稳定，错误可读，标题及两按钮均在安全区，标准屏无需滚动，照片和水面正常基线不变",
+          "issues": [
+            "D08"
+          ]
+        },
+        "D09": {
+          "status": "PASS",
+          "evidence": "r1/detail + detailW + grass/end.xml + instrument",
+          "actual": "原详情长度、重量分别打开原编辑面板退出，记录摘要不变。同图新草稿为空、无错误，Compose 验证换草稿光标为 0，旧表单用例通过。",
+          "expected": "详情无额外输入连接或写入，原值不变，新草稿不串旧选区或错误，旧表单原测试保留"
+        }
+      },
+      "summary": {
+        "PASS": 7,
+        "FAIL": 1,
+        "BLOCKED": 1,
+        "NOT_RUN": 0
+      }
+    },
     "HISTORY_R1": {
       "revision": "49a75e430c9c2dad6cec2eb86925664bf557c7da",
       "release": false,
