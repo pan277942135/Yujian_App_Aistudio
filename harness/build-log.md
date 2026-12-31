@@ -1309,3 +1309,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-31 · MAIN_CLOSURE_09 R031
 
 [R031](reports/MAIN_CLOSURE_09/R031.md) — 同图明暗空底消失，短屏时钟通过，详情与群游性能未达标，保留完整台账
+
+## 2026-12-31 · MAIN_CLOSURE_09 R032
+
+[R032](reports/MAIN_CLOSURE_09/R032.md) — 详情亮闪消除，保留叠字；33 项单测及 2 项设备检查通过，进退场和群游续测
