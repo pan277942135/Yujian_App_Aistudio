@@ -760,7 +760,7 @@ internal fun FishScanRevealOverlay(
                     val left=half(false)
                     half(true) || left
                 } else deposit(frame.rScaledMs,if(local!=null) photoInkRim(inkCoat.darkInk(photoOnly,realmOut),realH)
-                    else 4f*cardEase*(1f-cardEase)*R13.glow(sEl))
+                    else 4f * cardEase * (1f - cardEase) * R13.glow(sEl))
                 if(painted) draws?.record(11,sEl.toLong(),inkRect)
                 painted
             } && frame.rScaledMs >= 360f && (local == null || local >= 5430f)
