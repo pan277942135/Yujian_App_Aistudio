@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "e58961b0dc00d3c5699e287af5f030cf1e3f988f",
-  "checkpoint_updated_at": "2026-12-31T17:02:53Z",
+  "source_sha": "d6a7629ae7cf719f4ef8cb44419a06b806241d55",
+  "checkpoint_updated_at": "2026-12-31T17:08:22Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "e58961b0dc00d3c5699e287af5f030cf1e3f988f",
+    "exact_head": "d6a7629ae7cf719f4ef8cb44419a06b806241d55",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,16 @@
     }
   ],
   "evidence": {
+    "MAIN_CLOSURE_09_R026": {
+      "revision": "d6a7629ae7cf719f4ef8cb44419a06b806241d55",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_09/R026.md",
+      "tested_source": "4eb44887a18aef3328cdf48aca93aa2407ffccbd",
+      "base": "2e8588b2ac81f91a0664ff6005d1b5de23512d17",
+      "status": "三处共享交接改动，30 项单测和短屏时钟原断言通过，实屏回归在途",
+      "contract": "Yujian_Visual_QA@9c33e669d7fc27e7a3da7f9123fc211e0ff40fe0/MAIN_CLOSURE_09",
+      "accepted": false
+    },
     "MAIN_CLOSURE_09_R025": {
       "revision": "e58961b0dc00d3c5699e287af5f030cf1e3f988f",
       "release": false,
