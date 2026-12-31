@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "74ce5b8439ddebe52dc8fce799a5b58e36325cf4",
-  "checkpoint_updated_at": "2026-12-31T14:24:03Z",
+  "source_sha": "cf125a458977efc354c73d09f0cdc8d7151e5034",
+  "checkpoint_updated_at": "2026-12-31T14:34:45Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "74ce5b8439ddebe52dc8fce799a5b58e36325cf4",
+    "exact_head": "cf125a458977efc354c73d09f0cdc8d7151e5034",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,16 @@
     }
   ],
   "evidence": {
+    "MAIN_CLOSURE_09_R017": {
+      "revision": "cf125a458977efc354c73d09f0cdc8d7151e5034",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_09/R017.md",
+      "tested_source": "bd1b703511f652cff92aeeeb550d173d88d3f995",
+      "base": "f30d331e95f959b08bd44688522b9cc6a632fbfc",
+      "status": "record isolated native rendering and the neutral fallback failure",
+      "contract": "Yujian_Visual_QA@4c6cbd0509cf026faec4baa5d7c8793065a00dea/MAIN_CLOSURE_09",
+      "accepted": false
+    },
     "MAIN_CLOSURE_09_R014": {
       "revision": "74ce5b8439ddebe52dc8fce799a5b58e36325cf4",
       "release": false,
