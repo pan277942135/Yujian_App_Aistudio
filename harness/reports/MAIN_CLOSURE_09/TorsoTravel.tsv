@@ -1,0 +1,7 @@
+clip	frames	pts_p50_ms	pts_p95_ms	pts_max_ms	n_gt100	n_gt250	found_index	span_pct	signed4_silhouette_pct	torso_seconds	signed4_track_pct	two_sec_windows	min2_pct	max_near_gap_ms	min_step_pct
+grassB	359	91.4	195.1	254.4	165	2	28	43.3	28.55	4.02	29.69	39	9.61	218	-0.052
+grasscoldD	271	142.1	243.6	719.6	224	10	22	42.1	30.66	4.028	32.54	31	11.94	241	-0.004
+mandarinB	385	89.1	193.8	256.3	171	2	30	39.9	27.5	4.001	27.59	40	10.32	212	-0.0
+mandarincoldD	272	142.0	249.1	747.2	221	14	22	39.2	32.86	4.052	34.19	31	14.95	254	0.0
+pairB	399	87.2	190.6	324.6	174	3	30	37.5	27.52	4.128	27.64	43	11.41	225	-0.001
+paircoldD	280	136.9	246.4	732.0	231	12	22	37.8	32.7	4.041	34.08	32	15.12	218	-0.0

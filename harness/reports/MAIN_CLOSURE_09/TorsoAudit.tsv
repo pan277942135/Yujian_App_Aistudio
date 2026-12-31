@@ -1,0 +1,7 @@
+clip	frames	minInliers	minHullPx	oldOverlapMaxPx	forwardBackwardResidualPx	signed4WPercent	minStepWPercent	maxGapMs
+grassB	39	55	8.6	4.49	4.85	29.69	-0.052	218
+grasscoldD	31	88	10.93	4.61	4.01	32.54	-0.004	241
+mandarinB	39	173	14.39	1.64	1.04	27.59	-0.0	212
+mandarincoldD	31	168	16.74	1.43	0.38	34.19	0.0	254
+pairB	42	163	14.6	1.0	0.43	27.64	-0.001	225
+paircoldD	31	182	17.79	0.64	0.54	34.08	-0.0	218

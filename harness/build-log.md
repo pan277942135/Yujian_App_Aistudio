@@ -1313,3 +1313,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-31 · MAIN_CLOSURE_09 R032
 
 [R032](reports/MAIN_CLOSURE_09/R032.md) — 详情亮闪消除，保留叠字；33 项单测及 2 项设备检查通过，进退场和群游续测
+
+## 2026-12-31 · MAIN_CLOSURE_09 R033
+
+[R033](reports/MAIN_CLOSURE_09/R033.md) — 单卡验证复用、分离飞行表单，保留前版返回回退和六段推进复算
