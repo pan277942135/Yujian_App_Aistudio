@@ -13,6 +13,8 @@ import com.yujian.ai.catches.GuestCatchRepository
 import com.yujian.ai.session.UserSessionManager
 import com.yujian.ai.ui.screens.HomeScreen
 import com.yujian.ai.ui.theme.YujianTheme
+import java.io.File
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -28,7 +30,22 @@ class HomeSchoolCapture09Test {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val owner = "guest:${UserSessionManager(context).guestId()}"
         val archive = GuestCatchRepository(context).listCatchesDirect()
-        val rows = archive.filter { it.schoolKey() != null }.distinctBy { it.schoolKey() }.take(size)
+        // Guest storage appends new records. Old rows may have a species
+        // label but no playable archive. Use the local file resolver from
+        // the guest home and require the same restoration as RealmPage.
+        fun localPhoto(path: String?): String? = path?.takeIf { File(it).isFile }?.let { "file://$it" }
+        val seen = mutableSetOf<String>()
+        val rows = archive.asReversed().asSequence().filter { row ->
+            val key = row.schoolKey() ?: return@filter false
+            if (key in seen) return@filter false
+            val photo = localPhoto(row.imageUrl) ?: return@filter false
+            val page = runBlocking { RealmPage.load(context, owner, row, photo, "") }
+            try {
+                page.playable && seen.add(key)
+            } finally {
+                page.release()
+            }
+        }.take(size).toList()
         assertEquals("Missing distinct guest samples", size, rows.size)
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         fun occupants(node: AccessibilityNodeInfo?): Int {
@@ -49,7 +66,7 @@ class HomeSchoolCapture09Test {
                     YujianTheme {
                         HomeScreen(
                             nickname = "访客", statistics = CatchStatistics(totalCatches = size, speciesCount = size),
-                            recentCatches = rows, resolveImageUrl = { it }, accessToken = "",
+                            recentCatches = rows, resolveImageUrl = ::localPhoto, accessToken = "",
                             isLoggedIn = false, avatarUrl = null, showEmptyState = false, onIdentify = {},
                             onAlbumClick = {}, onLoginClick = {}, onSpeciesClick = {}, onCatchesClick = {},
                             onProfileClick = {}, onCatchClick = {}, initialSelectedCatchId = rows.first().id,
