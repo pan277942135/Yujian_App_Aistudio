@@ -1,0 +1,7 @@
+path	durationSec	frames	previewEvents	peakProgress	tapFish	swim	transition
+first	18.8	293	0	-	0	-	-
+card	7.35	83	0	-	0	-	-
+enter	6.29	42	0	-	0	-	OPEN_START=1|OVERLAY_FIRST_DRAW=2|SOURCE_PAINT_CONFIRMED=1|SHARED_START=1|WAIT_DETAIL_DRAW_READY=1|DETAIL_PHOTO_FIRST_DRAW=1|OWNER_SWITCH_DRAW_READY=1
+g180	4.13	5	0	-	0	-	-
+g468	4.15	6	0	-	0	-	-
+commit	6.41	5	0	-	0	-	-

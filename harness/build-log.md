@@ -1321,3 +1321,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-31 · MAIN_CLOSURE_09 R034
 
 [R034](reports/MAIN_CLOSURE_09/R034.md) — 复用归档背景，修复记忆区滚动行程，记录同包冷热进退及三档群游结果
+
+## 2026-12-31 · MAIN_CLOSURE_09 R035
+
+[R035](reports/MAIN_CLOSURE_09/R035.md) — 详情回调与无气泡背景开销修正，列表即退和入境重播守档，手势受设备配置阻塞

@@ -1,0 +1,12 @@
+path	durationSec	frames	previewEvents	peakProgress	tapFish	swim	transition
+initial	5.54	54	0	-	0	-	-
+prior	8.41	91	0	-	0	-	-
+visit	5.94	37	0	-	0	-	OPEN_START=1|OVERLAY_FIRST_DRAW=2|SOURCE_PAINT_CONFIRMED=1|SHARED_START=1|OVERLAY_INTERMEDIATE_DRAW=1|WAIT_DETAIL_DRAW_READY=1|DETAIL_PHOTO_FIRST_DRAW=1|OWNER_SWITCH_DRAW_READY=1
+cycles	26.62	189	0	-	0	pose=193|sheet=51|submit=38|render=38|swap=38|update=35|arrival=11|texture=35|outside_window=8|discard=8|matched=3|accepted=27	-
+early	6.15	21	0	-	0	-	-
+enterB	7.8	61	0	-	0	pose=164|sheet=17|submit=28|render=28|swap=28|update=27|arrival=4|texture=27|outside_window=3|discard=3|matched=1|accepted=24	-
+returning	7.75	64	0	-	0	pose=300|submit=50|render=50|swap=50|update=50|texture=49|accepted=49	-
+double	4.61	26	0	-	0	pose=28|render=4|swap=4|update=4|texture=3|accepted=3|submit=3	-
+close	6.35	50	0	-	0	texture=40|accepted=40|pose=248|submit=40|render=39|swap=39|update=39	-
+exit	5.71	31	0	-	0	texture=8|accepted=8|pose=39|submit=8|render=8|swap=8|update=7	-
+leave	8.62	85	0	-	0	-	BACK_COMMIT=1|OVERLAY_FIRST_DRAW=1|OVERLAY_INTERMEDIATE_DRAW=1|RETURN_SOURCE_DRAWN=1|HOME_PHOTO_FIRST_DRAW=1|LEASE_RELEASE=1
