@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "4f502fdbede0e5ec0a43e3019692b64308208e2e",
-  "checkpoint_updated_at": "2026-12-31T22:55:22Z",
+  "source_sha": "1dff3d9566b81a12d7d20c8c1ce89978135bfe63",
+  "checkpoint_updated_at": "2026-12-31T23:06:55Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "4f502fdbede0e5ec0a43e3019692b64308208e2e",
+    "exact_head": "1dff3d9566b81a12d7d20c8c1ce89978135bfe63",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,16 @@
     }
   ],
   "evidence": {
+    "MAIN_CLOSURE_09_R033": {
+      "revision": "1dff3d9566b81a12d7d20c8c1ce89978135bfe63",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_09/R033.md",
+      "tested_source": "60bf3f1e8615543607032bb8f90ed4de7c1b7be1",
+      "base": "eeeee87f8fd451a882bcc6643b977a5846ff04f1",
+      "status": "单卡验证复用、分离飞行表单，保留前版返回回退和六段推进复算",
+      "contract": "Yujian_Visual_QA@9c33e669d7fc27e7a3da7f9123fc211e0ff40fe0/MAIN_CLOSURE_09",
+      "accepted": false
+    },
     "MAIN_CLOSURE_09_R032": {
       "revision": "4f502fdbede0e5ec0a43e3019692b64308208e2e",
       "release": false,
