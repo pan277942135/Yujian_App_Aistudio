@@ -1,5 +1,6 @@
 package com.yujian.ai.ui.recognition.v3
 
+import com.yujian.ai.ui.recognition.result.ResultMetric
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -8,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.*
@@ -57,6 +59,21 @@ fun ImmersiveHeading(window: ImmersiveWindow, species: String, modifier: Modifie
     }
 }
 
+// An IME edit can recompose this child before the parent has echoed its new text.
+// Save only text and selection. A new input session must not inherit composition.
+@Composable
+private fun rememberMetricEditor(raw: String): MutableState<TextFieldValue> {
+    val editor = rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(raw, TextRange(raw.length)))
+    }
+    var lastParent by rememberSaveable { mutableStateOf(raw) }
+    if (lastParent != raw) {
+        lastParent = raw
+        if (editor.value.text != raw) editor.value = TextFieldValue(raw, TextRange(raw.length))
+    }
+    return editor
+}
+
 /** Shared layout for the production result and the persisted detail. All lanes scale by width. */
 @Composable
 fun ImmersiveFacts(fields: ResultFields, actions: ResultEdits?, modifier: Modifier = Modifier,
@@ -82,42 +99,65 @@ fun ImmersiveFacts(fields: ResultFields, actions: ResultEdits?, modifier: Modifi
         Column(Modifier.padding(horizontal = u*12)) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).then(metricModifier)) {
                 repeat(2) { idx ->
-                    val first = idx == 0
-                    val title = if (first) "长度" else "重量"
-                    val unit = if (first) "cm" else "kg"
-                    val value = if (first) fields.length else fields.weight
-                    val hint = ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY
-                    val number = value.ifEmpty { hint }
-                    val request = weights[idx]
-                    val failed = fields.error?.contains(title) == true
-                    LaunchedEffect(failed,actions != null) { if (failed && actions != null) request.requestFocus() }
-                    val type = fitted(number,if (value.isEmpty()) 26f else 45f,u*133,true)
-                        .copy(color = if (failed) Color(0xff972916) else deep)
-                    val unitStyle = fitted(unit,22f,u*34,true)
-                    val room = with(density) { measure.measure(number,type,softWrap = false).size.width.toDp() + 3.dp }
-                    Column(Modifier.weight(1f).heightIn(min = u*76)
-                        .clickable(enabled = actions != null || editMetric != null,onClickLabel = "编辑鱼体$title") {
-                            if (editMetric != null) editMetric(first) else request.requestFocus()
-                        },horizontalAlignment = Alignment.CenterHorizontally,verticalArrangement = Arrangement.Center) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (editMetric != null) Text(number,Modifier.alignByBaseline(),style = type)
-                            else BasicTextField(value,{ text ->
-                                if (first) actions?.length?.invoke(text) else actions?.weight?.invoke(text)
-                            },Modifier.width(room).alignByBaseline().focusRequester(request)
-                                .onFocusChanged { if (it.isFocused) onFocus() }
-                                .testTag(if (first) "result-length" else "result-weight"),
-                                textStyle = type,enabled = actions != null,singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal,
-                                    imeAction = if (first) ImeAction.Next else ImeAction.Done),
-                                keyboardActions = KeyboardActions(onNext = { weights[1].requestFocus() },
-                                    onDone = { focus.clearFocus() }),
-                                decorationBox = { input -> Box { if (value.isEmpty()) Text(hint,style = type); input() } })
-                            Text(unit,Modifier.alignByBaseline(),style = unitStyle)
+                    key(fields.metricDraft, fields.photoVersion, idx) {
+                        val first = idx == 0
+                        val title = if (first) "长度" else "重量"
+                        val unit = if (first) "cm" else "kg"
+                        val raw = if (first) fields.length else fields.weight
+                        val editor = if (editMetric == null) rememberMetricEditor(raw) else null
+                        val value = editor?.value?.text ?: raw
+                        val trace = com.yujian.ai.recognition.ui.BuildConfig.DEBUG &&
+                            android.util.Log.isLoggable("MetricEdit", android.util.Log.DEBUG)
+                        if (trace && editor != null) SideEffect {
+                            android.util.Log.d("MetricEdit", "$idx parent=${raw.length} shown=${value.length} selection=${editor.value.selection}")
                         }
-                        Text(title,style = fitted(title,18f,u*120))
+                        val hint = ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY
+                        val number = value.ifEmpty { hint }
+                        val request = weights[idx]
+                        val failed = fields.metricError == (if (first) ResultMetric.LENGTH else ResultMetric.WEIGHT)
+                        LaunchedEffect(failed,fields.metricRequest,actions != null) {
+                            if (failed && actions != null && editor != null) request.requestFocus()
+                        }
+                        val type = fitted(number,if (value.isEmpty()) 26f else 45f,u*133,true)
+                            .copy(color = if (failed) Color(0xff972916) else deep)
+                        val unitStyle = fitted(unit,22f,u*34,true)
+                        val room = with(density) { measure.measure(number,type,softWrap = false).size.width.toDp() + 3.dp }
+                        Column(Modifier.weight(1f).heightIn(min = u*76)
+                            .clickable(enabled = actions != null || editMetric != null,onClickLabel = "编辑鱼体$title") {
+                                if (editMetric != null) editMetric(first) else request.requestFocus()
+                            },horizontalAlignment = Alignment.CenterHorizontally,verticalArrangement = Arrangement.Center) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (editor == null) Text(number,Modifier.alignByBaseline(),style = type)
+                                else BasicTextField(editor.value,{ proposed ->
+                                    val changed = proposed.text != editor.value.text
+                                    editor.value = proposed
+                                    if (trace) android.util.Log.d("MetricEdit",
+                                        "$idx accepted=${proposed.text.length} selection=${proposed.selection} composing=${proposed.composition}")
+                                    if (changed) {
+                                        if (first) actions?.length?.invoke(proposed.text) else actions?.weight?.invoke(proposed.text)
+                                    }
+                                },Modifier.width(room).alignByBaseline().focusRequester(request)
+                                    .onFocusChanged { if (it.isFocused) onFocus() }
+                                    .testTag(if (first) "result-length" else "result-weight"),
+                                    textStyle = type,enabled = actions != null,singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal,
+                                        imeAction = if (first) ImeAction.Next else ImeAction.Done),
+                                    keyboardActions = KeyboardActions(onNext = { weights[1].requestFocus() },
+                                        onDone = { focus.clearFocus() }),
+                                    decorationBox = { input -> Box { if (value.isEmpty()) Text(hint,style = type); input() } })
+                                Text(unit,Modifier.alignByBaseline(),style = unitStyle)
+                            }
+                            Text(title,style = fitted(title,18f,u*120))
+                        }
                     }
-                    if (first) Box(Modifier.padding(vertical = 8.dp).width(1.dp).fillMaxHeight().background(rule))
+                    if (idx == 0) Box(Modifier.padding(vertical = 8.dp).width(1.dp).fillMaxHeight().background(rule))
                 }
+            }
+            if (fields.metricError != null && fields.error != null) {
+                Text(fields.error, Modifier.align(Alignment.CenterHorizontally)
+                    .editorBounds(ResultEditor.METRICS).heightIn(min = 24.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                    color = Color(0xff972916), fontSize = 14.sp)
             }
             Row(Modifier.fillMaxWidth().heightIn(min = maxOf(48.dp,u*54)).then(factModifier),
                 verticalAlignment = Alignment.CenterVertically) {

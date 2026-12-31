@@ -118,23 +118,41 @@ data class RecognitionProcessingMediaPlan(
 
 enum class SourceEdge { LEFT, TOP, RIGHT, BOTTOM }
 
-object RecognitionResultInputValidation {
-    fun length(raw: String): String? = decimal(raw, 0.1, 999.9, 1, "请输入 0.1–999.9 cm 的长度")
+enum class ResultMetric { LENGTH, WEIGHT }
+enum class MetricProblem { INCOMPLETE, FORMAT, PRECISION, RANGE }
+data class MetricIssue(val field: ResultMetric, val problem: MetricProblem)
 
-    fun weight(raw: String): String? = decimal(raw, 0.01, 999.99, 2, "请输入 0.01–999.99 kg 的重量")
+object RecognitionResultInputValidation {
+    private val decimal = Regex("""(?:[0-9]+|[0-9]*[.][0-9]+)""")
+    private val unfinished = Regex("""[0-9]*[.]""")
+
+    fun length(raw: String): String? = issue(ResultMetric.LENGTH, raw)?.let { "请输入 0.1–999.9 cm 的长度" }
+
+    fun weight(raw: String): String? = issue(ResultMetric.WEIGHT, raw)?.let { "请输入 0.01–999.99 kg 的重量" }
+
+    fun firstIssue(length: String, weight: String): MetricIssue? =
+        issue(ResultMetric.LENGTH, length) ?: issue(ResultMetric.WEIGHT, weight)
+
+    fun issue(field: ResultMetric, raw: String): MetricIssue? {
+        val value = raw.trim()
+        if (value.isEmpty()) return null
+        val length = field == ResultMetric.LENGTH
+        val reason = when {
+            unfinished.matches(value) -> MetricProblem.INCOMPLETE
+            !decimal.matches(value) -> MetricProblem.FORMAT
+            value.substringAfter('.', "").length > (if (length) 1 else 2) -> MetricProblem.PRECISION
+            value.toBigDecimal() !in (if (length) "0.1".toBigDecimal().."999.9".toBigDecimal()
+                else "0.01".toBigDecimal().."999.99".toBigDecimal()) -> MetricProblem.RANGE
+            else -> return null
+        }
+        return MetricIssue(field, reason)
+    }
 
     fun takeUnicodeCodePoints(value: String, limit: Int): String {
         val end = value.offsetByCodePoints(0, value.codePointCount(0, value.length).coerceAtMost(limit))
         return value.substring(0, end)
     }
 
-    private fun decimal(raw: String, min: Double, max: Double, decimals: Int, message: String): String? {
-        val value = raw.trim()
-        if (value.isEmpty()) return null
-        val parsed = value.toDoubleOrNull() ?: return message
-        if (parsed !in min..max || value.substringAfter('.', "").length > decimals) return message
-        return null
-    }
 }
 
 /** Existing metadata opens as editable numeric text with the caret at its logical end. */

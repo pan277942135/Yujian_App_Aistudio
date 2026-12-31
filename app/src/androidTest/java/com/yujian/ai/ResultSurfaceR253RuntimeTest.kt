@@ -192,4 +192,69 @@ class ResultSurfaceR253RuntimeTest {
         editor.performTextInput("浪")
         composeRule.runOnIdle { assertEquals("首浪" + tail, note) }
     }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun immersiveMetricKeysSelectionAndNewDraft() {
+        var length by mutableStateOf("")
+        var weight by mutableStateOf("")
+        var tick by mutableStateOf(0)
+        var draft by mutableStateOf("first")
+        var immersive = false
+        composeRule.setContent {
+            YujianTheme {
+                Box(Modifier.size(360.dp, 720.dp)) {
+                    ResultSurface(
+                        fields = ResultFields(
+                            time = "20:4$tick", galleryDefault = true, length = length, weight = weight,
+                            uprightWidthPx = 900, uprightHeightPx = 1200, immersive = true, metricDraft = draft,
+                        ),
+                        actions = ResultEdits(
+                            back = {}, species = {}, place = {}, date = {}, length = { length = it },
+                            weight = { weight = it }, story = {}, voice = {}, save = {}, error = null,
+                        ),
+                        h = 1f, hero = { Box(it.background(Color.DarkGray)) },
+                        onHeroPlanResolved = { immersive = it.immersive != null },
+                    )
+                }
+            }
+        }
+        val l = composeRule.onNodeWithTag("result-length", useUnmergedTree = true)
+        val w = composeRule.onNodeWithTag("result-weight", useUnmergedTree = true)
+        fun check(first: Boolean, text: String, range: TextRange = TextRange(text.length)) {
+            composeRule.waitForIdle()
+            val config = (if (first) l else w).fetchSemanticsNode().config
+            assertEquals(text, config[SemanticsProperties.EditableText].text)
+            assertEquals(range, config[SemanticsProperties.TextSelectionRange])
+            composeRule.runOnIdle { assertEquals(text, if (first) length else weight) }
+        }
+        fun type(first: Boolean, keys: String) {
+            keys.forEachIndexed { index, digit ->
+                (if (first) l else w).performTextInput(digit.toString())
+                check(first, keys.take(index + 1))
+            }
+        }
+        l.assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(true, immersive) }
+        type(true, "18")
+        type(false, "1.6")
+        l.performTextClearance()
+        type(true, "12.5")
+        l.performTextInputSelection(TextRange(2))
+        composeRule.runOnIdle { tick++ }
+        check(true, "12.5", TextRange(2))
+        l.performTextInput("9")
+        check(true, "129.5", TextRange(3))
+        l.performTextInputSelection(TextRange(1, 3))
+        check(true, "129.5", TextRange(1, 3))
+        l.performTextInput("7")
+        check(true, "17.5", TextRange(2))
+        l.performTextClearance()
+        check(true, "")
+        type(true, "18")
+        check(false, "1.6")
+        composeRule.runOnIdle { draft = "second"; length = ""; weight = "" }
+        check(true, "")
+        check(false, "")
+    }
 }

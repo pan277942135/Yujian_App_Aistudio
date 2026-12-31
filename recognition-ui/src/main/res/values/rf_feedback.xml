@@ -357,4 +357,6 @@
     <string name="rf_156_head">这个鱼种的资料暂不可用</string>
     <string name="rf_160_head">暂时打不开鱼获记忆</string>
     <string name="rf_160_yes">重新加载</string>
+    <string name="rf_length_incomplete">请补全长度的小数部分，例如 18.5 cm</string>
+    <string name="rf_weight_incomplete">请补全重量的小数部分，例如 1.6 kg</string>
 </resources>

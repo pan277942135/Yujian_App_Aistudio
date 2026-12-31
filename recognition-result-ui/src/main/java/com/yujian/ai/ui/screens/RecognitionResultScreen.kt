@@ -174,6 +174,9 @@ import com.yujian.ai.privacy.LocationPermissionInspector
 import com.yujian.ai.privacy.LocationAutoFillMode
 import com.yujian.ai.privacy.OwnerLocationPreferences
 import com.yujian.ai.ui.recognition.result.RecognitionResultGeometryResolver
+import com.yujian.ai.ui.recognition.result.ResultMetric
+import com.yujian.ai.ui.recognition.result.MetricProblem
+import com.yujian.ai.ui.recognition.result.MetricIssue
 import com.yujian.ai.ui.recognition.result.RecognitionResultInputValidation
 import com.yujian.ai.ui.recognition.result.RecognitionResultVisualState
 import com.yujian.ai.ui.recognition.result.resolveCurrentRecognitionPlace
@@ -387,6 +390,12 @@ fun RecognitionResultScreen(
         androidx.compose.runtime.derivedStateOf { requestsToSave.state.value != null }
     }
     var metadataValidationError by remember(draftKey,prediction) { mutableStateOf<String?>(null) }
+    var metricIssue by remember(draftKey, prediction) { mutableStateOf<MetricIssue?>(null) }
+    var metricRequest by remember(draftKey, prediction) { mutableStateOf(0) }
+    fun editMetric(field: ResultMetric, raw: String) {
+        if (field == ResultMetric.LENGTH) lengthText = raw else weightText = raw
+        if (metricIssue?.field == field) metricIssue = RecognitionResultInputValidation.issue(field, raw)
+    }
     val clientRecordId = rememberSaveable(draftKey,resultSnapshot?.committedPayload?.snapshotId ?: prediction) {
         resultSnapshot?.committedPayload?.snapshotId ?: java.util.UUID.randomUUID().toString()
     }
@@ -720,23 +729,26 @@ fun RecognitionResultScreen(
         if (preferences.currentOwnerKey() != placeOwner || activeDraftKey != draftKey) return
         // Freeze the value the angler saw at the tap, even when a provider is still pending.
         cancelLocation()
-        val invalidField = when {
-            RecognitionResultInputValidation.length(lengthText) != null -> 9
-            RecognitionResultInputValidation.weight(weightText) != null -> 10
-            else -> null
-        }
-        if (invalidField != null) {
-            metadataValidationError = context.rfTitle(invalidField) + " · " + context.getString(FeedbackScenes[invalidField].detail)
+        val length = lengthText
+        val weight = weightText
+        val place = locationText
+        val story = storyText
+        val issue = RecognitionResultInputValidation.firstIssue(length, weight)
+        metricIssue = issue
+        if (issue != null) {
+            metricRequest++
+            if (BuildConfig.DEBUG) android.util.Log.d("ResultSubmit", "reject $issue")
             return
         }
         val metadata = try {
-            CatchSaveMetadataParser.parse(lengthText, weightText, locationText, storyText)
+            CatchSaveMetadataParser.parse(length, weight, place, story)
         } catch (error: IllegalArgumentException) {
             metadataValidationError = context.rfTitle(8)
             return
         }
         metadataValidationError = null
         if (!requestsToSave.offer(destination)) return
+        if (BuildConfig.DEBUG) android.util.Log.d("ResultSubmit", "accepted $destination")
         lastSaveDestination = destination
         val evidenceFrame = latestEvidenceResultFrame.value
         recognitionEvidenceRecorder?.requestSaveCheckpointCapture(
@@ -765,6 +777,7 @@ fun RecognitionResultScreen(
             .put("location", metadata.location ?: JSONObject.NULL)
             .put("story", metadata.story ?: JSONObject.NULL)
             .put("created_at", iso.format(Date()))
+        if (BuildConfig.DEBUG) android.util.Log.d("ResultSubmit", "onSave $destination")
         onSave(
             CatchSaveDraft(
                 speciesId = selectedKey,
@@ -836,7 +849,16 @@ fun RecognitionResultScreen(
     }
 
     val saveScene = FeedbackPolicy.save(saveRequiresLogin,saveUnknown,!saveError.isNullOrBlank())
-    val fieldIssue = metadataValidationError
+    val fieldIssue = metricIssue?.let { issue ->
+        val length = issue.field == ResultMetric.LENGTH
+        if (issue.problem == MetricProblem.INCOMPLETE) {
+            context.getString(if (length) com.yujian.ai.recognition.ui.R.string.rf_length_incomplete
+                else com.yujian.ai.recognition.ui.R.string.rf_weight_incomplete)
+        } else {
+            val scene = if (length) 9 else 10
+            context.rfTitle(scene) + " · " + context.getString(FeedbackScenes[scene].detail)
+        }
+    } ?: metadataValidationError
     val inlineErrorAction: (() -> Unit)? = when {
         fieldIssue == context.rfTitle(11) -> ::pickTime
         fieldIssue != null -> null
@@ -1270,6 +1292,7 @@ fun RecognitionResultScreen(
                         photoVersion=image?.photoIdentity?.photoContentVersion ?: 0L,
                         exifOrientation=image?.sourceExifOrientation ?: android.media.ExifInterface.ORIENTATION_NORMAL,
                         protectedSubject=resultProtectedSubject,
+                        metricDraft = clientRecordId, metricError = metricIssue?.field, metricRequest = metricRequest,
                         immersive = !pendingState, approved = owned?.displayPlan?.takeIf { !pendingState },
                         mainBox = com.yujian.ai.ui.recognition.v3.primaryBox(productionResult?.assessment?.primary),
                         additional = remember(productionResult) {
@@ -1278,7 +1301,7 @@ fun RecognitionResultScreen(
                         }),
                     actions=if (!active) null else ResultEdits(
                         { requestExit(PendingExitAction.BACK) },::openSpeciesSelector,::openLocation,
-                        ::pickTime,{ lengthText=it; metadataValidationError=null },{ weightText=it; metadataValidationError=null },
+                        ::pickTime,{ editMetric(ResultMetric.LENGTH, it) },{ editMetric(ResultMetric.WEIGHT, it) },
                         { storyText = it },::dictate,
                         { save(if(it) RecognitionSaveDestination.HOME else RecognitionSaveDestination.MEMORY) },
                         inlineErrorAction, storyOverflow = { lightNotice = 13 }),
@@ -1595,12 +1618,12 @@ fun RecognitionResultScreen(
             ResultEditableField.LENGTH -> ResultFieldEditorSheet(
                 title = "鱼获长度", label = "长度", unit = "cm", value = lengthText,
                 keyboardType = KeyboardType.Decimal, validation = { RecognitionResultInputValidation.length(it) },
-                onDismiss = { editField = null }, onSave = { lengthText = it; editField = null },
+                onDismiss = { editField = null }, onSave = { editMetric(ResultMetric.LENGTH, it); editField = null },
             )
             ResultEditableField.WEIGHT -> ResultFieldEditorSheet(
                 title = "鱼获重量", label = "重量", unit = "kg", value = weightText,
                 keyboardType = KeyboardType.Decimal, validation = { RecognitionResultInputValidation.weight(it) },
-                onDismiss = { editField = null }, onSave = { weightText = it; editField = null },
+                onDismiss = { editField = null }, onSave = { editMetric(ResultMetric.WEIGHT, it); editField = null },
             )
             ResultEditableField.LOCATION -> ResultLocationPickerSheet(
                 value = locationText,

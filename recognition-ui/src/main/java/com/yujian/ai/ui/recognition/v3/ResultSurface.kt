@@ -1,6 +1,7 @@
 package com.yujian.ai.ui.recognition.v3
 
 import com.yujian.ai.ui.feedback.*
+import com.yujian.ai.ui.recognition.result.ResultMetric
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -155,6 +156,9 @@ data class ResultFields(
     val approved: PhotoDisplayPlan? = null,
     val mainBox: Rect? = null,
     val additional: Rect? = null,
+    val metricDraft: String = photoIdentity,
+    val metricError: ResultMetric? = null,
+    val metricRequest: Int = 0,
 )
 
 data class ResultEdits(
@@ -250,7 +254,7 @@ fun ResultSurface(
     val lengthFocus = remember { FocusRequester() }
     val weightFocus = remember { FocusRequester() }
     val scroll = rememberScrollState()
-    var editor by remember(fields.photoIdentity) { mutableStateOf<ResultEditor?>(null) }
+    var editor by remember(fields.photoIdentity, fields.metricDraft) { mutableStateOf<ResultEditor?>(null) }
     var anchor by remember { mutableStateOf(0) }
     fun edit(target: ResultEditor) {
         if (editor != target) anchor = scroll.value
@@ -382,10 +386,13 @@ fun ResultSurface(
                                     }
                                 })
                         }
-                        RfBar(fields.error,errorLabel,actions?.error)
+                        // Metric feedback lives in the row's IME anchor and uses the flexible gap.
+                        val metricFeedback = fields.metricError != null && fields.error != null
+                        RfBar(fields.error.takeUnless { metricFeedback },errorLabel,actions?.error)
                         val gap = with(density) { stableHeight.toDp() } - laneWidth*(window.formTop/393f) -
                             (76*laneWidth.value/393f).dp - 48.dp - 48.dp - 114.dp
-                        Spacer(Modifier.height(gap.coerceIn(12.dp,82.dp)))
+                        val spacing = gap.coerceIn(12.dp,82.dp)
+                        Spacer(Modifier.height(if (metricFeedback) (spacing - 24.dp).coerceAtLeast(0.dp) else spacing))
                         Row(Modifier.padding(horizontal = laneWidth*.05f).fillMaxWidth().track(t.buttons,6),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (!verifyOnly) for (home in listOf(false,true)) {
@@ -502,8 +509,8 @@ fun ResultSurface(
                                 val displayedValue = textState.text
                                 val request = if (first) lengthFocus else weightFocus
                                 val title = if (first) "长度" else "重量"
-                                val failed = fields.error?.contains(title) == true
-                                LaunchedEffect(failed, enabled) {
+                                val failed = fields.metricError == (if (first) ResultMetric.LENGTH else ResultMetric.WEIGHT)
+                                LaunchedEffect(failed, enabled, fields.metricRequest) {
                                     if (failed && enabled) request.requestFocus()
                                 }
                                 val lanePx = (stableWidthPx - 49 * density.density) / 2 - 16 * density.density
@@ -879,6 +886,11 @@ fun ResultSurface(
                     formY + form[target.top] - anchor, formY + form[target.bottom] - anchor,
                     currentHeight - overlap, statusTop, 8.dp.roundToPx(),
                 ) else 0
+                if (com.yujian.ai.recognition.ui.BuildConfig.DEBUG && window != null && target == ResultEditor.METRICS &&
+                    android.util.Log.isLoggable("MetricEdit", android.util.Log.DEBUG)) {
+                    android.util.Log.d("ResultMetrics", "height=$currentHeight ime=$imeBottom nav=${navigation.getBottom(this)} " +
+                        "scroll=${scroll.value} anchor=$anchor lift=$lift formY=$formY total=$totalHeightPx")
+                }
                 val extra = (overlap - navigation.getBottom(this)).coerceAtLeast(0)
                 layout(subConstraints.maxWidth, (totalHeightPx + extra - lift).coerceAtLeast(0)) {
                     heroPlaceables.forEach { it.placeRelative(0, -lift) }
