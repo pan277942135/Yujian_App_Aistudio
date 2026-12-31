@@ -1242,8 +1242,12 @@ internal fun AquaGlassBackdrop(
     androidx.compose.runtime.DisposableEffect(backgroundProgram) {
         onDispose { if (Build.VERSION.SDK_INT >= 33) backgroundProgram?.releaseB0() }
     }
-    val bubblePrograms = remember(capability.mode, bubbleSource) {
-        if (Build.VERSION.SDK_INT >= 33 && capability.mode == AquaGlassOpticsMode.SHADER_RUNTIME && bubbleSource != null) {
+    // The archive transition paints the live background but has no refraction
+    // consumers. Avoid compiling bubble shaders and scheduling a second full-size
+    // render for a snapshot that will never be sampled.
+    val bubblePrograms = remember(showBubbles, capability.mode, bubbleSource) {
+        if (showBubbles && Build.VERSION.SDK_INT >= 33 &&
+            capability.mode == AquaGlassOpticsMode.SHADER_RUNTIME && bubbleSource != null) {
             BubbleDepth.values().associateWith {
                 runCatching { AquaGlassBubbleProgram(bubbleSource) }.getOrNull()
             }
@@ -1317,8 +1321,8 @@ internal fun AquaGlassBackdrop(
                 val traveling = flight != null || landing != null || transition?.isOverlayVisible == true
                 val drawn = if (program.configure(
                         maps, viewport, density.density, time,
-                        refreshSnapshot = !traveling && (home == null ||
-                            (showBubbles && home.snapshotActivity.refresh(program.hasViewportSnapshot(viewport)))),
+                        refreshSnapshot = showBubbles && !traveling && (home == null ||
+                            home.snapshotActivity.refresh(program.hasViewportSnapshot(viewport))),
                         lift = if (home?.still == true) 0f else lift,
                         landing = if (home?.still == true) 0f else phase,
                     )) {
