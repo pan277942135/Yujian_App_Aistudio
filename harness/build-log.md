@@ -1233,3 +1233,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-31 · MAIN_CLOSURE_09 R004
 
 [R004](reports/MAIN_CLOSURE_09/R004.md) — scope early back to home transition and expose a duplicate archive push
+
+## 2026-12-31 · MAIN_CLOSURE_09 R006
+
+[R006](reports/MAIN_CLOSURE_09/R006.md) — prevent duplicate archive navigation and verify single back
