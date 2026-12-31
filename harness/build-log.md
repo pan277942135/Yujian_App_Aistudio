@@ -1257,3 +1257,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-31 · MAIN_CLOSURE_09 R017
 
 [R017](reports/MAIN_CLOSURE_09/R017.md) — record isolated native rendering and the neutral fallback failure
+
+## 2026-12-31 · MAIN_CLOSURE_09 R018
+
+[R018](reports/MAIN_CLOSURE_09/R018.md) — retain small-art detail and validate both local tiers
