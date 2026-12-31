@@ -373,6 +373,6 @@ for (variant in listOf("debug", "release")) {
         outputs.cacheIf { true }
         commandLine("python3", "-I", badgeGenerator.asFile, badgeSource.asFile, destination.get().asFile, variant)
     }
-    android.sourceSets.getByName(variant).assets.srcDir(destination)
+    android.sourceSets.getByName(variant).assets.srcDir(destination.get().asFile)
     tasks.matching { it.name == "pre${suffix}Build" }.configureEach { dependsOn(generate) }
 }
