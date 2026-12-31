@@ -1297,3 +1297,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-31 · MAIN_CLOSURE_09 R028
 
 [R028](reports/MAIN_CLOSURE_09/R028.md) — 保留两组首测 66 项、详情 20 次往返及 QA 覆盖实证，定位背面缺帧和误翻面
+
+## 2026-12-31 · MAIN_CLOSURE_09 R029
+
+[R029](reports/MAIN_CLOSURE_09/R029.md) — 首页离场保图、详情水面和回拖修复，31 项 JVM 与 2 项设备测试通过
