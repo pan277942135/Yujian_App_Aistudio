@@ -17,6 +17,51 @@ import com.yujian.ai.ui.recognition.v3.RealmMotion
 import com.yujian.ai.ui.recognition.v3.RealmMotion.sm
 import kotlin.math.*
 
+/**
+ * The B face contains an Android TextureView. Its RenderNode stops drawing
+ * when the result destination is disposed. Keep only its last presented hero
+ * pixels until the independently animated body owns that region.
+ */
+internal class DepartureHero private constructor(private val frame: Bitmap, private val left: Int,
+    private val top: Int, private val bounds: androidx.compose.ui.geometry.Rect) {
+    fun draw(canvas: Canvas, flight: SavedPhotoFlight) {
+        if (bounds == flight.source.box && !frame.isRecycled) {
+            canvas.drawBitmap(frame, left.toFloat(), top.toFloat(), null)
+        }
+    }
+
+    companion object {
+        suspend fun read(activity: android.app.Activity?, root: android.view.View,
+            bounds: androidx.compose.ui.geometry.Rect): DepartureHero? {
+            if (activity == null || !root.isAttachedToWindow || !root.hasWindowFocus() ||
+                !bounds.isFinite || bounds.isEmpty || activity.isFinishing || activity.isDestroyed) return null
+            val area = Rect(floor(bounds.left).toInt(), floor(bounds.top).toInt(),
+                ceil(bounds.right).toInt(), ceil(bounds.bottom).toInt())
+            if (!area.intersect(0, 0, root.width, root.height)) return null
+            val x = area.left
+            val y = area.top
+            val origin = IntArray(2)
+            root.getLocationInWindow(origin)
+            area.offset(origin[0], origin[1])
+            if (android.os.Build.VERSION.SDK_INT < 26) return null
+            val snapshot = Bitmap.createBitmap(area.width(), area.height(), Bitmap.Config.ARGB_8888)
+            return kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+                try {
+                    android.view.PixelCopy.request(activity.window, area, snapshot, { status ->
+                        if (cont.isActive) {
+                            val pixel = if (status == android.view.PixelCopy.SUCCESS && root.isAttachedToWindow &&
+                                root.hasWindowFocus()) DepartureHero(snapshot, x, y, bounds) else null
+                            cont.resumeWith(Result.success(pixel))
+                        }
+                    }, android.os.Handler(android.os.Looper.getMainLooper()))
+                } catch (_: IllegalArgumentException) {
+                    cont.resumeWith(Result.success(null))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun RealmDeparture(flight:SavedPhotoFlight,entry:RealmEntry,layer:GraphicsLayer) {
     val lifecycle=LocalLifecycleOwner.current.lifecycle
@@ -29,7 +74,10 @@ internal fun RealmDeparture(flight:SavedPhotoFlight,entry:RealmEntry,layer:Graph
     }
     BackHandler(flight.departing && !entry.stopped){entry.stop()}
     PaintLayer(Modifier.fillMaxSize()) {
-        if(flight.departing && entry.overlay && flight.sourceReady.isCompleted) drawLayer(layer)
+        if(flight.departing && entry.overlay && flight.sourceReady.isCompleted && !entry.stopped) {
+            drawLayer(layer)
+            entry.hero?.draw(drawContext.canvas.nativeCanvas, flight)
+        }
     }
 }
 
@@ -157,7 +205,9 @@ internal class RealmCanvas(private val h:Float) {
             }
             layer.alpha=form
             scope.drawLayer(layer)
+            if (back && !takeImage && flight != null) entry?.hero?.draw(this, flight)
         }
+        if (takeImage) entry?.hero = null
         // Preserve just the actual reverse-face heading above the cut. The lower
         // half is already present in the fading form. Never replay the source fish.
         if(takeImage && form>0f && entry!=null && layer!=null && entry.record.id==page.record.id &&

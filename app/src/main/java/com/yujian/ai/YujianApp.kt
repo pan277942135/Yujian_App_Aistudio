@@ -219,6 +219,7 @@ import com.yujian.ai.ui.recorddetail.FishMemoryCaptureScreen
 import com.yujian.ai.ui.theme.WarmBackground
 import com.yujian.ai.ui.theme.WaterTeal
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -237,6 +238,7 @@ import java.util.concurrent.atomic.AtomicLong
 @Composable
 internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yujian.ai.ui.welcome.Welcome? = null) {
     val activityContext = LocalContext.current
+    val flightRoot = androidx.compose.ui.platform.LocalView.current
     val context = LocalContext.current.applicationContext
     val revealSessionStore: RecognitionRevealSessionStore = viewModel()
     val gateIdentityProviderRef = remember(revealSessionStore) {
@@ -3530,6 +3532,14 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                 trip.observe("awaitSource", "already=${trip.sourceReady.isCompleted}")
                                                 val entry=trip.entry
                                                 withTimeoutOrNull(600) {
+                                                    val hero = if (entry?.bound != null && trip.startOnBack && !isReduceMotion) {
+                                                        async {
+                                                            trip.sourceReady.await()
+                                                            if (entry.stopped || !stillCurrent() || flight !== trip) null
+                                                            else com.yujian.ai.ui.home.aquaglass.DepartureHero.read(
+                                                                activityContext as? MainActivity, flightRoot, trip.source.box)
+                                                        }
+                                                    } else null
                                                     if(entry!=null && !isReduceMotion && entry.bound!=null) {
                                                         entry.prepared=withContext(Dispatchers.IO) {
                                                             runCatching {
@@ -3539,6 +3549,11 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                         }
                                                     }
                                                     trip.sourceReady.await()
+                                                    if (entry != null && trip.startOnBack && !entry.stopped &&
+                                                        entry.prepared?.playable == true && !isReduceMotion) {
+                                                        val frame = hero?.await()
+                                                        if (!entry.stopped && stillCurrent() && flight === trip) entry.hero = frame
+                                                    }
                                                 }
                                                 if(entry!=null && (!trip.sourceReady.isCompleted || entry.prepared?.playable!=true ||
                                                         isReduceMotion || faceState.busy)) entry.stop()

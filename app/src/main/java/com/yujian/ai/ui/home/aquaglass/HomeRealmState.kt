@@ -84,11 +84,13 @@ internal class RealmEntry(val record:RemoteCatch,val bound:RealmMaster?,val butt
     var started=0L
     var prepared:RealmPage?=null
     var layer:androidx.compose.ui.graphics.layer.GraphicsLayer?=null
+    var hero: DepartureHero? = null
     var heading:com.yujian.ai.ui.recognition.v3.BackHeading?=null
     var overlay by mutableStateOf(true)
     var stopped by mutableStateOf(false)
     var frame by mutableFloatStateOf(0f)
     fun stop(){
+        hero=null
         stopped=true
         overlay=false
         first.complete(Unit)
