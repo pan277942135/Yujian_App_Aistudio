@@ -1289,3 +1289,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-31 · MAIN_CLOSURE_09 R026
 
 [R026](reports/MAIN_CLOSURE_09/R026.md) — 三处共享交接改动，30 项单测和短屏时钟原断言通过，实屏回归在途
+
+## 2026-12-31 · MAIN_CLOSURE_09 R027
+
+[R027](reports/MAIN_CLOSURE_09/R027.md) — 六段游动实录补证，详情热进与返回超标，保留 16 项证据缺口
