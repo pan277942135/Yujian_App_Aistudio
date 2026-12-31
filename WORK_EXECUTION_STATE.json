@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "9e1c1d7940d13193ca8a0ab06fb31fb9796f0526",
-  "checkpoint_updated_at": "2026-12-31T14:52:32Z",
+  "source_sha": "9a8f8d23bdb7e1fa090138dea569cdc42f5be571",
+  "checkpoint_updated_at": "2026-12-31T15:02:04Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "9e1c1d7940d13193ca8a0ab06fb31fb9796f0526",
+    "exact_head": "9a8f8d23bdb7e1fa090138dea569cdc42f5be571",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,16 @@
     }
   ],
   "evidence": {
+    "MAIN_CLOSURE_09_R020": {
+      "revision": "9a8f8d23bdb7e1fa090138dea569cdc42f5be571",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_09/R020.md",
+      "tested_source": "219d2eb2f53f3a53c512d80a8f07adb9bccfe132",
+      "base": "bf8f286640919df97899f4cdf10d2aca3f6a6ea3",
+      "status": "fix premature HOME flight loss and verify same-package save, return and isolated accounts",
+      "contract": "Yujian_Visual_QA@4c6cbd0509cf026faec4baa5d7c8793065a00dea/MAIN_CLOSURE_09",
+      "accepted": false
+    },
     "MAIN_CLOSURE_09_R019": {
       "revision": "9e1c1d7940d13193ca8a0ab06fb31fb9796f0526",
       "release": false,
