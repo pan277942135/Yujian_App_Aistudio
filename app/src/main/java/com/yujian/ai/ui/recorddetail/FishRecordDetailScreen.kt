@@ -8,7 +8,7 @@ import com.yujian.ai.ui.recognition.v3.PhotoDisplayPlan
 import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.graphics.nativeCanvas
-import com.yujian.ai.ui.recognition.v3.immersiveWater
+import androidx.compose.animation.core.Animatable
 import com.yujian.ai.ui.recognition.v3.rememberEdge
 import com.yujian.ai.ui.recognition.v3.rememberDetailOptics05
 import com.yujian.ai.ui.home.aquaglass.CatchSharedPhotoOverlay
@@ -329,8 +329,20 @@ fun FishRecordDetailScreen(
             }
             is FishRecordDetailUiState.Success -> {
                 val record = uiState.record
-                val identity05 = listOf(ownerScope,record.id,record.clientRecordId,record.imageUrl)
-                var restored05 by remember(identity05) { mutableStateOf(false) }
+                val identity05 = listOf(ownerScope, record.id, record.clientRecordId, record.imageUrl)
+                val resolvedSourceUrl = imageUrlFor(record)
+                var dimensions051 by remember(identity05) {
+                    mutableStateOf<LocalPhotoDimensionsReader.UprightDimensions?>(null)
+                }
+                var content051 by remember(identity05) { mutableStateOf<String?>(null) }
+                fun mark051(stage: String) {
+                    if (com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d("Detail051",
+                        "$stage up=${android.os.SystemClock.uptimeMillis()} cpu=${android.os.SystemClock.currentThreadTimeMillis()}")
+                }
+                val attachmentRevision by remember(ownerScope, record.id, record.clientRecordId) {
+                    RealmArchive.attachmentRevision(ownerScope, record.id, record.clientRecordId)
+                }.collectAsState()
+                var restored05 by remember(identity05, attachmentRevision) { mutableStateOf(false) }
                 var loaded by remember(ownerScope,record.id,record.clientRecordId,record.imageUrl) {
                     mutableStateOf(false)
                 }
@@ -338,18 +350,28 @@ fun FishRecordDetailScreen(
                     mutableStateOf<PhotoCompositionSpec?>(null)
                 }
                 LaunchedEffect(ownerScope,record.id,record.clientRecordId,record.imageUrl) {
-                    acceptedComposition = withContext(Dispatchers.IO) {
-                        ResultPhotoCompositionStore.load(context,ownerScope,record.id,record.clientRecordId,record.imageUrl)
+                    mark051("read:start")
+                    val (dimensions, composition, digest) = withContext(Dispatchers.IO) {
+                        mark051("io:start")
+                        val dims = LocalPhotoDimensionsReader.readFromUriOrPath(resolvedSourceUrl)
+                        mark051("io:dimensions")
+                        val saved = ResultPhotoCompositionStore.load(context,ownerScope,record.id,record.clientRecordId,record.imageUrl)
+                        mark051("io:saved")
+                        val file = java.io.File(record.imageUrl.removePrefix("file://"))
+                        val hash = if (file.isAbsolute && file.isFile && file.length() > 0L) try {
+                            ResultPhotoCompositionStore.content(file)
+                        } catch (_: java.io.IOException) { null }
+                        catch (_: IllegalArgumentException) { null } else null
+                        Triple(dims, saved, hash)
                     }
+                    dimensions051 = dimensions
+                    content051 = digest
+                    acceptedComposition = composition
                     loaded = true
+                    mark051("read:commit")
                 }
                 val lifecycleOwner = LocalLifecycleOwner.current
-                var master by remember(ownerScope,record.id,record.clientRecordId,record.imageUrl) {
-                    mutableStateOf<RealmMaster?>(null)
-                }
-                val attachmentRevision by remember(ownerScope, record.id, record.clientRecordId) {
-                    RealmArchive.attachmentRevision(ownerScope, record.id, record.clientRecordId)
-                }.collectAsState()
+                var master by remember(identity05, attachmentRevision) { mutableStateOf<RealmMaster?>(null) }
                 var recovery by remember(ownerScope,record.id,record.clientRecordId,record.imageUrl) { mutableStateOf(0) }
                 var recovering by remember(ownerScope,record.id,record.clientRecordId,record.imageUrl) { mutableStateOf(false) }
                 LaunchedEffect(ownerScope,record.id,record.clientRecordId,record.imageUrl,recovery) {
@@ -379,12 +401,15 @@ fun FishRecordDetailScreen(
                     } finally { recovering = false }
                 }
                 LaunchedEffect(ownerScope,record.id,record.clientRecordId,record.imageUrl,attachmentRevision) {
+                    mark051("archive:start")
                     if (RealmMaster.enabled) master = withContext(Dispatchers.IO) {
+                        mark051("archive:io")
                         runCatching {
                             RealmMaster.restore(context,ownerScope,record.id,record.clientRecordId,record.imageUrl)
                         }.onFailure { android.util.Log.w("FishScan","R14_DETAIL_UNAVAILABLE",it) }.getOrNull()
                     }
                     restored05 = true
+                    mark051("archive:commit")
                 }
                 LaunchedEffect(master) { detailMasterReady = master != null }
                 val bsideUrl = if (master == null) bsideUrlFor(record) else null
@@ -468,7 +493,6 @@ fun FishRecordDetailScreen(
                 }
                 var cutoutBitmap by remember(record.id, ownerScope) { mutableStateOf<ImageBitmap?>(null) }
                 var cleanRealmBitmap by remember(record.id, ownerScope) { mutableStateOf<ImageBitmap?>(null) }
-                val resolvedSourceUrl = imageUrlFor(record)
                 LaunchedEffect(record.id, ownerScope, resolvedSourceUrl, reduceMotion) {
                     val result = withContext(Dispatchers.IO) {
                         val localPhoto = resolvedSourceUrl
@@ -515,6 +539,12 @@ fun FishRecordDetailScreen(
                 val sourceSession = transitionController?.session?.takeIf {
                     it.recordId == record.id && it.ownerScope == ownerScope && it.sourceVersion == record.imageUrl
                 }
+                DisposableEffect(transitionController, sourceSession?.token, record.id) {
+                    val token = sourceSession?.token
+                    onDispose {
+                        if (token != null) transitionController?.abandonDetail051(record.id, token)
+                    }
+                }
                 val directPhoto = directSave?.takeIf {
                     !it.key.home && it.key.record == record.id && it.key.owner == ownerScope && it.key.version == record.imageUrl
                 }
@@ -526,9 +556,6 @@ fun FishRecordDetailScreen(
                         "owner=${request.ownerScope == ownerScope} record=${request.recordId == record.id} " +
                         "version=${request.sourceVersion == record.imageUrl} source=${sourceSession != null} " +
                         "bitmap=${original != null} up=${android.os.SystemClock.uptimeMillis()}")
-                }
-                val localDims = remember(resolvedSourceUrl) {
-                    LocalPhotoDimensionsReader.readFromUriOrPath(resolvedSourceUrl)
                 }
                 var intrinsicSizePx by remember(ownerScope, record.id, record.imageUrl) {
                     mutableStateOf<Pair<Int, Int>?>(null)
@@ -567,6 +594,7 @@ fun FishRecordDetailScreen(
                         }
                     }
                 }
+                val localDims = dimensions051
                 val uprightDims = remember(original, localDims, master?.spec, filmVerification?.record, intrinsicSizePx) {
                     val masterSpec = master?.spec
                     val verRecord = filmVerification?.record
@@ -583,7 +611,9 @@ fun FishRecordDetailScreen(
                         else -> null
                     }
                 }
-                val saved = acceptedComposition?.immersive
+                val saved = acceptedComposition?.immersive?.takeIf { w ->
+                    localDims?.let { it.widthPx == w.width && it.heightPx == w.height } ?: true
+                }
                 val fallbackWindow = remember(ownerScope, record.id,record.imageUrl,loaded,
                     identity05,localDims,intrinsicSizePx,record.compositionHint,saved,uprightDims,detailProtectedSubject) {
                     val dims = localDims?.let { it.widthPx to it.heightPx } ?: intrinsicSizePx ?: uprightDims
@@ -595,23 +625,38 @@ fun FishRecordDetailScreen(
                         ImmersiveWindow.auto(dims.first,dims.second,main ?: mask,mask?.takeIf { main != null })
                     }
                 }
-                // Wait for archive resolution before choosing the first measured destination.
-                val candidate = fallbackWindow.takeIf { restored05 }
-                var selected by remember(identity05, localDims, uprightDims) { mutableStateOf<ImmersiveWindow?>(null) }
+                // Pending is not a negative detection. A real box or the persisted
+                // projection may launch immediately, without waiting for B or alpha.
+                val candidate = fallbackWindow?.takeIf { it.primary != null || restored05 }
+                val token051 = sourceSession?.token ?: directPhoto?.key?.token
+                var selected by remember(identity05, token051) { mutableStateOf<ImmersiveWindow?>(null) }
                 val inFlight = transitionController?.hasActiveSessionFor(record.id) == true &&
                     transitionController.phase != CatchDetailTransitionPhase.DETAIL_A
-                LaunchedEffect(identity05, saved, candidate, inFlight) {
-                    if (saved == null && candidate != null &&
-                        (selected == null || (!inFlight && selected?.level == "L4" && candidate.level != "L4"))) {
-                        selected = candidate
+                val improve = remember(identity05, token051) { Animatable(1f) }
+                var previous by remember(identity05, token051) { mutableStateOf<ImmersiveWindow?>(null) }
+                LaunchedEffect(identity05, token051, saved, candidate, inFlight, editor != null) {
+                    val next = candidate ?: return@LaunchedEffect
+                    if (saved != null || editor != null) return@LaunchedEffect
+                    val current = selected
+                    if (current == null) {
+                        selected = next
+                    } else if (detailUpgrade051(current, next, inFlight)) {
+                        if (!reduceMotion) {
+                            improve.snapTo(0f)
+                            previous = current
+                        }
+                        selected = next
                     }
                 }
-                val browse = saved ?: selected
-                val planCache = remember(identity05,browse,localDims,uprightDims,detailProtectedSubject,safeInsets) {
+                val browse = saved ?: selected ?: candidate
+                val before = previous.takeIf { saved == null }
+                val amount = if (before == null) 1f else improve.value
+                // A restored contour changes the optical key, never a saved projection.
+                val planCache = remember(identity05, browse, localDims, safeInsets) {
                     object { var value: PhotoDisplayPlan? = null }
                 }
                 val fullWidth = geometry.heroWidthDp + 2 * geometry.horizontalMarginDp
-                var measured by remember(ownerScope, record.id, record.imageUrl) { mutableStateOf<PhotoEndpoint?>(null) }
+                var measured by remember(identity05, token051, browse, safeInsets) { mutableStateOf<PhotoEndpoint?>(null) }
 
                 // Transition reveal channels driven by single root Animatable progress.
                 val activeTransition = transitionController?.hasActiveSessionFor(record.id) == true &&
@@ -843,7 +888,10 @@ fun FishRecordDetailScreen(
                     val editHeight = (viewport.hero(editProgress, padProgress, ime, editor?.noteActive == true) * dp)
                         .roundToInt().coerceAtLeast(1).toFloat()
                     val surface = browse.takeIf { editor == null }
-                    val browseHeight = browse?.let { (it.p*columnWidthPx/393).roundToInt().toFloat() } ?: editHeight
+                    val browseHeight = browse?.let {
+                        val height = before?.let { old -> old.p + (it.p - old.p) * amount } ?: it.p
+                        (height * columnWidthPx / 393).roundToInt().toFloat()
+                    } ?: editHeight
                     val maxHeroPx = if (editor == null) browseHeight else browseHeight + (editHeight-browseHeight)*editProgress
                     val fallbackPx = columnWidthPx.roundToInt().coerceAtLeast(1)
                     val dims = uprightDims ?: (fallbackPx to fallbackPx)
@@ -858,7 +906,7 @@ fun FishRecordDetailScreen(
                         minHeroHeightPx = maxHeroPx,
                         protectedSubject = detailProtectedSubject,
                     )
-                    val detailDisplayPlan = if (surface != null) {
+                    val fixedPlan = if (surface != null) {
                         planCache.value?.takeIf { it.viewportWidthPx == columnWidthPx } ?: surface.project(request).also {
                             planCache.value = it
                             if (com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d("B1",
@@ -874,22 +922,50 @@ fun FishRecordDetailScreen(
                                 sourceToDisplayScale = image.width / target.uprightWidthPx)
                         }
                     } else null
+                    val detailDisplayPlan = if (before != null && surface != null && fixedPlan != null) {
+                        val image = androidx.compose.ui.geometry.lerp(before.project(request).imageDrawRect, fixedPlan.imageDrawRect, amount)
+                        fixedPlan.copy(imageDrawRect = image, sourceToDisplayOffset = image.topLeft,
+                            sourceToDisplayScale = image.width / fixedPlan.uprightWidthPx)
+                    } else fixedPlan
                     val heroHeightDp = with(density) { maxHeroPx.toDp() }
                     val contentPlaceables = subcompose("detail_content") {
                         CompositionLocalProvider(LocalDetailLayout provides viewport, LocalKeyProgress provides padProgress, LocalEditProgress provides editProgress) {
                         // Editing and IME relayout must not evict the unchanged browsing plate.
-                            val browsePlan = if (surface != null) detailDisplayPlan else
+                            val browsePlan = if (surface != null) fixedPlan else
                                 planCache.value?.takeIf { it.viewportWidthPx == columnWidthPx }
-                            val plate = rememberDetailOptics05(identity05,browsePlan.takeIf { restored05 },
-                                original, master, rootH.roundToInt())
+                            val backWater = showingBside || pondAtBack || flipMoving
+                            val sourceKey = listOf(identity05, content051 ?: original?.generationId, original != null, safeInsets, attachmentRevision)
+                            val plate = rememberDetailOptics05(sourceKey, browsePlan, original,
+                                master ?: directPhoto?.master, rootH.roundToInt(), restored05, reduceMotion, backWater)
+                            LaunchedEffect(plate != null, before, inFlight) {
+                                if (before != null && plate != null && !inFlight) {
+                                    improve.animateTo(1f, tween(160))
+                                    previous = null
+                                }
+                            }
+                            val shift = if (before != null && surface != null)
+                                (before.formTop - surface.formTop) * (1f - amount) * columnWidthPx / 393f else 0f
                             val edge = rememberEdge(original,browsePlan.takeIf { sourceSession != null })
                             val blend = if (activeTransition) CatchDetailTransitionTimings.panelBlend(tProgress) else 1f
-                            val backWater = showingBside || pondAtBack || flipMoving
-                            LaunchedEffect(plate,measured,sourceSession?.token,detailDisplayPlan?.planId) {
+                            LaunchedEffect(edge) { if (edge != null) mark051("edge:ready") }
+                            LaunchedEffect(measured, token051, detailDisplayPlan?.planId, surface != null, original) {
                                 val pose = measured ?: return@LaunchedEffect
-                                if (surface != null && plate != null && sourceSession != null) transitionController?.onDetailTargetMeasured(
-                                    recordId = record.id, targetRectPx = pose.box, targetCornerPx = pose.top,
-                                    targetPose = pose, scope = scope, token = sourceSession.token, version = record.imageUrl)
+                                if (surface != null && sourceSession != null && original != null &&
+                                    detailDisplayPlan != null && detailDisplayPlan.exifOrientation in 0..8 &&
+                                    detailDisplayPlan.sourceCropRect.isFinite && !detailDisplayPlan.sourceCropRect.isEmpty &&
+                                    detailDisplayPlan.imageDrawRect.overlaps(detailDisplayPlan.heroRect)) {
+                                    mark051("target:measured")
+                                    transitionController?.onDetailTargetMeasured(recordId = record.id,
+                                        targetRectPx = pose.box, targetCornerPx = pose.top, targetPose = pose,
+                                        scope = scope, token = sourceSession.token, version = record.imageUrl)
+                                }
+                            }
+                            LaunchedEffect(measured, directPhoto, plate != null) {
+                                val pose = measured ?: return@LaunchedEffect
+                                // Keep the save source visible until the same UV preview can take it.
+                                if (directPhoto != null && plate != null && !directPhoto.targetDrawn.isCompleted) {
+                                    directPhoto.measured(directPhoto.key, pose, true, -1, "detail")
+                                }
                             }
                             Box(Modifier.fillMaxSize().detailBounds("root")
                                 .then(if (surface != null) Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -897,7 +973,7 @@ fun FishRecordDetailScreen(
                                 if (surface != null && plate != null) {
                                     // The lower plate stays mounted even if the list recycles its hero.
                                     Canvas(Modifier.align(Alignment.TopCenter).size((columnWidthPx/dp).dp,(rootH/dp).dp)) {
-                                        val seam = (surface.formTop*columnWidthPx/393f).roundToInt().toFloat()
+                                        val seam = (surface.formTop*columnWidthPx/393f + shift).roundToInt().toFloat()
                                         val offset = if (listState.firstVisibleItemIndex == 0)
                                             listState.firstVisibleItemScrollOffset.toFloat().coerceAtMost(seam) else seam
                                         val c = drawContext.canvas.nativeCanvas
@@ -905,7 +981,7 @@ fun FishRecordDetailScreen(
                                         c.clipRect(0f,seam-offset,size.width,size.height)
                                         c.translate(0f,seam-offset)
                                         c.scale(1f,1f+offset/(rootH-seam).coerceAtLeast(1f))
-                                        c.translate(0f,-seam)
+                                        c.translate(0f,shift-seam)
                                         plate.draw(c,backWater,blend)
                                         c.restoreToCount(mark)
                                     }
@@ -983,14 +1059,11 @@ fun FishRecordDetailScreen(
                                                 box = rectPx,
                                                 radius = cornerPx,
                                                 plan = detailDisplayPlan,
+                                                membraneAlpha = if (surface == null) 1f else 0f,
                                             )
                                             measured = pose
-                                            if (directSave != null) directSave.measured(
-                                                directSave.key.copy(owner = ownerScope, record = record.id, version = record.imageUrl, home = false),
-                                                pose, true, -1, "detail",
-                                            )
                                             onDirectBox(pose)
-                                                                                    },
+                                        },
                                         onFirstPhotoDrawnWithVersion = { version ->
                                             if (version == record.imageUrl) {
                                                 onFirstPhotoDrawn?.invoke(record.id)
@@ -1039,18 +1112,19 @@ fun FishRecordDetailScreen(
                                             fun open(target: CatchEditTarget) {
                                                 if (!flipMoving && !activeTransition) startQuick(target)
                                             }
-                                            Box(Modifier.fillMaxWidth().height((surface.formTop*columnWidthPx/393f/dp).dp)) {
+                                            Box(Modifier.fillMaxWidth().height(((surface.formTop*columnWidthPx/393f + shift)/dp).dp)) {
                                                 heroMedia()
                                                 Canvas(Modifier.fillMaxSize()) {
                                                     val c = drawContext.canvas.nativeCanvas
                                                     val mark = c.save()
                                                     c.clipRect(0f,0f,size.width,size.height)
+                                                    c.translate(0f, shift)
                                                     plate?.draw(c,backWater,blend)
                                                     c.restoreToCount(mark)
                                                 }
                                                 ImmersiveHeading(surface,info.speciesName,
                                                     Modifier.fillMaxSize().alpha(metaAlpha)
-                                                        .then(if (plate == null) Modifier.immersiveWater(surface,pond) else Modifier),
+                                                        .graphicsLayer { translationY = shift },
                                                     { open(CatchEditTarget.SPECIES) },result04=true)
                                             }
                                             DetailFacts05(record.lengthCm?.toString(),record.weightKg?.toString(),
@@ -1419,3 +1493,7 @@ internal fun shouldReturnFromDetail(distanceDp: Float, velocityDpPerSecond: Floa
 internal fun mayUnlink(resumed: Boolean, pending: CatchMemoryMedia?, media: CatchMemoryMedia,
                        current: List<CatchMemoryMedia>) =
     resumed && pending == media && current.any { it == media }
+
+internal fun detailUpgrade051(old: ImmersiveWindow, next: ImmersiveWindow, flying: Boolean): Boolean =
+    !flying && old.level == "L4" && next.level != "L4" && next.valid() &&
+        old.width == next.width && old.height == next.height && next.primary != null && next.cover > old.cover

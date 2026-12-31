@@ -138,6 +138,17 @@ data class CatchTransitionSession(
     val fallbackFade: Boolean = false,
 )
 
+internal class DetailReturn051(start: Long) {
+    private val deadline = start + CatchDetailTransitionTimings.PREPARE_TIMEOUT_MS
+    fun remaining(now: Long) = (deadline - now).coerceIn(0, CatchDetailTransitionTimings.PREPARE_TIMEOUT_MS)
+}
+
+internal fun detailTarget051(session: CatchTransitionSession, token: String?, id: String, version: String,
+                             box: Rect, pose: PhotoEndpoint?): Boolean =
+    token == session.token && session.recordId == id && session.sourceVersion == version &&
+        box.isFinite && box.width > 1f && box.height > 1f && pose != null && pose.box == box &&
+        pose.image.isFinite && !pose.image.isEmpty && pose.image.overlaps(box)
+
 /**
  * Root-scoped single-owner controller for Home ↔ Catch Detail shared photo transitions (`KF00 V2.2` §04).
  *
@@ -267,6 +278,8 @@ class CatchDetailTransitionController {
         val token = UUID.randomUUID().toString()
         val hashed = hashId(source.recordId)
         val canAnimate = !reduceMotion &&
+            source.photoRectRootPx.isFinite && source.clipRectRootPx.isFinite &&
+            source.clipRectRootPx.overlaps(source.photoRectRootPx) &&
             source.photoRectRootPx.width > 1f &&
             source.photoRectRootPx.height > 1f &&
             source.bitmap != null &&
@@ -350,12 +363,14 @@ class CatchDetailTransitionController {
         targetPose: PhotoEndpoint? = null,
     ) {
         val current = session ?: return
-        if (current.recordId != recordId || token != current.token || version != current.sourceVersion) return
-        if (targetRectPx.width <= 1f || targetRectPx.height <= 1f) return
-        if (phase == CatchDetailTransitionPhase.RETURN || phase == CatchDetailTransitionPhase.RETURN_PREVIEW) return
-        if (phase == CatchDetailTransitionPhase.SHARED && current.targetRectPx?.size == targetRectPx.size) return
-        // Lock the active SHARED flight endpoint plan so async master restoration cannot snap FIT -> immersed mid-flight.
-        val lockedPose = targetPose
+        val lockedPose = targetPose ?: current.bitmap?.let {
+            PhotoEndpoint.fit(targetRectPx, it.width.toFloat() / it.height.coerceAtLeast(1), targetCornerPx)
+        }
+        if (!detailTarget051(current, token, recordId, version, targetRectPx, lockedPose)) return
+        // Freeze geometry in both directions. Once landed, accept a new measured endpoint
+        // (e.g. a scroll) but never restart the flight for the same published pose.
+        if (phase != CatchDetailTransitionPhase.PREPARE && phase != CatchDetailTransitionPhase.DETAIL_A) return
+        if (current.targetPose == lockedPose || current.fallbackFade) return
         val updated = current.copy(targetRectPx = targetRectPx, targetCornerPx = targetCornerPx, targetPose = lockedPose)
         session = updated
         if (phase != CatchDetailTransitionPhase.PREPARE || current.fallbackFade) return
@@ -405,7 +420,8 @@ class CatchDetailTransitionController {
     fun onHomeTargetMeasured(recordId: String, rectPx: Rect, cornerPx: Float) {
         val current = session ?: return
         if (current.recordId != recordId) return
-        if (rectPx.width <= 1f || rectPx.height <= 1f) return
+        if (!rectPx.isFinite || rectPx.width <= 1f || rectPx.height <= 1f) return
+        if (current.liveHomeReturnRectPx == rectPx && current.liveHomeReturnCornerPx == cornerPx) return
         session = current.copy(liveHomeReturnRectPx = rectPx, liveHomeReturnCornerPx = cornerPx)
     }
 
@@ -414,7 +430,8 @@ class CatchDetailTransitionController {
         val current = session ?: return
         if (current.recordId != recordId) return
         if (token != current.token || contentVersion != current.sourceVersion) return
-        if (detailFirstDrawn) return
+        if (detailFirstDrawn || phase == CatchDetailTransitionPhase.PREPARE ||
+            (phase == CatchDetailTransitionPhase.SHARED && progress < 1f)) return
         logEvent(current, "DETAIL_PHOTO_FIRST_DRAW", "detail")
         detailFirstDrawn = true
         if (phase == CatchDetailTransitionPhase.SHARED && progress >= 1f) {
@@ -429,6 +446,8 @@ class CatchDetailTransitionController {
         if (current.fallbackFade || current.targetRectPx == null) return
         if (phase == CatchDetailTransitionPhase.DETAIL_A || phase == CatchDetailTransitionPhase.RETURN_PREVIEW) {
             activeJob?.cancel()
+            if (com.yujian.ai.BuildConfig.DEBUG)
+                android.util.Log.d("Detail051", "predictive token=${current.token.take(8)} p=$backFraction")
             phase = CatchDetailTransitionPhase.RETURN_PREVIEW
             progress = (1f - backFraction.coerceIn(0f, 1f))
         }
@@ -464,6 +483,7 @@ class CatchDetailTransitionController {
     ) {
         val current = session
         if (current == null || phase == CatchDetailTransitionPhase.HOME) {
+            if (returningFromDetail) return
             returningFromDetail = true
             onPopBack()
             return
@@ -500,13 +520,14 @@ class CatchDetailTransitionController {
         }
 
         landing = null
-        returnDraw = kotlinx.coroutines.CompletableDeferred()
-        val receipt = returnDraw
+        val deadline = DetailReturn051(android.os.SystemClock.uptimeMillis())
+        val landed = CompletableDeferred<Unit>()
+        val receipt = CompletableDeferred<CardStamp>()
+        atSource = landed
+        returnDraw = receipt
         val startProgress = progress.coerceIn(0f, 1f)
         phase = CatchDetailTransitionPhase.RETURN
         logEvent(current, "BACK_COMMIT", "overlay")
-        val landed = CompletableDeferred<Unit>()
-        atSource = landed
 
         val remainingMs = (CatchDetailTransitionTimings.RETURN_TOTAL_MS * startProgress)
             .roundToInt()
@@ -520,21 +541,26 @@ class CatchDetailTransitionController {
                 progress = value
             }
             // Keep the detail hierarchy (including its ink and water) alive through contraction.
-            val painted = withTimeoutOrNull(CatchDetailTransitionTimings.PREPARE_TIMEOUT_MS) {
+            // overlayDrawn completes this only after the final source pixels were painted.
+            // The overlay remains mounted across pop until the matching home draw.
+            val painted = withTimeoutOrNull(deadline.remaining(android.os.SystemClock.uptimeMillis())) {
                 landed.await()
-                withFrameNanos { true }
+                true
             } == true
             if (session?.token != current.token || phase != CatchDetailTransitionPhase.RETURN) return@launch
             logEvent(current,if (painted) "RETURN_SOURCE_DRAWN" else "RETURN_DRAW_TIMEOUT","overlay")
             onPopBack()
-            val stamp = kotlinx.coroutines.withTimeoutOrNull(5000) { receipt.await() }
+            val stamp = if (painted) withTimeoutOrNull(deadline.remaining(android.os.SystemClock.uptimeMillis())) {
+                receipt.await()
+            } else null
             if (session?.token != current.token || phase != CatchDetailTransitionPhase.RETURN) return@launch
             if (stamp != null) {
                 landing = Landing(SaveDestinationKey(UUID.randomUUID().toString(),current.ownerScope,
                     current.recordId,current.sourceVersion,true),stamp)
             } else logEvent(current,"HOME_DRAW_TIMEOUT","unconfirmed")
-            logEvent(current, "LEASE_RELEASE", "home")
+            logEvent(current, "LEASE_RELEASE", if (stamp == null) "unconfirmed" else "home")
             releaseToHome()
+            if (stamp == null) startFallbackFadeIn(scope)
         }
     }
 
@@ -564,6 +590,18 @@ class CatchDetailTransitionController {
         returningFromDetail = false
     }
 
+    /** Back can dispose Detail before its own predictive handler has registered.
+     * During RETURN the root still owns the lease and must wait for the home draw. */
+    internal fun abandonDetail051(recordId: String, token: String) {
+        val active = session ?: return
+        if (active.recordId != recordId || active.token != token) return
+        if (phase == CatchDetailTransitionPhase.PREPARE || phase == CatchDetailTransitionPhase.SHARED ||
+            phase == CatchDetailTransitionPhase.RETURN_PREVIEW) {
+            logEvent(active, "DETAIL_DISPOSE_CANCEL", "cancelled")
+            releaseToHome()
+        }
+    }
+
     fun clearHomeOrigin(recordId: String) {
         if (homeOriginRecordId == recordId) homeOriginRecordId = null
     }
@@ -572,6 +610,9 @@ class CatchDetailTransitionController {
         timeoutJob?.cancel()
         activeJob?.cancel()
         fadeJob?.cancel()
+        sourcePaint.cancel()
+        atSource.cancel()
+        returnDraw.cancel()
         session = null
         progress = 0f
         fallbackFadeAlpha = 1f
