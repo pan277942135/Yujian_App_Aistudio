@@ -73,6 +73,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -793,9 +794,17 @@ fun FishRecordDetailScreen(
         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it >= 3 }
         val layout = listState.layoutInfo
         val item = layout.visibleItemsInfo.firstOrNull { it.key == memoryKey }
-        if (item == null || item.offset < layout.viewportStartOffset ||
-            item.offset + item.size > layout.viewportEndOffset) {
-            if (reduceMotion) listState.scrollToItem(2) else listState.animateScrollToItem(2)
+        // Seeking the final item by index aims its top at the top of the list.
+        // On a nearly full screen this hits the end stop on the first frame.
+        val reveal = item?.let {
+            memoryRevealOffset(it.offset, it.size, layout.viewportStartOffset,
+                layout.viewportEndOffset, layout.afterContentPadding)
+        }
+        when {
+            reveal == 0 -> Unit
+            reduceMotion -> listState.scrollToItem(2)
+            reveal == null -> listState.animateScrollToItem(2)
+            else -> listState.animateScrollBy(reveal.toFloat(), tween(291, easing = DetailCurve))
         }
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { item ->
             item.key == memoryKey && item.offset + item.size > 0 && item.offset < listState.layoutInfo.viewportEndOffset

@@ -5,6 +5,15 @@ import org.junit.Test
 
 class FishMemoryActionLayoutTest {
     @Test
+    fun revealOnlyTheClippedPartAndRestingInset() {
+        assertEquals(56, memoryRevealOffset(1364, 215, 0, 1558, 35))
+        assertEquals(0, memoryRevealOffset(1343, 215, 0, 1558, 35))
+        assertEquals(0, memoryRevealOffset(700, 215, 0, 1558, 35))
+        assertEquals(900, memoryRevealOffset(900, 2100, 0, 1558, 35))
+        assertEquals(-100, memoryRevealOffset(-110, 215, -10, 1558, 35))
+    }
+
+    @Test
     fun standardDetailWidthKeepsActionsInOneRowAndLargerTextStacksWhenNeeded() {
         assertEquals(
             FishMemoryActionsArrangement.ROW,

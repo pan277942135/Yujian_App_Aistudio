@@ -9,7 +9,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import com.yujian.ai.recognition.ui.BuildConfig
-import com.yujian.ai.ui.recognition.realm.FishRealmAssetLoader
 import com.yujian.ai.ui.recognition.realm.FishRealmRuntime
 import java.io.*
 import kotlin.math.*
@@ -1068,13 +1067,13 @@ class RealmMaster private constructor(
             val asset=pool.singleOrNull {
                 it.id==s.scene && it.version==s.revision && it.sha256==s.sceneSha
             } ?: error("R14_SCENE_VERSION")
-            val ready=FishRealmAssetLoader(context).load(asset) as? com.yujian.ai.ui.recognition.realm.FishRealmAssetResult.Ready
+            val ready=FishRealmRuntime.archivedArt(context, asset) as? FishRealmAssetResult.Ready
                 ?: error("R14_ASSET")
             val raw=checkNotNull(BitmapFactory.decodeByteArray(entry.png,0,entry.png.size))
             require(raw.width==s.cut.width.toInt() && raw.height==s.cut.height.toInt())
             val second = RealmPairs.back(asset)?.let {
                 if (it.file == asset.file && it.sha256 == asset.sha256) ready.copy(scene=it)
-                else FishRealmAssetLoader(context).load(it) as? FishRealmAssetResult.Ready ?: return null
+                else FishRealmRuntime.archivedArt(context, it) as? FishRealmAssetResult.Ready ?: return null
             }
             if (s.cardHash.isNotEmpty() && s.cardHash != second?.scene?.sha256) return null
             val seal = entry.proof?.let(RealmBase::decode)

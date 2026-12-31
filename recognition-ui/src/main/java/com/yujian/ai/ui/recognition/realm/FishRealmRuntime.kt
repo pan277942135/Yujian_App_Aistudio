@@ -280,6 +280,12 @@ object FishRealmRuntime {
     private fun isDebuggable(context: Context): Boolean =
         (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
+    // Share the bounded, SHA-verified packaged artwork only. Restoring a catch must
+    // neither select a new scene nor change the current recognition attempt.
+    internal suspend fun archivedArt(context: Context, scene: FishRealmScene): FishRealmAssetResult =
+        loaderFor(context).load(scene)
+
+    @Synchronized
     private fun loaderFor(context: Context): FishRealmAssetLoader {
         val app = context.applicationContext
         loader?.takeIf { loaderContext === app }?.let { return it }

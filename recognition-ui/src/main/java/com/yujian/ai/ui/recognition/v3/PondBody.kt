@@ -184,9 +184,8 @@ internal class PondScene(val body:PondBody,val texture:Bitmap,val front:Bitmap,v
             val span=(maxU-minU).coerceIn(.7f*fitted.length,fitted.length)
             onRig(SwimRig(body,image,spans[16]/span < .296f,(span/fitted.length).toDouble()))
             val pair=original
-            val loader=FishRealmAssetLoader(context)
             suspend fun decode(scene:FishRealmScene):Bitmap {
-                val a=loader.load(scene) as FishRealmAssetResult.Ready
+                val a=FishRealmRuntime.archivedArt(context, scene) as FishRealmAssetResult.Ready
                 require(a.shaVerified && a.sourceWidth==scene.width && a.sourceHeight==scene.height)
                 return a.image.asAndroidBitmap()
             }

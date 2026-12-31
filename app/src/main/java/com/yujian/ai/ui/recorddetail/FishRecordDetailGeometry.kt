@@ -85,3 +85,11 @@ object FishRecordDetailGeometryResolver {
         return raw.coerceIn(scaledMin, scaledMax)
     }
 }
+
+// Preserve the last item's resting inset. A tall gallery must still open at its header.
+internal fun memoryRevealOffset(top: Int, height: Int, start: Int, end: Int, inset: Int): Int {
+    if (top < start) return top - start
+    val clipped = top + height - end
+    if (clipped <= 0) return 0
+    return minOf(top - start, clipped + inset)
+}
