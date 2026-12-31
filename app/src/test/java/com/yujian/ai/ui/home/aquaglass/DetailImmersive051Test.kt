@@ -8,6 +8,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DetailImmersive051Test {
+    @Test fun earlyBackOnlyConsumesTheMatchingHomeOpen() {
+        assertEquals(EarlyDetailBack.CANCEL, earlyDetailBack(true, true, false))
+        assertEquals(EarlyDetailBack.POP, earlyDetailBack(true, false, true))
+        assertEquals(EarlyDetailBack.DELEGATE, earlyDetailBack(false, true, false))
+        assertEquals(EarlyDetailBack.DELEGATE, earlyDetailBack(true, false, false))
+    }
+
     @Test fun timeSpentLandingIsNotGrantedAgain() {
         val clock = DetailReturn051(10_000L)
         assertEquals(5000L, clock.remaining(10_000L))

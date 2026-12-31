@@ -1784,6 +1784,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
         return null
     }
 
+    val detailDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val catchDetailTransition = remember(flightOwner) { CatchDetailTransitionController() }
     androidx.compose.runtime.DisposableEffect(catchDetailTransition) {
         onDispose { catchDetailTransition.releaseToHome() }
@@ -2267,7 +2268,10 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                         transitionController = catchDetailTransition,
                         initialSelectedCatchId = null,
                         ownerScope = active?.userId?.let { "auth:$it" } ?: "guest:$guestId",
-                        onCatchOpen = { source ->
+                        onCatchOpen = open@{ source ->
+                            val origin = nav.currentBackStackEntry ?: return@open
+                            if (origin.destination.route != "home" || source.ownerScope != flightOwner ||
+                                catchDetailTransition.phase != CatchDetailTransitionPhase.HOME) return@open
                             catchDetailTransition.beginOpen(
                                 source = source,
                                 reduceMotion = isReduceMotion,
@@ -2282,6 +2286,19 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                     }
                                 },
                             )
+                            detailDispatcher?.let { dispatcher ->
+                                catchDetailTransition.protectOpening(
+                                    dispatcher,
+                                    stillOnSource = { nav.currentBackStackEntry === origin },
+                                    matchingTarget = { id ->
+                                        val dest = nav.currentBackStackEntry
+                                        dest?.destination?.route == FishRecordDetailRoute &&
+                                            dest.arguments?.getString("catchId") == id &&
+                                            nav.previousBackStackEntry === origin
+                                    },
+                                    pop = { nav.popBackStack() },
+                                )
+                            }
                         },
                     )
                     }
@@ -2382,8 +2399,15 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                             catchDetailTransition.cancelReturn(scope)
                         }
                     }
-                    DisposableEffect(catchId) {
+                    DisposableEffect(catchId, entry, catchDetailTransition) {
+                        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                                catchDetailTransition.detailBackReady(catchId)
+                            }
+                        }
+                        entry.lifecycle.addObserver(observer)
                         onDispose {
+                            entry.lifecycle.removeObserver(observer)
                             catchDetailTransition.clearHomeOrigin(catchId)
                         }
                     }

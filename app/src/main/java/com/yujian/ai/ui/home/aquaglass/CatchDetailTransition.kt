@@ -39,6 +39,15 @@ import kotlin.math.roundToInt
 /**
  * Single-photo ownership states for Home → Catch Detail → Home (`KF00 V2.2` §04).
  */
+internal enum class EarlyDetailBack { CANCEL, POP, DELEGATE }
+
+internal fun earlyDetailBack(sameSession: Boolean, stillOnSource: Boolean, matchingTarget: Boolean) = when {
+    !sameSession -> EarlyDetailBack.DELEGATE
+    stillOnSource -> EarlyDetailBack.CANCEL
+    matchingTarget -> EarlyDetailBack.POP
+    else -> EarlyDetailBack.DELEGATE
+}
+
 enum class CatchDetailTransitionPhase {
     HOME,
     PREPARE,
@@ -606,7 +615,47 @@ class CatchDetailTransitionController {
         if (homeOriginRecordId == recordId) homeOriginRecordId = null
     }
 
+    // Install synchronously at the tap. Waiting for recomposition leaves a window
+    // where back falls through to the activity before Detail has a handler.
+    private var openingBack: androidx.activity.OnBackPressedCallback? = null
+
+    internal fun protectOpening(
+        dispatcher: androidx.activity.OnBackPressedDispatcher,
+        stillOnSource: () -> Boolean,
+        matchingTarget: (String) -> Boolean,
+        pop: () -> Unit,
+    ) {
+        val opening = session ?: return
+        val callback = object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                remove()
+                if (openingBack === this) openingBack = null
+                val action = earlyDetailBack(session?.token == opening.token,
+                    stillOnSource(), matchingTarget(opening.recordId))
+                if (action == EarlyDetailBack.DELEGATE) {
+                    dispatcher.onBackPressed()
+                    return
+                }
+                logEvent(opening, "OPEN_BACK_${action.name}", "home")
+                clearHomeOrigin(opening.recordId)
+                releaseToHome()
+                if (action == EarlyDetailBack.POP) pop()
+            }
+        }
+        openingBack?.remove()
+        openingBack = callback
+        dispatcher.addCallback(callback)
+    }
+
+    internal fun detailBackReady(recordId: String) {
+        if (session?.recordId != recordId) return
+        openingBack?.remove()
+        openingBack = null
+    }
+
     fun releaseToHome() {
+        openingBack?.remove()
+        openingBack = null
         timeoutJob?.cancel()
         activeJob?.cancel()
         fadeJob?.cancel()
