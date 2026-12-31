@@ -61,10 +61,22 @@ private fun PlacePoint.project(context: Context): LatLng {
     }
 }
 
+private fun <T> service(call: () -> T): T = try {
+    call()
+} catch (error: com.amap.api.services.core.AMapException) {
+    val stage = when (error.errorCode) {
+        in 1001..1013 -> FixStage.AUTH_ERROR
+        in 1800..1806 -> FixStage.NETWORK
+        else -> FixStage.REVERSE_EMPTY
+    }
+    if (BuildConfig.DEBUG) android.util.Log.d("Location07", stage.name)
+    throw MapServiceFailure(stage)
+}
+
 private class AmapPlaces(private val app: Context) : PlaceProvider {
     override suspend fun search(query: String): List<RecognitionPlace> = withContext(Dispatchers.IO) {
         val request = PoiSearchV2.Query(query, "", "").apply { pageSize = 12 }
-        val result = requireNotNull(PoiSearchV2(app, request).searchPOI())
+        val result = service { requireNotNull(PoiSearchV2(app, request).searchPOI()) }
         result.pois.orEmpty().mapNotNull { poi ->
             val p = poi.latLonPoint ?: return@mapNotNull null
             val title = poi.title?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
@@ -79,7 +91,7 @@ private class AmapPlaces(private val app: Context) : PlaceProvider {
     override suspend fun reverse(point: PlacePoint): RecognitionPlace? = withContext(Dispatchers.IO) {
         val p = point.project(app)
         val request = RegeocodeQuery(LatLonPoint(p.latitude,p.longitude), 150f, GeocodeSearch.AMAP)
-        val address = GeocodeSearch(app).getFromLocation(request) ?: return@withContext null
+        val address = service { GeocodeSearch(app).getFromLocation(request) } ?: return@withContext null
         val label = listOfNotNull(address.building, address.neighborhood, address.township, address.district)
             .firstOrNull(String::isNotBlank) ?: return@withContext null
         RecognitionPlace(label, address.formatAddress.orEmpty(), point)
@@ -89,6 +101,8 @@ private class AmapPlaces(private val app: Context) : PlaceProvider {
 private class AmapHost(private val context: Context) : PlaceMapHost {
     override val places = AmapPlaces(context.applicationContext)
     override val satelliteAvailable = true
+    override var loaded by mutableStateOf(false)
+        private set
     private val view = TextureMapView(context)
     private val map: AMap
     private var closed = false
@@ -127,7 +141,7 @@ private class AmapHost(private val context: Context) : PlaceMapHost {
         val moving by rememberUpdatedState(onMoving)
         val atRest by rememberUpdatedState(onIdle)
         val failure by rememberUpdatedState(onFailure)
-        var ready by remember { mutableStateOf(false) }
+        val ready = loaded
         var settle by remember { mutableLongStateOf(0L) }
         fun start() {
             if (!dragging) {
@@ -150,7 +164,7 @@ private class AmapHost(private val context: Context) : PlaceMapHost {
                 resume(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
             }
             lifecycle.addObserver(observer)
-            map.setOnMapLoadedListener { if (!closed) ready = true }
+            map.setOnMapLoadedListener { if (!closed) loaded = true }
             onDispose { lifecycle.removeObserver(observer); resume(false) }
         }
         // TextureMapView in a scrollable Compose dialog can lose its input

@@ -122,30 +122,83 @@ val LocalAddressLookup = androidx.compose.runtime.staticCompositionLocalOf<(Cont
     }
 }
 
-/** Only use a foreground fix timestamped after this request began. */
-@SuppressLint("MissingPermission")
-suspend fun resolveCurrentRecognitionPlace(context: Context, lookup: (Context, android.location.Location) -> Address?,
-    mapPlaces: PlaceProvider? = null,
-): RecognitionPlace? = withContext(Dispatchers.IO) {
-    val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return@withContext null
-    val hasLocationPermission =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    if (!hasLocationPermission) return@withContext null
-    try {
-        val providers = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
-            .filter { provider -> runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false) }
-        val started = android.os.SystemClock.elapsedRealtimeNanos()
-        val fix = requestFreshFix(manager, providers, started) ?: return@withContext null
-        val point = PlacePoint.valid(fix.latitude, fix.longitude, PointSource.DEVICE)
-            ?: return@withContext null
-        if (mapPlaces == null) lookup(context, fix)?.toRecognitionPlace()?.copy(point = point)
-        else mapPlaces.reverse(point)?.takeIf { it.point == point }
+enum class FixStage {
+    NO_PERMISSION, SERVICE_OFF, NO_PROVIDER, FIX_TIMEOUT, FIX_OK, REVERSE_EMPTY, REVERSE_TIMEOUT,
+    AUTH_ERROR, NETWORK, CANCELLED
+}
+
+class MapServiceFailure(val stage: FixStage) : Exception()
+data class LocationOutcome(val stage: FixStage, val point: PlacePoint? = null, val place: RecognitionPlace? = null)
+
+// Platform Geocoder and the synchronous SDK may ignore thread interrupts.
+// Bound the number of outstanding calls. A timeout detaches just this waiter.
+private val geocoders = java.util.concurrent.ThreadPoolExecutor(
+    0, 3, 20, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.SynchronousQueue()
+)
+
+suspend fun <T> boundedLookup(timeout: Long, query: suspend () -> T): T? = withTimeoutOrNull(timeout) {
+    suspendCancellableCoroutine { waiter ->
+        try {
+            val task = geocoders.submit {
+                if (waiter.isActive) waiter.resumeWith(runCatching { kotlinx.coroutines.runBlocking { query() } })
+            }
+            waiter.invokeOnCancellation { task.cancel(true) }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            waiter.resume(null)
+        }
+    }
+}
+
+suspend fun reverseFreshPoint(point: PlacePoint, provider: PlaceProvider, budget: Long): LocationOutcome {
+    return try {
+        boundedLookup(budget) {
+            val place = provider.reverse(point)?.takeIf { it.point == point && it.name.isNotBlank() }
+            LocationOutcome(if (place == null) FixStage.REVERSE_EMPTY else FixStage.FIX_OK, point, place)
+        } ?: LocationOutcome(FixStage.REVERSE_TIMEOUT, point)
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
+    } catch (failure: MapServiceFailure) {
+        LocationOutcome(failure.stage, point)
+    } catch (_: java.io.IOException) {
+        LocationOutcome(FixStage.NETWORK, point)
     } catch (_: Exception) {
-        null
+        LocationOutcome(FixStage.REVERSE_EMPTY, point)
     }
+}
+
+/** A retry keeps the original WGS84 point, never requests a second fix. */
+@SuppressLint("MissingPermission")
+suspend fun resolveCurrentRecognitionPlace(context: Context, lookup: (Context, Location) -> Address?,
+    mapPlaces: PlaceProvider? = null, retry: PlacePoint? = null,
+): LocationOutcome {
+    val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        ?: return LocationOutcome(FixStage.NO_PROVIDER)
+    val granted = listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+        .any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+    if (!granted) return LocationOutcome(FixStage.NO_PERMISSION)
+    val started = android.os.SystemClock.elapsedRealtimeNanos()
+    fun remaining() = 12000L - (android.os.SystemClock.elapsedRealtimeNanos() - started) / 1000000L
+    val point = retry ?: run {
+        if (!androidx.core.location.LocationManagerCompat.isLocationEnabled(manager))
+            return LocationOutcome(FixStage.SERVICE_OFF)
+        val providers = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+            .filter { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
+        if (providers.isEmpty()) return LocationOutcome(FixStage.NO_PROVIDER)
+        val fix = requestFreshFix(manager, providers, started)
+            ?: return LocationOutcome(if (remaining() <= 4000) FixStage.FIX_TIMEOUT else FixStage.NO_PROVIDER)
+        PlacePoint.valid(fix.latitude, fix.longitude, PointSource.DEVICE)
+            ?: return LocationOutcome(FixStage.FIX_TIMEOUT)
+    }
+    if (android.util.Log.isLoggable("Location07", android.util.Log.DEBUG))
+        android.util.Log.d("Location07", if (retry == null) "FIX_OK" else "REVERSE_RETRY")
+    val system = SystemPlaces(context, lookup)
+    if (mapPlaces != null) {
+        val result = reverseFreshPoint(point, mapPlaces, remaining().coerceAtMost(3000L))
+        if (result.place != null || remaining() <= 0) return result
+        val fallback = reverseFreshPoint(point, system, remaining())
+        return if (fallback.place == null && result.stage != FixStage.REVERSE_EMPTY) result else fallback
+    }
+    return reverseFreshPoint(point, system, remaining())
 }
 
 /** One bounded foreground request. A cached first callback must neither win
@@ -168,7 +221,8 @@ private suspend fun requestFreshFix(
                         if (!com.yujian.ai.privacy.DeltaPlace.fresh(
                                 started, location.elapsedRealtimeNanos, android.os.SystemClock.elapsedRealtimeNanos()
                             )) return
-                        continuation.resume(location)
+                        if (PlacePoint.valid(location.latitude, location.longitude, PointSource.DEVICE) != null)
+                            continuation.resume(location)
                     }
                     @Suppress("DEPRECATION")
                     override fun onStatusChanged(providerName: String?, status: Int, extras: android.os.Bundle?) = Unit

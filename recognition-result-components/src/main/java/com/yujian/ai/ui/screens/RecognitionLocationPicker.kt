@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,7 +35,7 @@ import kotlinx.coroutines.*
 private enum class PickerPage { DEFAULT, PRECISE, SEARCH, MANUAL }
 
 private suspend fun <T> queryPlace(block: suspend () -> T?): T? = try {
-    withTimeoutOrNull(8000L) { block() }
+    boundedLookup(8000L, block)
 } catch (cancelled: CancellationException) {
     throw cancelled
 } catch (_: Exception) {
@@ -48,6 +49,7 @@ fun ResultLocationPickerSheet(
     onClearLocation: () -> Unit, ownerKey: String, editingHistory: Boolean = false,
     fromGallery: Boolean = false, initial: RecognitionPlace? = null,
     onRequest: (LocationIntent, PlaceProvider?) -> Unit = { _, _ -> }, onCancelRequest: () -> Unit = {},
+    unnamedPoint: PlacePoint? = null, onRetryAddress: (PlaceProvider?) -> Unit = {},
     recentered: RecognitionPlace? = null, onRecentered: () -> Unit = {},
 ) = key(ownerKey, value) {
     val context = LocalContext.current
@@ -69,8 +71,8 @@ fun ResultLocationPickerSheet(
     val session = remember { PlaceSelection(initial?.takeIf { it.name == value }) }
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
-    var page by remember { mutableStateOf(PickerPage.DEFAULT) }
-    var input by remember { mutableStateOf(TextFieldValue()) }
+    var page by rememberSaveable(ownerKey) { mutableStateOf(PickerPage.DEFAULT) }
+    var input by rememberSaveable(ownerKey, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var hits by remember { mutableStateOf<List<RecognitionPlace>?>(null) }
     var target by remember { mutableStateOf(session.target) }
     var device by remember { mutableStateOf(target?.takeIf { it.source == PointSource.DEVICE }) }
@@ -87,7 +89,16 @@ fun ResultLocationPickerSheet(
     val clean = DeltaPlace.clean(input.text)
     val valid = input.composition == null && DeltaPlace.valid(clean)
     val keyboard = LocalSoftwareKeyboardController.current
-    val hostInsets = WindowInsets.safeDrawing
+    val hostInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    val permission = if (!editingHistory) LocationPermissionInspector.resolve(context) else null
+    LaunchedEffect(unnamedPoint) {
+        if (!editingHistory && unnamedPoint != null && current()) {
+            device = unnamedPoint
+            target = unnamedPoint
+            selected = null
+            session.idle(unnamedPoint)
+        }
+    }
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) { progress.animateTo(1f, tween(300)) }
     fun invalidate() {
@@ -180,6 +191,8 @@ fun ResultLocationPickerSheet(
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         DisposableEffect(window) {
             window?.setDimAmount(0f)
+            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window?.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.MATCH_PARENT)
             if (android.os.Build.VERSION.SDK_INT >= 30 && window != null) {
                 window.attributes = window.attributes.apply { setFitInsetsTypes(0) }
                 window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
@@ -194,22 +207,26 @@ fun ResultLocationPickerSheet(
             val w = maxWidth
             val density = LocalDensity.current
             val scale = (w.value / 360f).coerceIn(.85f,1.22f)
-            val safe = hostInsets.union(WindowInsets.systemBars)
+            val safe = hostInsets.union(WindowInsets.systemBars).union(WindowInsets.displayCutout)
             val top = with(density) { safe.getTop(this).toDp() }
             val available = (maxHeight - top).coerceAtLeast(0.dp)
             val portion = when { editing -> .824f; precise -> .806f; else -> .654f }
             val sheet by animateDpAsState((maxHeight*portion).coerceIn(minOf(available, 420.dp), available),
                 tween(320), label = "location height")
-            val mapHeight by animateDpAsState(if (precise) minOf(w* .955f,maxHeight*.43f)
-                else maxOf(126.dp,minOf(w*.464f,maxHeight*.22f)), tween(320), label = "map height")
+            val bottom = with(density) { safe.getBottom(this).toDp() }
+            val reserve = if (precise) 264.dp else 222.dp
+            val targetHeight = if (precise) minOf(w*.955f,maxHeight*.43f) else minOf(w*.464f,maxHeight*.22f)
+            val limit = maxHeight * portion - bottom - reserve * maxOf(1f,density.fontScale)
+            val mapHeight by animateDpAsState(minOf(targetHeight,limit).coerceAtLeast(126.dp),
+                tween(320), label = "map height")
             val corners = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
             Box(Modifier.fillMaxSize().background(Color(0xff032226).copy(alpha = .38f*(progress.value*1.2f).coerceAtMost(1f)))
                 .clickable(remember { MutableInteractionSource() }, indication = null) { finish() })
             Column(Modifier.fillMaxWidth().height(sheet).graphicsLayer { translationY = (1-progress.value)*size.height }
                 .clip(corners).background(sheetWash).border(1.dp, Color.White.copy(.8f), corners)
                 .clickable(remember { MutableInteractionSource() }, indication = null) {}
-                .windowInsetsPadding(safe.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                .then(if (editing) Modifier.imePadding() else Modifier)
+                .windowInsetsPadding((if (editing) safe.union(WindowInsets.ime) else safe)
+                    .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
                 .padding(horizontal = w*.04f).testTag("recognition-location-page")) {
                 Box(Modifier.fillMaxWidth().heightIn(min = 56.dp*scale)
                     .clickable(enabled = !editing) { go(if (precise) PickerPage.DEFAULT else PickerPage.PRECISE) }
@@ -267,19 +284,24 @@ fun ResultLocationPickerSheet(
                             },
                             onFailure = { failed = true; invalidate() },
                             needsConsent = factory != null && !mapConsent,
+                            canRetry = factory != null && mapConsent,
                             retry = {
                                 invalidate()
-                                if (factory == null) problem = "未配置地图服务，请手动填写。"
-                                else { mapConsent = true; attempt++ }
+                                mapConsent = true
+                                attempt++
                             },
                             manual = { go(PickerPage.MANUAL) },
-                            recenter = if (editingHistory || resolving) null else ({
+                            recenter = if (editingHistory || resolving || map?.loaded != true) null else ({
                                 invalidate()
                                 onRequest(LocationIntent.RECENTER, map?.places)
                             }))
                         if (!editing) {
                             val warning = currentLocationError ?: problem
                             if (warning != null) Text(warning, color = Color(0xff973918), fontSize = 14.sp)
+                            if (unnamedPoint != null) TextButton({ onRetryAddress(map?.places) },
+                                enabled = !resolving, modifier = Modifier.testTag("location-reverse-retry")) {
+                                Text("重查地名", color = LocationInk)
+                            }
                             if (precise) {
                                 val place = selected
                                 Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp).heightIn(min = 64.dp)) {
@@ -302,6 +324,11 @@ fun ResultLocationPickerSheet(
                                     invalidate()
                                     onRequest(LocationIntent.COMMIT_CURRENT, map?.places)
                                 }
+                                if (permission != null) Text(when {
+                                    !permission.hasAnyGrant -> "仅在你主动定位时请求位置，用于确定钓点，可拒绝。"
+                                    !permission.fineGranted -> "系统仅提供大致位置，请核对钓点。"
+                                    else -> "定位用于确定钓点，准星仅移动地图。"
+                                }, color = LocationSub, fontSize = 13.sp)
                                 if (recent.isNotEmpty()) {
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                         Text("最近钓点", color = LocationInk, fontSize = 19.sp, fontWeight = FontWeight.Bold,
@@ -322,6 +349,10 @@ fun ResultLocationPickerSheet(
                                 }
                                 if (fromGallery) Text("拍摄地可能和当前位置不同", fontSize = 14.sp,
                                     color = LocationSub, modifier = Modifier.align(Alignment.CenterHorizontally))
+                            }
+                            if (map != null) TextButton({ go(PickerPage.MANUAL) },
+                                Modifier.align(Alignment.CenterHorizontally).testTag("location-write")) {
+                                Text("手动填写", color = LocationInk)
                             }
                             Spacer(Modifier.height(12.dp))
                         }
@@ -352,7 +383,7 @@ fun ResultLocationPickerSheet(
                             if (hint != null) Text(hint, Modifier.padding(12.dp), color = LocationSub)
                             Row {
                                 TextButton({ go(PickerPage.PRECISE) }) { Text("地图选点", color = LocationInk) }
-                                if (map == null || problem != null) TextButton({ go(PickerPage.MANUAL) }) {
+                                TextButton({ go(PickerPage.MANUAL) }) {
                                     Text("手动填写", color = LocationInk)
                                 }
                             }

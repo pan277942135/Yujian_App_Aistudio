@@ -142,11 +142,11 @@ fun rememberRecordEditor(
     var speciesName by rememberSaveable(record.id) { mutableStateOf(record.speciesName.ifBlank { ManualSpeciesName }) }
     var length by remember(record.id) { mutableStateOf(record.lengthCm?.toString().orEmpty()) }
     var weight by remember(record.id) { mutableStateOf(record.weightKg?.toString().orEmpty()) }
-    var location by remember(record.id) { mutableStateOf(record.location.orEmpty()) }
+    var location by rememberSaveable(record.id) { mutableStateOf(record.location.orEmpty()) }
     var story by remember(record.id) { mutableStateOf(record.story.orEmpty()) }
     var previousId by rememberSaveable(record.id) { mutableStateOf<String?>(null) }
     var speciesSelectorVisible by rememberSaveable(record.id) { mutableStateOf(false) }
-    var locationDialog by remember(record.id) { mutableStateOf(false) }
+    var locationDialog by rememberSaveable(record.id) { mutableStateOf(false) }
     var pad by remember(record.id) { mutableStateOf<CatchEditTarget?>(null) }
     val requester = remember { FocusRequester() }
     var focusStory by remember { mutableStateOf(initialTarget == CatchEditTarget.STORY) }

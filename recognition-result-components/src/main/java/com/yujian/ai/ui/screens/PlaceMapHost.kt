@@ -25,11 +25,12 @@ import com.yujian.ai.ui.recognition.result.*
  * One composition per sheet. Bind the SDK lifecycle to that composition.
  * Keep the geographic center and attribution visible on resize, zoom and layer changes.
  * Report only user pans/taps (not programmatic moves) in increasing gesture order.
- * Convert to WGS84 once before delivering a point to SystemPlaces.
+ * Never pass SDK GCJ02 points to SystemPlaces.
  */
 interface PlaceMapHost {
     val places: PlaceProvider
     val satelliteAvailable: Boolean
+    val loaded: Boolean
     @Composable fun Map(
         modifier: Modifier, target: PlacePoint?, device: PlacePoint?, satellite: Boolean,
         onMoving: (Long) -> Unit, onIdle: (Long, PlacePoint) -> Unit, onFailure: () -> Unit,
@@ -47,13 +48,16 @@ internal val LocationSub = Color(0xff46716f)
 internal fun LocationMap(
     host: PlaceMapHost?, height: Dp, expanded: Boolean, moving: Boolean, target: PlacePoint?,
     device: PlacePoint?, onMoving: (Long) -> Unit, onIdle: (Long, PlacePoint) -> Unit,
-    onFailure: () -> Unit, needsConsent: Boolean, retry: () -> Unit, manual: () -> Unit, recenter: (() -> Unit)?,
+    onFailure: () -> Unit, needsConsent: Boolean, canRetry: Boolean, retry: () -> Unit, manual: () -> Unit, recenter: (() -> Unit)?,
 ) {
     var satellite by remember(host) { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().height(if (needsConsent) maxOf(210.dp,height) else height).clip(RoundedCornerShape(16.dp))
+    Box(Modifier.fillMaxWidth()
+        // A verticalScroll child has no maximum height. The SDK surface needs
+        // a finite viewport before its first onSurfaceTextureAvailable.
+        .then(if (host == null) Modifier else Modifier.height(height)).clip(RoundedCornerShape(16.dp))
         .background(Color(0xbaffffff)).testTag("location-map"), contentAlignment = Alignment.Center) {
         if (host == null) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (needsConsent) {
                     val uri = androidx.compose.ui.platform.LocalUriHandler.current
                     Text("使用高德地图将向高德提供设备信息、搜索词和选点。读取设备位置需另行授权。", color = LocationSub,
@@ -61,9 +65,9 @@ internal fun LocationMap(
                     TextButton({ uri.openUri("https://lbs.amap.com/pages/privacy/3") }) {
                         Text("高德地图开放平台隐私权政策", color = LocationInk)
                     }
-                } else Text(stringResource(R.string.yj_loc31_map_error), color = LocationSub, fontSize = 14.sp)
+                } else Text(if (canRetry) "地图加载失败，请检查网络或手动填写" else "本版本未配置地图，可搜索或手动填写", color = LocationSub, fontSize = 14.sp)
                 Row {
-                    TextButton(onClick = retry) { Text(if (needsConsent) "同意并打开地图" else "重试", color = LocationInk) }
+                    if (needsConsent || canRetry) TextButton(onClick = retry) { Text(if (needsConsent) "同意并打开地图" else "重试", color = LocationInk) }
                     TextButton(onClick = manual, modifier = Modifier.testTag("location-write")) {
                         Text("手动填写", color = LocationInk)
                     }
@@ -71,6 +75,10 @@ internal fun LocationMap(
             }
         } else {
             host.Map(Modifier.fillMaxSize(), target, device, satellite, onMoving, onIdle, onFailure)
+            if (!host.loaded) {
+                Text("地图加载中…", Modifier.background(Color.White).padding(8.dp), color = LocationInk)
+                return@Box
+            }
             val lift by animateDpAsState(if (moving) 10.dp else 0.dp, tween(150), label = "pin")
             if (!moving && android.animation.ValueAnimator.areAnimatorsEnabled()) {
                 val pulse = rememberInfiniteTransition(label = "location ring")
@@ -104,7 +112,7 @@ internal fun LocationMap(
                 }
             }
         }
-        if (recenter != null) IconButton(recenter, Modifier.align(Alignment.BottomEnd)
+        if (host?.loaded == true && recenter != null) IconButton(recenter, Modifier.align(Alignment.BottomEnd)
             .padding(6.dp).testTag("location-recenter")) {
             Box(Modifier.size(36.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
                 Image(painterResource(R.drawable.yj_loc31_recenter), stringResource(R.string.yj_loc31_recenter),

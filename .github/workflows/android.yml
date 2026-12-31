@@ -482,7 +482,22 @@ jobs:
       - name: Camera runtime harness contract tests
         run: bash scripts/android_runtime/tests/test_contract.sh
 
+      - name: Validate registered map QA identity for trusted Main
+        if: ${{ github.repository == 'pan277942135/Yujian_App_Aistudio' && github.event_name == 'push' && github.ref == 'refs/heads/main' && env.SOURCE_SHA == github.sha }}
+        env:
+          YUJIAN_AMAP_ANDROID_KEY: ${{ secrets.YUJIAN_AMAP_ANDROID_KEY }}
+          YUJIAN_QA_KEYSTORE_B64: ${{ secrets.YUJIAN_QA_KEYSTORE_B64 }}
+          YUJIAN_QA_STORE_PASSWORD: ${{ secrets.YUJIAN_QA_STORE_PASSWORD }}
+          YUJIAN_QA_KEY_ALIAS: ${{ secrets.YUJIAN_QA_KEY_ALIAS }}
+          YUJIAN_QA_KEY_PASSWORD: ${{ secrets.YUJIAN_QA_KEY_PASSWORD }}
+          YUJIAN_QA_CERT_SHA1: ${{ secrets.YUJIAN_QA_CERT_SHA1 }}
+          YUJIAN_QA_CERT_SHA256: ${{ secrets.YUJIAN_QA_CERT_SHA256 }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 scripts/ci/location07.py prepare
+
       - name: Provision CI-only debug signing keystore
+        if: ${{ !(github.repository == 'pan277942135/Yujian_App_Aistudio' && github.event_name == 'push' && github.ref == 'refs/heads/main' && env.SOURCE_SHA == github.sha) }}
         run: |
           set -euo pipefail
           if [[ ! -s debug.keystore ]]; then
@@ -511,19 +526,23 @@ jobs:
             echo "ASSEMBLY_ABI_SCOPE=universal"
           fi
           bash scripts/ci/with-gradle-memory-diagnostics.sh assemble-debug \
-            gradle -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" :app:assembleDebug \
+            gradle ${MAP_BUILD_ARGS:-} -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" :app:assembleDebug \
             "${extra[@]}" --console=plain --stacktrace --max-workers=2
 
       - name: Compile Android runtime test APK
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         run: >-
           bash scripts/ci/with-gradle-memory-diagnostics.sh assemble-androidtest
-          gradle -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2"
+          gradle ${MAP_BUILD_ARGS:-} -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2"
           :application-core:assembleDebugAndroidTest
           :waterlight-renderer:assembleDebugAndroidTest
           :recognition-ui:assembleDebugAndroidTest
           :app:assembleDebugAndroidTest
           --console=plain --stacktrace --max-workers=2
+
+      - name: Check map runtime, permissions and APK pair signature
+        if: ${{ github.repository == 'pan277942135/Yujian_App_Aistudio' && github.event_name == 'push' && github.ref == 'refs/heads/main' && env.SOURCE_SHA == github.sha }}
+        run: python3 scripts/ci/location07.py debug
 
       - name: Verify packaged launcher icon in APK
         run: python3 scripts/verify_packaged_launcher_icon.py
@@ -557,14 +576,14 @@ jobs:
       - name: Android lint
         run: >-
           bash scripts/ci/with-gradle-memory-diagnostics.sh lint-debug
-          gradle -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" :app:lintDebug
+          gradle ${MAP_BUILD_ARGS:-} -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" :app:lintDebug
           --console=plain --stacktrace --max-workers=2
 
       - name: Compile Release Kotlin from the same candidate runtime
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         run: >-
           bash scripts/ci/with-gradle-memory-diagnostics.sh compile-release
-          gradle -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" :app:compileReleaseKotlin
+          gradle ${MAP_BUILD_ARGS:-} -Pandroid.aapt2FromMavenOverride="$YUJIAN_AAPT2" :app:compileReleaseKotlin
           --console=plain --stacktrace --max-workers=2
 
       # Build Once contract: the two files below are the only APK pair any
@@ -581,8 +600,11 @@ jobs:
         if: ${{ (github.event_name == 'push' && github.ref_name == 'integration/db-v32-no-orb-main-closure') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[yujian-v32-arm64]')) }}
         run: |
           bash scripts/ci/with-gradle-memory-diagnostics.sh assemble-qa-release \
-            gradle -PyujianAcceptanceAbi=arm64-v8a -PyujianQaReleaseSigning=true :app:assembleRelease \
+            gradle ${MAP_BUILD_ARGS:-} ${MAP_RELEASE_CHECK:-} -PyujianAcceptanceAbi=arm64-v8a -PyujianQaReleaseSigning=true :app:assembleRelease \
             --console=plain --stacktrace --max-workers=2
+          if [[ -n "${YUJIAN_MAP_QA_DIR:-}" ]]; then
+            python3 scripts/ci/location07.py release
+          fi
           python3 scripts/verify_v32_fish_scan.py --apk app/build/outputs/apk/release/app-release.apk --source-sha "$SOURCE_SHA"
           python3 scripts/ci/package_v21_build_only_apk.py \
             --apk app/build/outputs/apk/release/app-release.apk --variant release \
@@ -590,9 +612,10 @@ jobs:
             --apkanalyzer "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" \
             --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner"
           (cd build/v32-qa-delivery && sha256sum -c SHA256SUMS)
+          if [[ -n "${YUJIAN_MAP_QA_DIR:-}" ]]; then python3 scripts/ci/location07.py qa; fi
 
       - name: Preserve failed release audit APK for diagnosis
-        if: ${{ failure() && hashFiles('app/build/outputs/apk/release/app-release.apk') != '' }}
+        if: ${{ failure() && !(github.repository == 'pan277942135/Yujian_App_Aistudio' && github.event_name == 'push' && github.ref == 'refs/heads/main' && env.SOURCE_SHA == github.sha) && hashFiles('app/build/outputs/apk/release/app-release.apk') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: diagnostic-unverified-release-${{ env.SOURCE_SHA }}
@@ -618,6 +641,7 @@ jobs:
             --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" \
             --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner"
           (cd build/v21-build-only-delivery && sha256sum -c SHA256SUMS)
+          if [[ -n "${YUJIAN_MAP_QA_DIR:-}" ]]; then python3 scripts/ci/location07.py trimmed; fi
           python3 - <<'PY'
           import json
           import os
@@ -665,6 +689,10 @@ jobs:
               "$SOURCE_SHA" "$digest" "$bytes"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Verify frozen map APK pair
+        if: ${{ github.repository == 'pan277942135/Yujian_App_Aistudio' && github.event_name == 'push' && github.ref == 'refs/heads/main' && env.SOURCE_SHA == github.sha }}
+        run: python3 scripts/ci/location07.py runtime
+
       - name: Upload frozen runtime APK pair
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         uses: actions/upload-artifact@v4
@@ -685,6 +713,10 @@ jobs:
           filename="YuJian_Recognition_Visual_V1_3_QA_${SOURCE_SHA:0:12}_${{ steps.model_trace.outputs.model_id }}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "app/build/outputs/apk/debug/${filename}"
           echo "filename=${filename}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify map APK aliases before delivery
+        if: ${{ github.repository == 'pan277942135/Yujian_App_Aistudio' && github.event_name == 'push' && github.ref == 'refs/heads/main' && env.SOURCE_SHA == github.sha }}
+        run: python3 scripts/ci/location07.py aliases
 
       - name: Upload installable debug APK
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
@@ -714,6 +746,10 @@ jobs:
             --build-sha "$SOURCE_SHA" \
             --model-id "${{ steps.model_trace.outputs.model_id }}"
 
+      - name: Verify Full-Surface copy of map APK
+        if: ${{ github.repository == 'pan277942135/Yujian_App_Aistudio' && github.event_name == 'push' && github.ref == 'refs/heads/main' && env.SOURCE_SHA == github.sha }}
+        run: python3 scripts/ci/location07.py full
+
       - name: Upload Full-Surface Android APK and provenance
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         uses: actions/upload-artifact@v4
@@ -735,8 +771,12 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Remove temporary QA identity
+        if: ${{ always() && github.repository == 'pan277942135/Yujian_App_Aistudio' && github.event_name == 'push' && github.ref == 'refs/heads/main' && env.SOURCE_SHA == github.sha }}
+        run: rm -rf -- "$RUNNER_TEMP/map-qa"
+
       - name: Upload compiler and memory diagnostics
-        if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
+        if: ${{ always() && !(github.repository == 'pan277942135/Yujian_App_Aistudio' && github.event_name == 'push' && github.ref == 'refs/heads/main' && env.SOURCE_SHA == github.sha) && !(github.event_name == 'workflow_dispatch' && inputs.build_only) }}
         uses: actions/upload-artifact@v4
         with:
           name: YuJian-compiler-diagnostics-${{ env.SOURCE_SHA }}

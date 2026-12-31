@@ -34,6 +34,8 @@ class LocationR31UiTest {
 
     @Test fun manualCountsUnicodeAndRequiresExplicitSelection() {
         open(false)
+        rule.onNodeWithTag("location-recenter").assertDoesNotExist()
+        rule.onNodeWithText("重试").assertDoesNotExist()
         rule.onNodeWithTag("location-current").assertExists()
         rule.onNodeWithText("拍摄地可能和当前位置不同").assertExists()
         rule.onNodeWithTag("location-write").performScrollTo().performClick()

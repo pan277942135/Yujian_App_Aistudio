@@ -16,10 +16,14 @@ plugins {
 val locationMaps = providers.gradleProperty("yujian.amap").orElse("off").get()
 require(locationMaps in setOf("off", "verify", "enabled"))
 val locationSdk = locationMaps != "off"
+// Only trusted Main CI provisions this private temporary directory.
+val locationQa = providers.environmentVariable("YUJIAN_MAP_QA_DIR").orNull?.let(::File)
+fun qaValue(name: String) = requireNotNull(locationQa).resolve(name).readText()
+if (locationQa != null) require(locationMaps == "enabled" && System.getenv("GITHUB_ACTIONS") == "true")
 val locationKey = if (locationMaps == "enabled") {
     // Explicit opt-in only. Never pass the Android key on the command line.
     val localKey = File(System.getProperty("user.home"), ".config/yujian/amap.key")
-    providers.environmentVariable("YUJIAN_AMAP_ANDROID_KEY")
+    if (locationQa != null) qaValue("android") else providers.environmentVariable("YUJIAN_AMAP_ANDROID_KEY")
         .orElse(providers.fileContents(rootProject.layout.projectDirectory.file(localKey.absolutePath)).asText)
         .orNull?.trim()
         ?.takeIf { it.matches(Regex("[a-zA-Z0-9]{32}")) }
@@ -190,6 +194,12 @@ android {
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+            if (locationQa != null) {
+                storeFile = locationQa.resolve("qa.store")
+                storePassword = qaValue("store")
+                keyAlias = qaValue("alias")
+                keyPassword = qaValue("entry")
+            }
         }
     }
 
@@ -211,6 +221,9 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // CI acceptance builds use the CI debug key. Normal releases retain their own signing configuration.
             if (providers.gradleProperty("yujianQaReleaseSigning").orNull == "true") {
+                if (locationQa != null) {
+                    buildConfigField("String", "LOCATION_MAP_KEY", quotedBuildConfig(locationKey))
+                }
                 signingConfig = signingConfigs.getByName("debugConfig")
             }
         }
@@ -300,6 +313,20 @@ dependencies {
             listOf("com.amap.api:3dmap:9.8.3", "com.amap.api:search:9.7.1")
         } else {
             listOf("com.amap.api:3dmap-location-search:11.3.300_loc11.3.300_sea9.8.1")
+        }
+        if (locationMaps == "enabled") {
+            listOf("debug", "release").forEach { variant ->
+                tasks.register("verifyLocation" + variant.replaceFirstChar { it.uppercase() }) {
+                    val runtime = configurations.named(variant + "RuntimeClasspath")
+                    doLast {
+                        val resolved = runtime.get().incoming.resolutionResult.allComponents
+                            .mapNotNull { it.moduleVersion }.filter { it.group == "com.amap.api" }
+                            .map { it.toString() }.toSet()
+                        check(resolved == sdk.toSet()) { "LOCATION_SDK_MISMATCH" }
+                        println("LOCATION_RUNTIME " + resolved.sorted())
+                    }
+                }
+            }
         }
         sdk.forEach { if (locationMaps == "enabled") implementation(it) else compileOnly(it) }
     }

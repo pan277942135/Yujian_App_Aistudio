@@ -179,6 +179,8 @@ import com.yujian.ai.ui.recognition.result.MetricProblem
 import com.yujian.ai.ui.recognition.result.MetricIssue
 import com.yujian.ai.ui.recognition.result.RecognitionResultInputValidation
 import com.yujian.ai.ui.recognition.result.RecognitionResultVisualState
+import com.yujian.ai.ui.recognition.result.FixStage
+import com.yujian.ai.ui.recognition.result.PlacePoint
 import com.yujian.ai.ui.recognition.result.resolveCurrentRecognitionPlace
 import com.yujian.ai.ui.imagery.FishBoxCoordinateSpace
 import com.yujian.ai.ui.imagery.FishPhotoBoundingBox
@@ -379,7 +381,13 @@ fun RecognitionResultScreen(
         uiState == RecognitionUiState.RESULT_LOW && selectedKey.isBlank() -> SpeciesSelectorEntryContext.LOW_MANUAL
         else -> SpeciesSelectorEntryContext.EDIT_CONFIRMED
     }
-    var editField by remember(draftKey, prediction) { mutableStateOf<ResultEditableField?>(null) }
+    // Restore only a visible location editor after a font/configuration change.
+    // Permission intents, SDK instances and in-flight operations remain ephemeral.
+    var resumeLocation by rememberSaveable(draftKey, prediction) { mutableStateOf(false) }
+    var editField by remember(draftKey, prediction) {
+        mutableStateOf(if (resumeLocation) ResultEditableField.LOCATION else null)
+    }
+    androidx.compose.runtime.SideEffect { resumeLocation = editField == ResultEditableField.LOCATION }
     var lengthText by rememberSaveable(draftKey, prediction) { mutableStateOf("") }
     var weightText by rememberSaveable(draftKey, prediction) { mutableStateOf("") }
     var locationText by rememberSaveable(draftKey, prediction) { mutableStateOf("") }
@@ -404,7 +412,9 @@ fun RecognitionResultScreen(
     var automaticValue by rememberSaveable(draftKey) { mutableStateOf(false) }
     var discardConfirmationVisible by remember(draftKey,prediction) { mutableStateOf(false) }
     var pendingExitAction by remember(draftKey,prediction) { mutableStateOf<PendingExitAction?>(null) }
-    var purposeVisible by remember(draftKey, prediction) { mutableStateOf(false) }
+    var retryPoint by remember(draftKey) { mutableStateOf<PlacePoint?>(null) }
+    var retryAction by remember(draftKey) { mutableStateOf<LocationIntent?>(null) }
+    var permissionTicket by remember(draftKey) { mutableLongStateOf(-1) }
     var resolvingLocation by remember(draftKey, prediction) { mutableStateOf(false) }
     var lightNotice by remember(draftKey) { mutableStateOf<Int?>(null) }
     var locationError by remember(draftKey, prediction) { mutableStateOf<String?>(null) }
@@ -461,7 +471,9 @@ fun RecognitionResultScreen(
         pendingLocation = null
         pendingPlaces = null
         permissionReturned = false
-        purposeVisible = false
+        retryPoint = null
+        retryAction = null
+        permissionTicket = -1
         resolvingLocation = false
         locationError = null
         previewFix = null
@@ -484,7 +496,7 @@ fun RecognitionResultScreen(
                 Lifecycle.Event.ON_PAUSE -> {
                     foreground = false
                     // The runtime dialog pauses the activity. Preserve its intent, never a pending fix.
-                    if (pendingLocation == null || purposeVisible) cancelLocation()
+                    if (pendingLocation == null) cancelLocation()
                 }
                 Lifecycle.Event.ON_STOP -> cancelLocation()
                 else -> Unit
@@ -501,7 +513,7 @@ fun RecognitionResultScreen(
             locationJob?.cancel()
         }
     }
-    fun resolveCurrentLocation(action: LocationIntent, places: PlaceProvider? = null) {
+    fun resolveCurrentLocation(action: LocationIntent, places: PlaceProvider? = null, retry: PlacePoint? = null) {
         val automatic = action == LocationIntent.AUTO
         if (resolvingLocation || !sameLocationDraft() || action == LocationIntent.SETTINGS) return
         if (!automatic && editField != ResultEditableField.LOCATION) return
@@ -515,7 +527,10 @@ fun RecognitionResultScreen(
         locationError = null
         val start = revision
         locationJob = scope.launch {
-            val place = kotlinx.coroutines.withTimeoutOrNull(12_000L) { resolveCurrentRecognitionPlace(context, addressLookup, places) }
+            val outcome = resolveCurrentRecognitionPlace(context, addressLookup, places, retry)
+            val place = outcome.place
+            if (android.util.Log.isLoggable("Location07", android.util.Log.DEBUG))
+                android.util.Log.d("Location07", outcome.stage.name)
             if (!isActive || !requests.current(ticket) || revision != start) return@launch
             resolvingLocation = false
             if (!sameLocationDraft() || (!automatic && editField != ResultEditableField.LOCATION)) return@launch
@@ -523,9 +538,21 @@ fun RecognitionResultScreen(
             val mode = preferences.getAutoFillMode(placeOwner)
             if (!requests.accept(ticket, preferences.currentOwnerKey(), activeDraftKey, mode, latest, locationText)) return@launch
             if (place == null || !com.yujian.ai.privacy.DeltaPlace.valid(place.name)) {
-                if (!automatic) locationError = if (place == null) "暂时无法定位，请搜索或手动填写。" else "地点名称超过 40 个字符，请手动填写。"
+                if (!automatic) {
+                    retryPoint = outcome.point?.takeIf { place == null }
+                    retryAction = action
+                    locationError = when {
+                        place != null -> "地点名称超过 40 个字符，请手动填写。"
+                        outcome.point != null -> "已定位，暂未获得地点名称"
+                        outcome.stage == FixStage.NO_PROVIDER -> "没有可用的定位来源，请搜索或手动填写。"
+                        outcome.stage == FixStage.SERVICE_OFF -> "系统定位已关闭，请开启或手动填写。"
+                        outcome.stage == FixStage.NO_PERMISSION -> "未授权，仍可手动填写。"
+                        else -> "定位超时，请重试或手动填写。"
+                    }
+                }
                 return@launch
             }
+            retryPoint = null
             val clean = place.copy(name = com.yujian.ai.privacy.DeltaPlace.clean(place.name))
             if (action == LocationIntent.RECENTER) {
                 previewFix = clean
@@ -550,7 +577,7 @@ fun RecognitionResultScreen(
     }
     val locationPermissionLauncher = androidx.compose.runtime.key(draftKey, placeOwner) {
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            if (pendingLocation != null) permissionReturned = true
+            if (pendingLocation != null && permissionTicket == revision) permissionReturned = true
         }
     }
     LaunchedEffect(permissionReturned, foreground) {
@@ -560,11 +587,13 @@ fun RecognitionResultScreen(
             pendingLocation = null
             val places = pendingPlaces
             pendingPlaces = null
-            resolveCurrentLocation(intent, places)
+            resolvingLocation = false
+            if (permissionTicket == revision) resolveCurrentLocation(intent, places)
         }
     }
     fun requestCurrentLocation(action: LocationIntent, places: PlaceProvider?) {
         if (!sameLocationDraft() || editField != ResultEditableField.LOCATION) return
+        if (pendingLocation != null || resolvingLocation) return
         cancelLocation()
         val state = LocationPermissionInspector.resolve(context, context as? android.app.Activity, preferences)
         when {
@@ -572,7 +601,16 @@ fun RecognitionResultScreen(
             else -> {
                 pendingPlaces = places
                 pendingLocation = action
-                purposeVisible = true
+                permissionTicket = revision
+                resolvingLocation = true
+                preferences.markPermissionAsked(placeOwner)
+                try {
+                    locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION,
+                        Manifest.permission.ACCESS_FINE_LOCATION))
+                } catch (_: IllegalStateException) {
+                    cancelLocation()
+                    locationError = "无法申请位置权限，仍可手动填写。"
+                }
             }
         }
     }
@@ -920,7 +958,6 @@ fun RecognitionResultScreen(
             }
             editField == ResultEditableField.LOCATION -> closeLocation()
             editField != null -> editField = null
-            purposeVisible -> purposeVisible = false
             saving || saveRequested -> Unit
             else -> requestExit(PendingExitAction.BACK)
         }
@@ -1168,7 +1205,7 @@ fun RecognitionResultScreen(
                 (resultSnapshot == null || (resultSnapshot.image.imageId == image.imageId &&
                     resultSnapshot.image.photoSha256 == image.photoSha256 &&
                     resultSnapshot.image.photoIdentity?.photoContentVersion == image.photoIdentity?.photoContentVersion))
-            val mayTurn = !timeVisible && !waiting && !discardConfirmationVisible && !purposeVisible && clock == null && (if (pendingState) selectionReady else directResultReady && resultInteractionsEnabled) && !saveBusy && !showOriginalViewer && editField == null && !selectorVisible
+            val mayTurn = !timeVisible && !waiting && !discardConfirmationVisible && clock == null && (if (pendingState) selectionReady else directResultReady && resultInteractionsEnabled) && !saveBusy && !showOriginalViewer && editField == null && !selectorVisible
             val active = mayTurn && !face.busy
             LaunchedEffect(active, draftKey, placeOwner, selectedKey, foreground) {
                 if (foreground && active && confirmedResult(selectedKey) && !saveUnknown &&
@@ -1393,7 +1430,7 @@ fun RecognitionResultScreen(
                     } else if (face.turn.value == 0f) "看鱼境" else "看原图") }
                 }
                 if (lightNotice != null && active && safeInlineErrorMessage == null && locationError == null &&
-                !discardConfirmationVisible && !purposeVisible) {
+                !discardConfirmationVisible) {
                 RfNotice(requireNotNull(lightNotice),{lightNotice=null},Modifier.align(Alignment.TopCenter).padding(top=96.dp))
             } else if (lightNotice != null && (discardConfirmationVisible || selectorVisible || saveBusy)) {
                 LaunchedEffect(lightNotice) { lightNotice=null }
@@ -1645,6 +1682,12 @@ fun RecognitionResultScreen(
                 fromGallery = fromGallery,
                 initial = retainedPlace,
                 onRequest = ::requestCurrentLocation,
+                unnamedPoint = retryPoint,
+                onRetryAddress = { provider ->
+                    val point = retryPoint
+                    val action = retryAction
+                    if (point != null && action != null) resolveCurrentLocation(action, provider, point)
+                },
                 recentered = previewFix,
                 onRecentered = { previewFix = null },
                 onSelectPlace = { place ->
@@ -1692,21 +1735,6 @@ fun RecognitionResultScreen(
                 timeVisible = false
             },
         )
-    }
-    if (purposeVisible) {
-        com.yujian.ai.ui.designsystem.components.WaterSheet(onDismissRequest = ::cancelLocation) {
-            androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(22.dp)) {
-                Text(rfTitle(116),fontWeight=FontWeight.Bold)
-                Text(rfBody(116))
-                TextButton(onClick = {
-                    purposeVisible = false
-                    if (pendingLocation == null || preferences.currentOwnerKey() != placeOwner) return@TextButton
-                    preferences.markPermissionAsked(placeOwner)
-                    locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
-                }) { Text("继续", color = WaterTeal) }
-                TextButton(onClick = ::cancelLocation) { Text(rfAction(116,true)) }
-            }
-        }
     }
 
     if (discardConfirmationVisible) {
