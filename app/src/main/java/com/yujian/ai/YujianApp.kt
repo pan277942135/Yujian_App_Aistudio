@@ -1889,6 +1889,12 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
             val resultTransfer=com.yujian.ai.ui.recognition.v3.rememberFlowTransfer(flightOwner,recognitionSessionId)
             val resultCover=resultTransfer.cover(activeRecognitionAttemptId,currentRoute=="result")
             val activeFlight = flight?.takeIf { it.key.owner == flightOwner }
+            val departureInk = activeFlight?.takeIf { it.startOnBack }?.entry?.let { entry ->
+                val inkLayer = rememberGraphicsLayer()
+                remember(entry, inkLayer) {
+                    com.yujian.ai.ui.recognition.v3.ResultDepartureInk(inkLayer).also { entry.title = it }
+                }
+            }
             val dawn = welcome?.entry == com.yujian.ai.ui.welcome.Entry.DAWN
             val anchor = remember(flightOwner, dawn) { com.yujian.ai.ui.welcome.Shutter() }
             val interactiveHome = !dawn && homeControlsReady(
@@ -1914,6 +1920,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                 com.yujian.ai.ui.welcome.LocalDawn provides welcome?.takeIf { dawn },
                 com.yujian.ai.ui.welcome.LocalShutter provides (if (dawn) anchor.report else null),
                 LocalResultLanding provides ResultLandingUi(interactiveHome, showSaved),
+                com.yujian.ai.ui.recognition.v3.LocalDepartureInk provides departureInk,
                 LocalSaveFlight provides activeFlight, LocalLanding provides landing?.takeIf { it.key.owner==flightOwner }) {
             JournalTransitionHost(flightOwner) { journalHost ->
             com.yujian.ai.ui.designsystem.components.WaterSheetHost {
