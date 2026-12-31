@@ -4,15 +4,15 @@
   "work_id": "YUJIAN_V24_R8",
   "repository": "pan277942135/Yujian_App_Aistudio",
   "branch": "main",
-  "control_plane_revision": "2eba43d363d6d134454466b3ee189ba878ece132",
+  "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "base_branch": "main",
   "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "e3e261f9a73630be062a21ad29e76e2e19765d86",
-  "checkpoint_updated_at": "2026-12-31T08:24:51Z",
+  "source_sha": "d17c2eabc867b28ce47c5341e12af533c44e078d",
+  "checkpoint_updated_at": "2026-12-31T08:57:12Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "e3e261f9a73630be062a21ad29e76e2e19765d86",
+    "exact_head": "d17c2eabc867b28ce47c5341e12af533c44e078d",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,33 @@
     }
   ],
   "evidence": {
+    "LOCATION_FIX_07": {
+      "revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
+      "release": false,
+      "base": "961256a7d203ca51fea6d48b9e836ebcab9307d9",
+      "report": "harness/reports/LOCATION_FIX_07/REPORT.md",
+      "rounds": {
+        "R1": {
+          "FAIL": 6,
+          "BLOCKED": 20,
+          "NOT_RUN": 1,
+          "PASS": 1
+        },
+        "R2": {
+          "PASS": 3,
+          "BLOCKED": 23,
+          "FAIL": 1,
+          "NOT_RUN": 1
+        }
+      },
+      "remaining_rounds": 0,
+      "decision": "JOINT_DIAGNOSIS",
+      "patch_sha256": "8024eac8de8f993ba21314b7f3533e5b3ae28711d848a6a4b38c8ab5fadce84d",
+      "local_apk_sha256": "73c0c4adb1e53fba5a7324dad2785b8bc1e8c5661d701ebe7e69dcc7ebe6d617",
+      "result": "BLOCKED_CONFIG",
+      "inherited": "R31 and 01–06 stops and budgets intact",
+      "ci": "exact push tracked independently"
+    },
     "HOME_REALM_R21": {
       "revision": "e3e261f9a73630be062a21ad29e76e2e19765d86",
       "release": false,
