@@ -1915,7 +1915,16 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
             val guestPreview = com.yujian.ai.ui.auth.rememberGuestPreview(
                 guestId, guestPhoto(guestRecords().firstOrNull { it.id == previewId })
             )
+            val heading = activeFlight?.takeIf { it.startOnBack }?.entry?.let { entry ->
+                androidx.compose.runtime.key(entry) {
+                    val retained = rememberGraphicsLayer()
+                    remember(entry, retained) {
+                        com.yujian.ai.ui.recognition.v3.BackHeading(retained).also { entry.heading = it }
+                    }
+                }
+            }
             androidx.compose.runtime.CompositionLocalProvider(
+                com.yujian.ai.ui.recognition.v3.LocalBackHeading provides heading,
                 com.yujian.ai.ui.recognition.v3.LocalFlowTransfer provides resultTransfer,
                 com.yujian.ai.ui.auth.LocalGuestPreview provides guestPreview,
                 com.yujian.ai.ui.welcome.LocalDemoCapture provides welcome?.takeIf { interactiveHome && it.camera },

@@ -898,7 +898,8 @@ fun ResultSurface(
                     val layer = Modifier.fillMaxSize().graphicsLayer { alpha = FishScanHandoffTrack.ease(t.edit,h) }
                     ImmersiveHeading(window,speciesName,
                         if (readOnly || front) layer else layer.immersiveWater(window, pond),
-                        if (enabled) actions?.species else null, result04 = style04, titleInk = fields.titleInk) { modifier ->
+                        if (enabled) actions?.species else null, result04 = style04, titleInk = fields.titleInk,
+                        departingBack = !front && !readOnly) { modifier ->
                         val slot = modifier.onGloballyPositioned { layout.title = it }.field("title")
                         name?.invoke(if (frame?.overlayOwnsInk == true) slot.drawWithContent {} else slot)
                     }

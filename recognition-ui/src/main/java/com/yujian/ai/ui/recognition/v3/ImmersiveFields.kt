@@ -25,12 +25,34 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlin.math.*
 
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+
+/** Created for a single departing B face. A water plane never goes into this layer. */
+class BackHeading(val layer: GraphicsLayer) {
+    var origin: Offset? = null
+        private set
+    private var position: Offset? = null
+
+    internal fun capture(): Modifier = Modifier
+        .onGloballyPositioned { position = it.positionInRoot() }
+        .drawWithContent {
+            layer.record { this@drawWithContent.drawContent() }
+            origin = position
+            drawLayer(layer)
+        }
+}
+
+val LocalBackHeading = staticCompositionLocalOf<BackHeading?> { null }
+
 private val deep = Color(0xff063e45)
 private val rule = deep.copy(.20f)
 
 @Composable
 fun ImmersiveHeading(window: ImmersiveWindow, species: String, modifier: Modifier = Modifier,
-                     change: (() -> Unit)?, result04: Boolean = false, titleInk: ResultInkGeometry? = null, name: (@Composable (Modifier) -> Unit)? = null) {
+                     change: (() -> Unit)?, result04: Boolean = false, titleInk: ResultInkGeometry? = null, departingBack: Boolean = false, name: (@Composable (Modifier) -> Unit)? = null) {
     val a = window.anchors
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val u = maxWidth / 393
@@ -51,7 +73,9 @@ fun ImmersiveHeading(window: ImmersiveWindow, species: String, modifier: Modifie
                 remember(glyphs) { inkAspect(glyphs) }
             }
         }
+        val capture = if (departingBack && name != null) LocalBackHeading.current else null
         Row(Modifier.offset(u*20,u*(a.title-a.size/2).toFloat()).height(size)
+            .then(capture?.capture() ?: Modifier)
             .then(if (change != null) Modifier.clickable(onClickLabel = "修改鱼种", onClick = change) else Modifier),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(span).fillMaxHeight().drawBehind {

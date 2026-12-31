@@ -158,6 +158,21 @@ internal class RealmCanvas(private val h:Float) {
             layer.alpha=form
             scope.drawLayer(layer)
         }
+        // Preserve just the actual reverse-face heading above the cut. The lower
+        // half is already present in the fading form. Never replay the source fish.
+        if(takeImage && form>0f && entry!=null && layer!=null && entry.record.id==page.record.id &&
+            flight?.key?.record==page.record.id) {
+            entry.heading?.let { ink ->
+                val position=ink.origin ?: return@let
+                c.saved {
+                    scale(1/s,1/s)
+                    clipRect(source.box.left,source.box.top,source.box.right,source.box.bottom)
+                    translate(position.x,position.y)
+                    ink.layer.alpha=form
+                    scope.drawLayer(ink.layer)
+                }
+            }
+        }
         if(t<.45f) entry?.button?.let { b ->
             c.saved {
                 rect.set(b.left/s,b.top/s,b.right/s,b.bottom/s)

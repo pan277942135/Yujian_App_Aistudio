@@ -148,6 +148,8 @@ class HomeRealmBody private constructor(
     override fun close(){ active=false } // Allow recorded hardware draw lists to retire the bitmap.
     private val ratio=skin.height.toFloat()/skin.width
     private val spine=FloatArray((N+1)*6)
+    private val rollCos=FloatArray(N+1)
+    private val rowWave=FloatArray(M+1)
     private val mesh=FloatArray((N+1)*(M+1)*2)
     private val light=IntArray(mesh.size/2)
     private val brush=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -170,7 +172,10 @@ class HomeRealmBody private constructor(
             prev=a
             val k=i*6
             spine[k]=x;spine[k+1]=y;spine[k+2]=z
-            spine[k+3]=sin(a);spine[k+4]=cos(a);spine[k+5]=p.bank+.105f*p.amp*sin(p.phase-5*u)
+            spine[k+3]=sin(a);spine[k+4]=cos(a)
+            val roll=p.bank+.105f*p.amp*sin(p.phase-5*u)
+            spine[k+5]=sin(roll)
+            rollCos[i]=cos(roll)
         }
     }
 
@@ -197,11 +202,11 @@ class HomeRealmBody private constructor(
                 local+=gap*jaw*(-.92f+p.breath*(.13f+.1f*sin(4*p.t))+p.bite*1.1f)*(1-focus)
             }
         }
-        val roll=spine[k+5]
-        val rr=local*cos(roll)+z*sin(roll)
-        val depth=spine[k+2]-spine[N*3+2]+spine[k+4]*(z*cos(roll)-local*sin(roll))
+        val rr=local*rollCos[i]+z*spine[k+5]
+        val transverse=z*rollCos[i]-local*spine[k+5]
+        val depth=spine[k+2]-spine[N*3+2]+spine[k+4]*transverse
         val scale=p.w/(1-.29f*depth)
-        out[j]=(spine[k]-spine[N*3]-spine[k+3]*(z*cos(roll)-local*sin(roll)))*scale
+        out[j]=(spine[k]-spine[N*3]-spine[k+3]*transverse)*scale
         out[j+1]=(spine[k+1]-spine[N*3+1]+rr+.17f*depth)*scale
     }
     private fun endpoints(p:HomePose) {
@@ -246,11 +251,14 @@ class HomeRealmBody private constructor(
         var right=-left
         var top=left
         var bottom=right
+        for(j in 0..M) rowWave[j]=1.2f*sin(8*(j.toFloat()/M)+world)
         val spot=.45f+.21f*sin(world*1.7f)
         tail.set(x+cs*ends[2]-sn*ends[3],y+sn*ends[2]+cs*ends[3])
         for(i in 0..N) {
             val side=sm(-.32f,.32f,spine[i*6+4])*2-1
             val u=i.toFloat()/N
+            val glint=max(0f,1-abs(shine-u)*6)
+            val beam=max(0f,1-abs(spot-u)*6)*.21f
             for(j in 0..M) {
                 val v=j.toFloat()/M
                 val n=j*(N+1)+i
@@ -264,9 +272,8 @@ class HomeRealmBody private constructor(
                     left=min(left,mesh[k]);right=max(right,mesh[k])
                 }
                 val sparkle=max(0f,1-abs(sin(u*18+v*8-p.t*3)+cos(u*12-v*9+p.t*2)))
-                val glint=max(0f,1-abs(shine-u)*6)
-                val crest=max(0f,1-abs(sin(13*u+3.2f*v+1.2f*sin(8*v+world)-world*1.93f+x*.007f)))
-                val lightBand=sun*(max(0f,1-abs(spot-u)*6)*.21f+.16f*crest*crest*crest)*sm(.82f,.18f,v)
+                val crest=max(0f,1-abs(sin(13*u+3.2f*v+rowWave[j]-world*1.93f+x*.007f)))
+                val lightBand=sun*(beam+.16f*crest*crest*crest)*sm(.82f,.18f,v)
                 val sparkle2=sparkle*sparkle
                 val l=(1-.12f*p.wet-.1f*(v-mid[i])/radius[i]*p.wet+.2f*sparkle2*sparkle2*sparkle+lightBand+glint*.3f).coerceIn(.54f,1f)
                 light[n]=Color.rgb((255*l).toInt(),min(255,(258*l).toInt()),min(255,(265*l).toInt()))
