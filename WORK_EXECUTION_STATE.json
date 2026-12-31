@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "5da77f2d58538c059498c5354370f82734520160",
-  "checkpoint_updated_at": "2026-12-31T07:45:15Z",
+  "source_sha": "4ee0c873e38c4841d3ff80360ff997fdb38b43ef",
+  "checkpoint_updated_at": "2026-12-31T07:52:01Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "5da77f2d58538c059498c5354370f82734520160",
+    "exact_head": "4ee0c873e38c4841d3ff80360ff997fdb38b43ef",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,32 @@
     }
   ],
   "evidence": {
+    "SHUTTER_MOTION_FIX_06_CI": {
+      "revision": "4ee0c873e38c4841d3ff80360ff997fdb38b43ef",
+      "release": false,
+      "base": "6c33d8cc8565d5c83e572d3fc37c062888c64ec1",
+      "report": "harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md",
+      "rounds": {
+        "R1": {
+          "FAIL": 4,
+          "BLOCKED": 21,
+          "PASS": 3,
+          "NOT_RUN": 0
+        },
+        "R2": {
+          "BLOCKED": 24,
+          "PASS": 4,
+          "FAIL": 0,
+          "NOT_RUN": 0
+        }
+      },
+      "remaining_rounds": 0,
+      "protected": 76,
+      "result": "NOT_PASSED",
+      "inherited": "01–05.1 incl D05-PREP and D05-DIRECT stops intact",
+      "ci": "52925813894 failed on ink halo whitespace. Formatting restored, original V32 gate now passes locally. No product behavior or test budget change.",
+      "decision": "PENDING_EVIDENCE"
+    },
     "SHUTTER_MOTION_FIX_06": {
       "revision": "5da77f2d58538c059498c5354370f82734520160",
       "release": false,
