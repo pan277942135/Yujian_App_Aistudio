@@ -373,7 +373,7 @@ fun FishRecordHeroCard(
                             if (layeredFlipReady) localT.value else if (renderSimpleBside) 620f else 0f
                         }, pond))
                         .then(if (onDismissInput != null) Modifier.clickable(onClick = onDismissInput) else if (canFlip && onOpenOriginal != null) {
-                            Modifier.realmGestures(!suppressPhoto, showBside, onFlip, onOpenOriginal, pond)
+                            Modifier.realmGestures(!suppressPhoto, showBside, onFlip, onOpenOriginal, pond, rejectDrags = true)
                         } else Modifier.clickable(
                             enabled = (!showBside && !heroFlipRunning && onOpenOriginal != null) || (showBside && canFlip),
                             onClick = {

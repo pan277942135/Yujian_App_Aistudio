@@ -3,7 +3,10 @@ package com.yujian.ai.ui.recorddetail
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.geometry.Offset
+import com.yujian.ai.ui.recognition.v3.realmGestures
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,6 +30,29 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DetailImmersive051DeviceTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun dragBackToOriginIsNotAPhotoTap() {
+        var turns = 0
+        var expands = 0
+        ui.setContent {
+            Box(Modifier.size(300.dp).realmGestures(true, false, { turns++ }, { expands++ }, rejectDrags = true))
+        }
+        val photo = ui.onNodeWithContentDescription("鱼获原照")
+        for (fraction in listOf(.25f, .65f)) {
+            photo.performTouchInput {
+                val origin = Offset(4f, centerY)
+                down(origin)
+                moveTo(Offset(width * fraction, centerY))
+                moveTo(origin)
+                up()
+            }
+            ui.mainClock.advanceTimeBy(350L)
+            ui.runOnIdle { assertEquals(0, turns + expands) }
+        }
+        photo.performTouchInput { click() }
+        ui.waitUntil(2000L) { turns == 1 }
+        ui.runOnIdle { assertEquals(0, expands) }
+    }
 
     @Test fun measuredTimeAndIndependentActions() {
         val stamp = "2026-12-31 23:59"

@@ -91,7 +91,11 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     var flip by remember(current){ mutableFloatStateOf(0f) }
     var retry by remember(current){ mutableIntStateOf(0) }
     val pages=mutableMapOf<Int,RealmPage?>()
-    val window=if(entry!=null) listOf(index) else listOf(index,RealmPaging.next(index,1,count),
+    // Restore the actual receiving card before decoding neighbours. All normal
+    // pages and school members remain available after its real draw receipt.
+    val receiving = returning?.recordId == current && returning.ownerScope == owner &&
+        returning.sourceVersion == record.imageUrl
+    val window=if(entry!=null || receiving) listOf(index) else listOf(index,RealmPaging.next(index,1,count),
         RealmPaging.next(index,-1,count),ids.indexOf(pending?.first)).distinct().filter { it>=0 }
     for(i in window) {
         val r=records[i]
@@ -100,7 +104,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         }
     }
     val page=pages[index]
-    val companions=rememberSchool(context,owner,records,page,pages,resolve,token)
+    val companions=rememberSchool(context,owner,records,page.takeUnless { receiving },pages,resolve,token)
     val back=preferBack || forced || page?.playable==false
     val arriving=entry!=null && !entry.stopped && entry.record.id==current &&
         entry.record.imageUrl==record.imageUrl && entry.record.clientRecordId==record.clientRecordId

@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SavedPhotoFlightTest {
+    @Test fun directDetailKeepsTheFeatherWhenItsOwnWaterIsVisible() {
+        val viewport = androidx.compose.ui.geometry.Size(720f, 1600f)
+        val box = Rect(0f, 0f, 720f, 959f)
+        val target = PhotoEndpoint(box, box, 0f, 0f, membraneAlpha = 0f)
+        assertEquals(.98f, SaveMotion.arrivalFade(target, viewport, true, home = true), .001f)
+        assertTrue(SaveMotion.arrivalFade(target, viewport, true, home = false) in .80f.. .86f)
+    }
+
     @Test fun delayedFirstDrawDoesNotResetTheFlightClock() {
         assertEquals(.5f, SaveMotion.elapsedProgress(160), 0f)
         assertTrue(SaveMotion.position(SaveMotion.elapsedProgress(306)) < 1f)

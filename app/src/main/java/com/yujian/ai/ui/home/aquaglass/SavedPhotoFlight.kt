@@ -178,6 +178,11 @@ internal object SaveMotion {
     fun destinationOpacity(p: Float) = FishFilmMotion.smoothstep(.16f, .81f, p)
     fun seam(p: Float, from: Float, to: Float) =
         from + (to - from) * FishFilmMotion.smoothstep(.66f, 1f, p)
+    // A transparent destination membrane means the detail already paints its
+    // own water. It must still have space to blend with the traveling photo.
+    fun arrivalFade(target: PhotoEndpoint, viewport: Size, trusted: Boolean, home: Boolean) =
+        fadeStart(target.box, viewport, trusted, if (home) target.membraneAlpha else 1f)
+
     fun fadeStart(box: Rect, viewport: Size, trusted: Boolean, membrane: Float): Float {
         val unit = minOf(viewport.width / 694f, viewport.height / 1536f).coerceAtLeast(.001f)
         val span = (box.height * .18f).coerceIn(68 * unit, 146 * unit)
@@ -429,7 +434,7 @@ fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
         )
         val trusted = flight.master != null || com.yujian.ai.ui.recognition.v3.PageMatte.enabled
         val start = SaveMotion.fadeStart(source.box, size, trusted, source.membraneAlpha)
-        val end = SaveMotion.fadeStart(target.box, size, trusted, target.membraneAlpha)
+        val end = SaveMotion.arrivalFade(target, size, trusted, flight.key.home)
         val alpha = SaveMotion.opacity(p)
         if (alpha > 0f && flight.sourceReady.isCompleted) {
             val box = source.box

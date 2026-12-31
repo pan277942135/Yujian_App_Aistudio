@@ -932,10 +932,12 @@ fun FishRecordDetailScreen(
                             val edge = rememberEdge(original,browsePlan.takeIf { sourceSession != null })
                             val blend = if (activeTransition) CatchDetailTransitionTimings.panelBlend(tProgress) else 1f
                             LaunchedEffect(edge) { if (edge != null) mark051("edge:ready") }
-                            LaunchedEffect(measured, token051, detailDisplayPlan?.planId, surface != null, original) {
-                                val pose = measured ?: return@LaunchedEffect
+                            // Geometry is authoritative only after global positioning. Report it
+                            // in that callback so a measured source does not wait for composition.
+                            // Recheck when an unchanged layout receives a new plan or identity.
+                            fun publishTarget(pose: PhotoEndpoint) {
                                 if (surface != null && sourceSession != null && original != null &&
-                                    detailDisplayPlan != null && detailDisplayPlan.exifOrientation in 0..8 &&
+                                    transitionController?.session?.targetPose != pose && detailDisplayPlan != null && detailDisplayPlan.exifOrientation in 0..8 &&
                                     detailDisplayPlan.sourceCropRect.isFinite && !detailDisplayPlan.sourceCropRect.isEmpty &&
                                     detailDisplayPlan.imageDrawRect.overlaps(detailDisplayPlan.heroRect)) {
                                     mark051("target:measured")
@@ -943,6 +945,9 @@ fun FishRecordDetailScreen(
                                         targetRectPx = pose.box, targetCornerPx = pose.top, targetPose = pose,
                                         scope = scope, token = sourceSession.token, version = record.imageUrl)
                                 }
+                            }
+                            LaunchedEffect(measured, token051, detailDisplayPlan?.planId, surface != null, original) {
+                                measured?.let { publishTarget(it) }
                             }
                             LaunchedEffect(measured, directPhoto, plate != null) {
                                 val pose = measured ?: return@LaunchedEffect
@@ -1046,6 +1051,9 @@ fun FishRecordDetailScreen(
                                                 membraneAlpha = if (surface == null) 1f else 0f,
                                             )
                                             measured = pose
+                                            if (transitionController?.phase == CatchDetailTransitionPhase.PREPARE) {
+                                                publishTarget(pose)
+                                            }
                                             onDirectBox(pose)
                                         },
                                         onFirstPhotoDrawnWithVersion = { version ->
