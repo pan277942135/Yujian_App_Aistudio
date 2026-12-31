@@ -1264,6 +1264,9 @@ fun RecognitionResultScreen(
                 }
                 ResultSurface(
                     visual=owned?.visual,
+                    frontPhoto = if (!pendingState && !waiting && face.turn.value == 0f && !face.busy)
+                        heroImageBitmap.asAndroidBitmap() else null,
+                    frontOwner = realmOwner, frontMaster = resultMaster,
                     speciesName = selectedName,
                     onVisualField=resultTransfer?.let { it::field },
                     selection = clock,
@@ -1368,7 +1371,14 @@ fun RecognitionResultScreen(
                     active && !imeShown,heroRootRect,rootViewportRect,resolvedHeroPlan,::togglePond,
                     { if(active) showOriginalViewer=true }, resultFixed=pendingState,
                     onResultBack={ requestExit(PendingExitAction.BACK) })
-                if (!waiting && !selectorVisible && turnReady && !showOriginalViewer && !saveBusy) {
+                if (!waiting && !pendingState && face.turn.value == 0f && !face.busy && !selectorVisible && !showOriginalViewer) {
+                    com.yujian.ai.ui.recognition.v3.ResultControls04(
+                        modifier = Modifier.align(Alignment.TopCenter).rfRow(clock,1),
+                        top = safeInsets.top, enabled = active, turnReady = turnReady && !saveBusy,
+                        onBack = { requestExit(PendingExitAction.BACK) },
+                        onTurn = { if (mayTurn) togglePond() },
+                        onOriginal = { if (active) showOriginalViewer = true })
+                } else if (!waiting && !selectorVisible && turnReady && !showOriginalViewer && !saveBusy) {
                     TextButton(
                         enabled = mayTurn,
                         border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color(0xB8FFFFFF)),

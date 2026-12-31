@@ -30,7 +30,7 @@ private val rule = deep.copy(.20f)
 
 @Composable
 fun ImmersiveHeading(window: ImmersiveWindow, species: String, modifier: Modifier = Modifier,
-                     change: (() -> Unit)?, name: (@Composable (Modifier) -> Unit)? = null) {
+                     change: (() -> Unit)?, result04: Boolean = false, name: (@Composable (Modifier) -> Unit)? = null) {
     val a = window.anchors
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val u = maxWidth / 393
@@ -42,9 +42,10 @@ fun ImmersiveHeading(window: ImmersiveWindow, species: String, modifier: Modifie
             Box(Modifier.width(span).fillMaxHeight().drawBehind {
                 val w = this.size.width
                 val h = this.size.height
-                drawLine(Color(0xffffcb58), Offset(w*.38f,h*.99f),Offset(w*.94f,h*.88f),
+                val drop = if (result04) .105f else 0f
+                drawLine(Color(0xffffcb58), Offset(w*.38f,h*(.99f+drop)),Offset(w*.94f,h*(.88f+drop)),
                     h*.04f,StrokeCap.Round)
-                drawLine(Color(0xffffed94),Offset(w*.44f,h),Offset(w*.91f,h*.88f),h*.012f)
+                drawLine(Color(0xffffed94),Offset(w*.44f,h*(1+drop)),Offset(w*.91f,h*(.88f+drop)),h*.012f)
             }, contentAlignment = Alignment.CenterStart) {
                 if (name != null) name(Modifier.fillMaxSize())
                 else InkSpeciesTitle(species,size,topColor = Color.White,bottomColor = Color.White,maxWidthDp = span.value)
@@ -52,8 +53,21 @@ fun ImmersiveHeading(window: ImmersiveWindow, species: String, modifier: Modifie
             Canvas(Modifier.size(44.dp).offset(y = size*.14f)) {
                 val c = center
                 val d = minOf(8.dp.toPx(),this.size.width/5)
-                drawLine(Color.White,c+Offset(-d,d),c+Offset(d,-d),d*.42f)
-                drawLine(Color.White,c+Offset(-d*1.3f,d*1.3f),c+Offset(-d*.18f,d*1.3f),d*.18f)
+                if (result04) {
+                    val pen=Path().apply {
+                        moveTo(c.x-d*1.2f,c.y+d*1.2f)
+                        lineTo(c.x-d*.95f,c.y+d*.44f)
+                        lineTo(c.x+d*.6f,c.y-d*1.1f)
+                        lineTo(c.x+d*1.1f,c.y-d*.6f)
+                        lineTo(c.x-d*.44f,c.y+d*.95f)
+                        close()
+                    }
+                    drawPath(pen,Color.White,style=androidx.compose.ui.graphics.drawscope.Stroke(d*.17f))
+                    drawLine(Color.White,c+Offset(.3f*d,-.8f*d),c+Offset(.8f*d,-.3f*d),d*.14f)
+                } else {
+                    drawLine(Color.White,c+Offset(-d,d),c+Offset(d,-d),d*.42f)
+                    drawLine(Color.White,c+Offset(-d*1.3f,d*1.3f),c+Offset(-d*.18f,d*1.3f),d*.18f)
+                }
             }
         }
     }
@@ -80,7 +94,7 @@ fun ImmersiveFacts(fields: ResultFields, actions: ResultEdits?, modifier: Modifi
                    editMetric: ((Boolean) -> Unit)? = null, onFocus: () -> Unit = {},
                    metricModifier: Modifier = Modifier, factModifier: Modifier = Modifier,
                    placeModifier: Modifier = Modifier, timeModifier: Modifier = Modifier,
-                   onPlace: (() -> Unit)? = actions?.place, onTime: (() -> Unit)? = actions?.date) {
+                   onPlace: (() -> Unit)? = actions?.place, onTime: (() -> Unit)? = actions?.date, result04: Boolean = false) {
     val density = LocalDensity.current
     val measure = rememberTextMeasurer()
     val focus = LocalFocusManager.current
@@ -118,9 +132,13 @@ fun ImmersiveFacts(fields: ResultFields, actions: ResultEdits?, modifier: Modifi
                         LaunchedEffect(failed,fields.metricRequest,actions != null) {
                             if (failed && actions != null && editor != null) request.requestFocus()
                         }
-                        val type = fitted(number,if (value.isEmpty()) 26f else 45f,u*133,true)
+                        val empty04 = result04 && value.isEmpty()
+                        val type = fitted(number,if (empty04) 22f else if (value.isEmpty()) 26f else 45f,u*133,!empty04)
+                            .let { if (empty04) it.copy(fontWeight=FontWeight.Normal) else it }
                             .copy(color = if (failed) Color(0xff972916) else deep)
-                        val unitStyle = fitted(unit,22f,u*34,true)
+                        val unitStyle = if (empty04) fitted(unit,15f,u*32)
+                            .copy(fontWeight=FontWeight.Normal,color=deep.copy(alpha=.68f))
+                        else fitted(unit,22f,u*34,true)
                         val room = with(density) { measure.measure(number,type,softWrap = false).size.width.toDp() + 3.dp }
                         Column(Modifier.weight(1f).heightIn(min = u*76)
                             .clickable(enabled = actions != null || editMetric != null,onClickLabel = "编辑鱼体$title") {
@@ -145,6 +163,7 @@ fun ImmersiveFacts(fields: ResultFields, actions: ResultEdits?, modifier: Modifi
                                     keyboardActions = KeyboardActions(onNext = { weights[1].requestFocus() },
                                         onDone = { focus.clearFocus() }),
                                     decorationBox = { input -> Box { if (value.isEmpty()) Text(hint,style = type); input() } })
+                                if (result04) Spacer(Modifier.width(if (editor == null) u*5 else u*2))
                                 Text(unit,Modifier.alignByBaseline(),style = unitStyle)
                             }
                             Text(title,style = fitted(title,18f,u*120))
@@ -174,7 +193,7 @@ fun ImmersiveFacts(fields: ResultFields, actions: ResultEdits?, modifier: Modifi
                     val label = if (clock) "钓获时间" else "地点"
                     val text = if (clock) fields.time else ResultSurfaceInfoPolicy.locationDisplay(fields.place)
                     if (clock) Box(Modifier.width(1.dp).height(u*19).background(rule))
-                    Row(Modifier.weight(if (clock) 1.26f else 1f).heightIn(min = 48.dp)
+                    Row(Modifier.weight(if (clock) (if (result04) 1.15f else 1.26f) else 1f).heightIn(min = 48.dp)
                         .testTag(if (clock) "result-time" else "result-location")
                         .clickable(enabled = action != null,onClickLabel = "编辑$label") { action?.invoke() }
                         .drawBehind { if (clock) drawRect(Color(0xffffdf88).copy(.52f*sin(glow.value*PI.toFloat()).coerceIn(0f,1f))) }
@@ -182,7 +201,7 @@ fun ImmersiveFacts(fields: ResultFields, actions: ResultEdits?, modifier: Modifi
                         horizontalArrangement = Arrangement.Center) {
                         Canvas(Modifier.size(u*19).semantics { contentDescription = label }) {
                             val d = size.width
-                            val stroke = d*.073f
+                            val stroke = d*(if (result04) .062f else .073f)
                             val c = if (clock) center else Offset(d*.5f,d*.39f)
                             drawCircle(deep,d*(if (clock) .415f else .32f),c,style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
                             if (clock) {
@@ -195,8 +214,8 @@ fun ImmersiveFacts(fields: ResultFields, actions: ResultEdits?, modifier: Modifi
                         }
                         Spacer(Modifier.width(u*5))
                         Text(text,if (clock) timeModifier else placeModifier,
-                            style = fitted(if (clock) text else "四字地名示例",16f,u*(if (clock) 162 else 118)),
-                            maxLines = if (clock) 1 else 2,overflow = TextOverflow.Ellipsis)
+                            style = fitted(if (clock) text else "四字地名示例",if (result04 && !clock) 17f else 16f,u*(if (clock) 162 else 118)),
+                            maxLines = if (clock || result04) 1 else 2,overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -205,11 +224,12 @@ fun ImmersiveFacts(fields: ResultFields, actions: ResultEdits?, modifier: Modifi
 }
 
 @Composable
-fun GlassNote(modifier: Modifier = Modifier, action: (() -> Unit)?, voice: Boolean,
+fun GlassNote(modifier: Modifier = Modifier, action: (() -> Unit)?, voice: Boolean, result04: Boolean = false,
               content: @Composable RowScope.() -> Unit) {
-    Row(modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(15.dp))
-        .background(Color(0x52ffffff)).border(1.dp,Color(0xaaffffff),RoundedCornerShape(15.dp))
-        .padding(start = 12.dp),verticalAlignment = Alignment.CenterVertically) {
+    val shape = RoundedCornerShape(if (result04) 24.dp else 15.dp)
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape)
+        .background(Color(0x52ffffff)).border(1.dp,if (result04) Color(0xe5ffffff) else Color(0xaaffffff),shape)
+        .padding(start = if (result04) 18.dp else 12.dp,end = if (result04) 8.dp else 0.dp),verticalAlignment = Alignment.CenterVertically) {
         content()
         Canvas(Modifier.size(48.dp).clickable(enabled = action != null,
             onClickLabel = if (voice) "语音录入" else "编辑鱼获手记") { action?.invoke() }) {

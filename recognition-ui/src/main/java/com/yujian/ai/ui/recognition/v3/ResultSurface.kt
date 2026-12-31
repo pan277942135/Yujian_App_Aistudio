@@ -245,6 +245,9 @@ fun ResultSurface(
     onVisualField: ((FlowR2VisualField) -> Unit)? = null,
     speciesName: String = "",
     selectionTitle: (() -> androidx.compose.ui.layout.LayoutCoordinates?)? = null,
+    frontPhoto: android.graphics.Bitmap? = null,
+    frontOwner: ScanOwner? = null,
+    frontMaster: RealmMaster? = null,
 ) {
     val ink = Color(0xFF064950)
     val labelInk = Color(0xFF375D61)
@@ -263,6 +266,9 @@ fun ResultSurface(
     val layout = remember(fields.photoIdentity, fields.photoVersion, visual?.epoch) { FlowR2VisualLayout() }
     val frame = visual?.takeIf { it.matches(fields, LocalDensity.current.density) }
     val readOnly = actions == null && pending == null && hero == null
+    val front = fields.immersive && pending == null && !fixedPhoto && frontPhoto != null && pond?.presenting != true
+    // The pre-handoff form is measure-only for ink and shares the same field geometry.
+    val style04 = front || (readOnly && fields.immersive)
     val enabled = actions != null && !verifyOnly && frame?.overlayOwnsInk != true
     @Composable
     fun Modifier.field(id: String, track: Pair<Float, Float>? = null) =
@@ -271,7 +277,7 @@ fun ResultSurface(
     val t = FishScanHandoffTrack
 
     BoxWithConstraints(Modifier.fillMaxSize()
-        .then(if (fields.immersive && pending == null && !readOnly) Modifier.immersiveBasin() else Modifier)
+        .then(if (fields.immersive && pending == null && !readOnly && !front) Modifier.immersiveBasin() else Modifier)
         .onGloballyPositioned { layout.viewport = it }.field("viewport")
         .then(if (readOnly || frame?.overlayOwnsInk == true) Modifier.clearAndSetSemantics {} else Modifier)
     ) {
@@ -314,6 +320,8 @@ fun ResultSurface(
             }
         }
         val window = approved?.immersive
+        val sheet = rememberWater04(approved.takeIf { front },frontOwner,frontPhoto,frontMaster,stableHeight)
+        val unit04 = laneWidth/393
         val measureHolder = remember { object { var latestPlan: PhotoDisplayPlan? = null } }
         var lastReportedPlanId by remember { mutableStateOf<String?>(null) }
 
@@ -354,19 +362,21 @@ fun ResultSurface(
                 if (pending != null) {
                     Column(Modifier.fillMaxWidth().navigationBarsPadding().rfOutgoing(selection,false)) { pending() }
                 } else if (window != null) {
-                    Column(Modifier.fillMaxWidth().field("form").navigationBarsPadding()) {
+                    ResultForm04(Modifier.fillMaxWidth().field("form").navigationBarsPadding(),
+                        style04,stableHeight-navigation.getBottom(density),window.formTop) {
+                        Column(Modifier.fillMaxWidth()) {
                         ImmersiveFacts(fields,actions.takeIf { enabled },
                             onFocus = { edit(ResultEditor.METRICS) },
                             metricModifier = Modifier.editorBounds(ResultEditor.METRICS)
                                 .track(t.metrics,2).field("metrics",t.metrics),
                             factModifier = Modifier.track(t.location,3),
                             placeModifier = Modifier.field("place",t.location),
-                            timeModifier = Modifier.field("time",t.location))
+                            timeModifier = Modifier.field("time",t.location), result04 = style04)
                         if (locationPrompt != null) locationPrompt()
                         var noteActive by remember { mutableStateOf(false) }
-                        GlassNote(Modifier.padding(horizontal = laneWidth*.05f)
+                        GlassNote(Modifier.padding(horizontal = if (style04) unit04*14 else laneWidth*.05f)
                             .editorBounds(ResultEditor.NOTE).track(t.note,5).field("note",t.note),
-                            if (enabled) actions?.voice else null,true) {
+                            if (enabled) actions?.voice else null,true,result04 = style04) {
                             var story by rememberResultStory(fields)
                             BasicTextField(story,{ proposed ->
                                 val accepted = limitStoryEdit(story,proposed)
@@ -389,28 +399,32 @@ fun ResultSurface(
                         // Metric feedback lives in the row's IME anchor and uses the flexible gap.
                         val metricFeedback = fields.metricError != null && fields.error != null
                         RfBar(fields.error.takeUnless { metricFeedback },errorLabel,actions?.error)
+                        }
+                        Column(Modifier.fillMaxWidth()) {
+                        val metricFeedback = fields.metricError != null && fields.error != null
                         val gap = with(density) { stableHeight.toDp() } - laneWidth*(window.formTop/393f) -
                             (76*laneWidth.value/393f).dp - 48.dp - 48.dp - 114.dp
                         val spacing = gap.coerceIn(12.dp,82.dp)
-                        Spacer(Modifier.height(if (metricFeedback) (spacing - 24.dp).coerceAtLeast(0.dp) else spacing))
-                        Row(Modifier.padding(horizontal = laneWidth*.05f).fillMaxWidth().track(t.buttons,6),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (!style04) Spacer(Modifier.height(if (metricFeedback) (spacing - 24.dp).coerceAtLeast(0.dp) else spacing))
+                        Row(Modifier.padding(horizontal = if (style04) unit04*14 else laneWidth*.05f).fillMaxWidth().track(t.buttons,6),
+                            horizontalArrangement = Arrangement.spacedBy(if (style04) unit04*9 else 10.dp)) {
                             if (!verifyOnly) for (home in listOf(false,true)) {
                                 val saving = fields.savingHome == home
                                 val text = if (saving) rfTitle(6) else if (home) "保存鱼获" else "保存并补充"
                                 val shape = RoundedCornerShape(32.dp)
-                                Box(Modifier.weight(1f).heightIn(min = 56.dp)
+                                Box(Modifier.weight(1f).heightIn(min = if (style04) maxOf(48.dp,unit04*57) else 56.dp)
                                     .field(if (home) "save" else "save-more",t.buttons)
                                     .savePress(saving).clip(shape)
-                                    .background(if (home) Color(0xffffe595) else Color(0x55ffffff))
+                                    .then(if (style04) Modifier.resultButton04(home) else Modifier.background(if (home) Color(0xffffe595) else Color(0x55ffffff)))
                                     .border(1.dp,Color.White,shape).tap(text) { focus.clearFocus();actions?.save?.invoke(home) }
                                     .testTag(if (home) "result-save-home" else "result-save-more"),
                                     contentAlignment = Alignment.Center) {
-                                    Text(text,color = ink,fontSize = 18.sp,fontWeight = FontWeight.Bold)
+                                    Text(text,color = ink,fontSize = if (style04) (20*unit04.value).sp else 18.sp,fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(if (style04) 6.dp else 14.dp))
+                        }
                     }
                 } else
                     Column(
@@ -857,7 +871,7 @@ fun ResultSurface(
                         ) {
                             hero?.invoke(Modifier.fillMaxSize())
 
-                            if(pond?.presenting!=true) ResultHeader(fixedPhoto,
+                            if(pond?.presenting!=true && !style04) ResultHeader(fixedPhoto,
                                 if(fixedPhoto) (149 * stableWidthPx/density.density/393f).dp else (136*u).dp,
                                 Modifier.track(t.header), if (frame?.overlayOwnsInk == true) null else pendingBack ?: actions?.back)
                         }
@@ -865,11 +879,20 @@ fun ResultSurface(
                 }.map { it.measure(Constraints.fixed(subConstraints.maxWidth, heroHeightPx)) }
 
                 val formY = window?.let { (it.formTop*stableWidthPx/393f).roundToInt() } ?: heroHeightPx
+                val water = sheet?.let { optical ->
+                    subcompose("water04") {
+                        Box(Modifier.fillMaxSize().drawWithContent {
+                            optical.draw(drawContext.canvas.nativeCanvas)
+                            if (com.yujian.ai.recognition.ui.BuildConfig.DEBUG)
+                                android.util.Log.d("Result04","stable plan=${approved?.planId} mask=${optical.precise} t=${android.os.SystemClock.uptimeMillis()}")
+                        })
+                    }.single().measure(Constraints.fixed(subConstraints.maxWidth,stableHeight))
+                }
                 val headings = if (window == null) emptyList() else subcompose("heading") {
                     val layer = Modifier.fillMaxSize().graphicsLayer { alpha = FishScanHandoffTrack.ease(t.edit,h) }
                     ImmersiveHeading(window,speciesName,
-                        if (readOnly) layer else layer.immersiveWater(window, pond),
-                        if (enabled) actions?.species else null) { modifier ->
+                        if (readOnly || front) layer else layer.immersiveWater(window, pond),
+                        if (enabled) actions?.species else null, result04 = style04) { modifier ->
                         val slot = modifier.onGloballyPositioned { layout.title = it }.field("title")
                         name?.invoke(if (frame?.overlayOwnsInk == true) slot.drawWithContent {} else slot)
                     }
@@ -892,9 +915,22 @@ fun ResultSurface(
                         "scroll=${scroll.value} anchor=$anchor lift=$lift formY=$formY total=$totalHeightPx")
                 }
                 val extra = (overlap - navigation.getBottom(this)).coerceAtLeast(0)
+                // Keep the photo and the crest stationary. A lifted editor needs a legible
+                // backdrop of its own, including the extra row used for validation feedback.
+                val raised = if (front && lift > 0 && form != null) {
+                    val fade = 36.dp.roundToPx()
+                    subcompose("raisedForm04") {
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                            listOf(Color.Transparent, Color(0xf4b5f4f1), Color(0xffcdfaf7)),
+                            endY = fade * 2f)))
+                    }.single().measure(Constraints.fixed(subConstraints.maxWidth,form.height + fade))
+                } else null
                 layout(subConstraints.maxWidth, (totalHeightPx + extra - lift).coerceAtLeast(0)) {
-                    heroPlaceables.forEach { it.placeRelative(0, -lift) }
-                    headings.forEach { it.placeRelative(0,-lift) }
+                    val photoY = if (front) 0 else -lift
+                    heroPlaceables.forEach { it.placeRelative(0, photoY) }
+                    water?.placeRelative(0,0)
+                    if (raised == null) headings.forEach { it.placeRelative(0,photoY) }
+                    else raised.placeRelative(0, formY - lift - 36.dp.roundToPx())
                     formPlaceables.forEach { it.placeRelative(0, formY - lift) }
                 }
             }

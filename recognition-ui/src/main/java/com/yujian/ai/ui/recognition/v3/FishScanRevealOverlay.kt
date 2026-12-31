@@ -123,14 +123,18 @@ internal fun FishScanRevealOverlay(
         val view=original.stage.viewport
         resultHeroRect?.let { PageTransfer(it.width,it.height,view.width,view.height) }
     }
-    val returnPaint=remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) }
-    val edge = rememberEdge(photo.asAndroidBitmap(),targetPhotoPlan)
-    val waterGeometry = remember(targetPhotoPlan?.planId) {
-        targetPhotoPlan?.immersive?.let { window ->
-            val width = targetPhotoPlan.viewportWidthPx
-            WaterGeometry(window,androidx.compose.ui.geometry.Size(width,window.formTop*width/393f))
+    // Keep the outgoing card's matte unchanged. On return the immersed page extends to
+    // the bottom of the viewport. Its photo already has a separate curved optical edge.
+    val incomingPage = remember(original, targetPhotoPlan?.immersive != null, transfer) {
+        if (targetPhotoPlan?.immersive == null) transfer else {
+            val view = original.stage.viewport
+            PageTransfer(view.width, view.height, view.width, view.height)
         }
     }
+    val returnPaint=remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) }
+    val edge = rememberEdge(photo.asAndroidBitmap(),targetPhotoPlan)
+    val waterGeometry = rememberWater04(targetPhotoPlan,original.stage.owner,photo.asAndroidBitmap(),
+        wave?.master,original.stage.viewport.height.roundToInt())
     val inkCoat=remember(wave?.master,environment) {
         FlowInk.from(wave?.master?.background ?: environment?.asAndroidBitmap())
     }
@@ -428,13 +432,14 @@ internal fun FishScanRevealOverlay(
         }
         // Return through the very same page-space mask used by Result face A.
         val returnAlpha = returnAlphaForPhoto(realH)
-        if(returnAlpha>0f && transfer!=null) {
+        if(returnAlpha>0f && incomingPage!=null) {
             val native=drawContext.canvas.nativeCanvas
             val saved=native.saveLayerAlpha(stageCard.left,stageCard.top,stageCard.right,stageCard.bottom,
                 (255*returnAlpha).roundToInt())
             try {
                 native.translate(stageCard.left,stageCard.top)
-                transfer.draw(native,master,{targetPhotoPlan},{0f}) {
+                incomingPage.draw(native,if (targetPhotoPlan?.immersive == null) master else null,
+                    {targetPhotoPlan},{0f}) {
                     if (targetPhotoPlan?.immersive != null) {
                         drawImmersiveOriginal(native,photo.asAndroidBitmap(),targetPhotoPlan,edge)
                     } else native.drawBitmap(photo.asAndroidBitmap(),null,android.graphics.RectF(
@@ -712,9 +717,9 @@ internal fun FishScanRevealOverlay(
 
         if (waterGeometry != null && realH > 100f) {
             val canvas = drawContext.canvas.nativeCanvas
-            val layer = canvas.saveLayerAlpha(0f,0f,w,h,(255*R13.ease(100f,395f,realH)).toInt())
-            waterGeometry.draw(this)
-            canvas.restoreToCount(layer)
+            waterGeometry.draw(canvas,R13.ease(100f,395f,realH))
+            if (com.yujian.ai.recognition.ui.BuildConfig.DEBUG)
+                android.util.Log.d("Result04","transfer h=$realH plan=${targetPhotoPlan?.planId} mask=${waterGeometry.precise} t=${android.os.SystemClock.uptimeMillis()}")
         }
         // Both clocks feed one ink pass. Only a completed native draw can acknowledge the title.
         val showInk = if (local != null) local >= 4850f else frame.rScaledMs >= 100f
