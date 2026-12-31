@@ -68,6 +68,7 @@ class FishKnowledgeRepository(
     fun resolveAssetUrl(asset: String?): String? {
         val value = asset?.trim().orEmpty()
         if (value.isBlank()) return null
+        if (com.yujian.ai.network.MobileOrigin.enabled) return com.yujian.ai.network.MobileOrigin.resolve(baseUrl, value)
         if (value.startsWith("//")) return null
         if (value.startsWith("https://", ignoreCase = true) || value.startsWith("http://", ignoreCase = true)) return value
         if (Regex("^[A-Za-z][A-Za-z0-9+.-]*:").containsMatchIn(value)) return null
@@ -82,6 +83,7 @@ class FishKnowledgeRepository(
         val root = normalizeHttpBaseUrl(baseUrl)
             ?: throw IOException("Fish Knowledge API 未配置或地址格式无效")
         val connection = (URL(root + path).openConnection() as HttpURLConnection).apply {
+            com.yujian.ai.network.MobileOrigin.stamp(this)
             requestMethod = "GET"
             connectTimeout = 10_000
             readTimeout = 20_000

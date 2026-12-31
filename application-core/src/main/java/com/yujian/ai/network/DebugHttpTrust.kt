@@ -13,7 +13,7 @@ import javax.net.ssl.X509TrustManager
  */
 object DebugHttpTrust {
     fun installIfDebug() {
-        if (!BuildConfig.DEBUG) return
+        if (!BuildConfig.DEBUG || BuildConfig.MOBILE_BACKEND_SHA.isNotEmpty()) return
         val trustAll = object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
             override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {}

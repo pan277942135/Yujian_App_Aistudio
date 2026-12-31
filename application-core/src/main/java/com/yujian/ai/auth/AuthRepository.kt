@@ -20,6 +20,7 @@ data class AccountProfile(
     val username: String,
     val nickname: String,
     val avatarUrl: String?,
+    val profileVersion: Long? = null,
 )
 
 data class AiModelImprovementSettings(
@@ -55,6 +56,7 @@ class AuthRepository(
             username = profile.username,
             nickname = profile.nickname,
             avatarUrl = profile.avatarUrl,
+            profileVersion = profile.profileVersion,
         )
     }
 
@@ -68,12 +70,15 @@ class AuthRepository(
         profileFrom(response)
     }
 
-    suspend fun updateProfile(accessToken: String, nickname: String): AccountProfile = withContext(Dispatchers.IO) {
+    suspend fun updateProfile(accessToken: String, nickname: String, version: Long? = null): AccountProfile = withContext(Dispatchers.IO) {
+        val expected = version ?: if (com.yujian.ai.network.MobileOrigin.enabled) {
+            getProfile(accessToken).profileVersion ?: throw IOException("缺少资料版本，请重新登录")
+        } else null
         profileFrom(request(
             path = "/api/v1/me/profile",
             method = "PATCH",
             accessToken = accessToken,
-            body = JSONObject().put("nickname", nickname),
+            body = JSONObject().put("nickname", nickname).apply { expected?.let { put("profile_version", it) } },
         ))
     }
 
@@ -132,6 +137,7 @@ class AuthRepository(
         val filename = "avatar-${UUID.randomUUID()}.${if (mime == "image/png") "png" else if (mime == "image/webp") "webp" else "jpg"}"
         val boundary = "YuJian-${UUID.randomUUID()}"
         val connection = (URL(root + "/api/v1/me/avatar").openConnection() as HttpURLConnection).apply {
+            com.yujian.ai.network.MobileOrigin.stamp(this)
             requestMethod = "POST"
             instanceFollowRedirects = false
             connectTimeout = 12_000
@@ -168,6 +174,7 @@ class AuthRepository(
     ): JSONObject {
         val root = requireBaseUrl()
         val connection = (URL(root + path).openConnection() as HttpURLConnection).apply {
+            com.yujian.ai.network.MobileOrigin.stamp(this)
             requestMethod = method
             instanceFollowRedirects = false
             connectTimeout = 12_000
@@ -213,6 +220,7 @@ class AuthRepository(
             ?: throw IOException("用户响应缺少 ID"),
         username = response.optNonNullString("username").orEmpty(),
         nickname = response.optNonNullString("nickname").orEmpty(),
+        profileVersion = response.optLong("profile_version").takeIf { it > 0 },
         avatarUrl = (response.optNonNullString("avatar_url")
             ?: response.optNonNullString("avatar"))?.takeIf { path ->
                 val root = URL(requireBaseUrl())

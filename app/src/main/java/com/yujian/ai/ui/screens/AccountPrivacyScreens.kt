@@ -622,13 +622,21 @@ fun EditProfileScreen(
             error = null
             saved = false
             try {
+                var conflict = false
                 val outcome = saveProfileFields(
                     owner = profile.userId,
                     nickname = nicknameValidation.normalized.takeIf { nicknameChanged },
                     avatar = pending != null,
                     checkOnly = checkOnly,
                     current = { manager.matches(profile, generation) },
-                    sendNickname = { authRepository.updateProfile(profile.accessToken, nicknameValidation.normalized) },
+                    sendNickname = {
+                        try {
+                            authRepository.updateProfile(profile.accessToken, nicknameValidation.normalized, profile.profileVersion)
+                        } catch (e: com.yujian.ai.auth.ApiException) {
+                            conflict = e.statusCode == 409
+                            throw e
+                        }
+                    },
                     sendAvatar = { authRepository.updateAvatar(context, profile.accessToken, requireNotNull(pending)) },
                     read = { authRepository.getProfile(profile.accessToken) },
                     avatarMatches = { avatarReadback(context, profile.accessToken, requireNotNull(pending), it) },
@@ -638,6 +646,10 @@ fun EditProfileScreen(
                         updated != null
                     },
                 )
+                if (conflict) {
+                    error = "资料已在其他设备更新，请核对后重新保存。"
+                    return@launch
+                }
                 if (outcome.authExpired) {
                     interruptedDrafts[profile.userId] = nickname to selectedAvatarUri
                     android.widget.Toast.makeText(context, "请重新登录。", android.widget.Toast.LENGTH_SHORT).show()

@@ -1,0 +1,35 @@
+import groovy.json.JsonSlurper
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
+
+// A regular build never opts into the mobile gateway.
+def setting = { key -> providers.gradleProperty(key).orElse(providers.environmentVariable(key)).orNull }
+def origin = { key, fallback ->
+    def value = setting(key)?.trim()?.replaceFirst('/+$', '')
+    value && value ==~ /(?i)https?:\/\/.+/ ? value : fallback
+}
+def config = providers.gradleProperty("yujian.mobileConfig").orNull
+def sha = providers.gradleProperty("yujian.backendSha").orNull
+if (config != null || sha != null) {
+    if (!config || !(sha ==~ /[a-f0-9]{40}/)) throw new GradleException("R31_CONFIG_REQUIRED")
+    def f = file(config)
+    if (!f.isFile() || Files.isSymbolicLink(f.toPath()) || f.length() > 4096 ||
+            PosixFilePermissions.toString(Files.getPosixFilePermissions(f.toPath())) != 'rw-------') {
+        throw new GradleException("R31_CONFIG_PRIVATE_FILE_REQUIRED")
+    }
+    def data = new JsonSlurper().parseText(providers.fileContents(layout.file(providers.provider { f })).asText.get())
+    if (data.project != 'project-9ed80efd-dc7c-4960-b6b' || data.service != 'yujian-r31-mobile' ||
+            data.public_verified != true || data.backend_sha != sha ||
+            !(data.image_digest ==~ /sha256:[0-9a-f]{64}/) ||
+            !(data.revision ==~ /yujian-r31-mobile-[0-9]{5}-[a-z0-9]+/) ||
+            !(data.url ==~ /https:\/\/yujian-r31-mobile-[a-z0-9-]+(\.[a-z0-9-]+)*\.run\.app/) ||
+            ['YUJIAN_FEEDBACK_BASE_URL','YUJIAN_API_BASE_URL','YUJIAN_FISH_KNOWLEDGE_BASE_URL'].any {
+                setting(it) != null && setting(it) != data.url
+            } || setting("YUJIAN_FEEDBACK_INGEST_KEY")) throw new GradleException("R31_UNVERIFIED_OR_MIXED")
+    ext.mobileOrigins = [api:data.url, knowledge:data.url, feedback:data.url, ingest:'', sha:sha]
+} else {
+    def feedback = origin("YUJIAN_FEEDBACK_BASE_URL", "https://81.71.1.11")
+    ext.mobileOrigins = [api:origin("YUJIAN_API_BASE_URL", feedback),
+        knowledge:origin("YUJIAN_FISH_KNOWLEDGE_BASE_URL", feedback), feedback:feedback,
+        ingest:setting("YUJIAN_FEEDBACK_INGEST_KEY") ?: '', sha:'']
+}

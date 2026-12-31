@@ -8,6 +8,7 @@ data class UserSession(
     val username: String,
     val nickname: String,
     val avatarUrl: String? = null,
+    val profileVersion: Long? = null,
 )
 
 /** The app can be used before authentication; this is the resolved state. */
@@ -37,21 +38,29 @@ class UserSessionManager internal constructor(private val preferences: android.c
     fun updateProfile(expected: UserSession, generation: Long, request: Long,
                       profile: com.yujian.ai.auth.AccountProfile): UserSession? = synchronized(lock) {
         if (!matches(expected, generation) || request != profileRequest || profile.id != expected.userId) return null
-        val previous = current()?.avatarUrl
+        val latest = current() ?: return null
+        if ((latest.profileVersion ?: 0) > (profile.profileVersion ?: 0)) return null
+        val previous = latest.avatarUrl.takeIf { latest.profileVersion == profile.profileVersion }
         val avatar = if (previous?.substringBefore("#avatar-") == profile.avatarUrl) previous else profile.avatarUrl
         preferences.edit().putString(KEY_USERNAME, profile.username)
             .putString(KEY_NICKNAME, profile.nickname)
-            .putString(KEY_AVATAR_URL, avatar).apply()
+            .putString(KEY_AVATAR_URL, avatar)
+            .putLong(KEY_VERSION, profile.profileVersion ?: 0L).apply()
         current()
     }
 
     fun current(): UserSession? = synchronized(lock) {
+        val origin = preferences.getString(KEY_ORIGIN, null)
+        if (origin != null && origin != environment || origin == null && com.yujian.ai.network.MobileOrigin.enabled) {
+            if (preferences.contains(KEY_TOKEN)) clearCommitted()
+            return null
+        }
         val token = preferences.getString(KEY_TOKEN, null)?.takeIf(String::isNotBlank) ?: return null
         val userId = preferences.getString(KEY_USER_ID, null)?.takeIf(String::isNotBlank) ?: return null
         val username = preferences.getString(KEY_USERNAME, "") ?: ""
         val nickname = preferences.getString(KEY_NICKNAME, "") ?: ""
         val avatarUrl = preferences.getString(KEY_AVATAR_URL, null)
-        return UserSession(token, userId, username, nickname, avatarUrl)
+        return UserSession(token, userId, username, nickname, avatarUrl, preferences.getLong(KEY_VERSION, 0L).takeIf { it > 0 })
     }
 
     /** Monotonic counter incremented on every login/account switch/logout to fence stale callbacks. */
@@ -67,6 +76,8 @@ class UserSessionManager internal constructor(private val preferences: android.c
         synchronized(lock) {
             val nextGeneration = preferences.getLong(KEY_SESSION_GENERATION, 0L) + 1L
             preferences.edit()
+                .putString(KEY_ORIGIN, environment)
+                .putLong(KEY_VERSION, session.profileVersion ?: 0L)
                 .putString(KEY_TOKEN, session.accessToken)
                 .putString(KEY_USER_ID, session.userId)
                 .putString(KEY_USERNAME, session.username)
@@ -81,6 +92,8 @@ class UserSessionManager internal constructor(private val preferences: android.c
     fun saveCommitted(session: UserSession): Long = synchronized(lock) {
         val nextGeneration = preferences.getLong(KEY_SESSION_GENERATION, 0L) + 1L
         val committed = preferences.edit()
+            .putString(KEY_ORIGIN, environment)
+            .putLong(KEY_VERSION, session.profileVersion ?: 0L)
             .putString(KEY_TOKEN, session.accessToken)
             .putString(KEY_USER_ID, session.userId)
             .putString(KEY_USERNAME, session.username)
@@ -174,6 +187,7 @@ class UserSessionManager internal constructor(private val preferences: android.c
         synchronized(lock) {
             val nextGeneration = preferences.getLong(KEY_SESSION_GENERATION, 0L) + 1L
             preferences.edit()
+                .remove(KEY_VERSION).remove(KEY_ORIGIN)
                 .remove(KEY_TOKEN)
                 .remove(KEY_USER_ID)
                 .remove(KEY_USERNAME)
@@ -188,6 +202,7 @@ class UserSessionManager internal constructor(private val preferences: android.c
     fun clearCommitted(): Long = synchronized(lock) {
         val nextGeneration = preferences.getLong(KEY_SESSION_GENERATION, 0L) + 1L
         val committed = preferences.edit()
+            .remove(KEY_VERSION).remove(KEY_ORIGIN)
             .remove(KEY_TOKEN)
             .remove(KEY_USER_ID)
             .remove(KEY_USERNAME)
@@ -206,6 +221,9 @@ class UserSessionManager internal constructor(private val preferences: android.c
         val lock = Any()
         var profileRequest = 0L
         const val PREFERENCES = "yujian_user_session"
+        val environment get() = com.yujian.ai.network.MobileOrigin.environment
+        const val KEY_ORIGIN = "api_origin"
+        const val KEY_VERSION = "profile_version"
         const val KEY_TOKEN = "access_token"
         const val KEY_USER_ID = "user_id"
         const val KEY_USERNAME = "username"

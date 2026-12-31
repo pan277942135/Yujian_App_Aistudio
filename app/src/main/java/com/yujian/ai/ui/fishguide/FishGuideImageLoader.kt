@@ -484,14 +484,10 @@ class FishGuideImageLoader private constructor(
                     null
                 }
                 val connection = runCatching {
-                    (URL(url).openConnection() as HttpURLConnection).apply {
+                    com.yujian.ai.network.MobileOrigin.image(url).apply {
                         requestMethod = "GET"
                         connectTimeout = 8_000
                         readTimeout = 15_000
-                        instanceFollowRedirects = true
-                        if (!authToken.isNullOrBlank()) {
-                            setRequestProperty("Authorization", "Bearer $authToken")
-                        }
                         if (existingBytes != null) {
                             meta?.etag?.takeIf(String::isNotBlank)?.let { setRequestProperty("If-None-Match", it) }
                             meta?.lastModified?.takeIf(String::isNotBlank)?.let { setRequestProperty("If-Modified-Since", it) }

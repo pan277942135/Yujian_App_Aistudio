@@ -467,11 +467,9 @@ private fun loadBitmap(url: String, authToken: String?, orientEvidence: Boolean 
             url.startsWith("file://") -> File(requireNotNull(Uri.parse(url).path)).readBytes()
             url.startsWith("/") -> File(url).readBytes()
             else -> {
-                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                val connection = com.yujian.ai.network.MobileOrigin.image(url, authToken).apply {
                     connectTimeout = 8_000
                     readTimeout = 12_000
-                    instanceFollowRedirects = true
-                    authToken?.takeIf(String::isNotBlank)?.let { setRequestProperty("Authorization", "Bearer $it") }
                 }
                 try {
                     if (connection.responseCode !in 200..299) return null
@@ -489,11 +487,9 @@ private fun loadBitmap(url: String, authToken: String?, orientEvidence: Boolean 
     if (url.startsWith("/")) {
         return@runCatching BitmapFactory.decodeFile(File(url).absolutePath)
     }
-    val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+    val connection = com.yujian.ai.network.MobileOrigin.image(url, authToken).apply {
         connectTimeout = 8_000
         readTimeout = 12_000
-        instanceFollowRedirects = true
-        authToken?.takeIf(String::isNotBlank)?.let { setRequestProperty("Authorization", "Bearer $it") }
     }
     try {
         if (connection.responseCode !in 200..299) return null
@@ -520,11 +516,9 @@ private fun loadSampledOrientedBitmap(url: String, authToken: String?, targetWid
         url.startsWith("file://") -> File(requireNotNull(Uri.parse(url).path)).readBytes()
         url.startsWith("/") -> File(url).readBytes()
         else -> {
-            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            val connection = com.yujian.ai.network.MobileOrigin.image(url, authToken).apply {
                 connectTimeout = 8_000
                 readTimeout = 12_000
-                instanceFollowRedirects = true
-                authToken?.takeIf(String::isNotBlank)?.let { setRequestProperty("Authorization", "Bearer $it") }
             }
             try {
                 if (connection.responseCode !in 200..299) return null

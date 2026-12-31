@@ -246,12 +246,17 @@ class CatchRepository(
     }
 
     suspend fun listCatches(token: String, limit: Int = 100): List<RemoteCatch> = withContext(Dispatchers.IO) {
-        val response = jsonArray("/api/v1/catches?limit=${limit.coerceIn(1, 100)}", token)
-        (0 until response.length()).map {
-            val item = response.getJSONObject(it)
-            if (item.isNull("id") || item.optString("id").isBlank() ||
-                (item.isNull("species_id") && item.isNull("species_name"))) throw IOException("鱼获列表条目格式无效")
-            parseCatch(item)
+        val size = limit.coerceIn(1, 100)
+        val job = coroutineContext[kotlinx.coroutines.Job]
+        catchPages(size, RemoteCatch::id) { offset ->
+            if (job?.isActive == false) throw CancellationException()
+            val response = jsonArray("/api/v1/catches?limit=$size&offset=$offset", token)
+            (0 until response.length()).map {
+                val item = response.getJSONObject(it)
+                if (item.isNull("id") || (item.isNull("species_id") && item.isNull("species_name")))
+                    throw IOException("鱼获列表条目格式无效")
+                parseCatch(item)
+            }
         }
     }
 
@@ -299,6 +304,7 @@ class CatchRepository(
     }
 
     suspend fun createBsideJob(token: String, catchId: String): BsideGeneration = withContext(Dispatchers.IO) {
+        if (com.yujian.ai.network.MobileOrigin.enabled) throw ApiException(403, "当前服务暂不支持生成，已有照片可继续查看")
         parseBsideGeneration(json("POST", "/api/v1/catches/$catchId/bside", token, null))
     }
 
@@ -309,6 +315,7 @@ class CatchRepository(
     fun resolveUrl(path: String?): String? {
         val value = path?.trim().orEmpty()
         if (value.isBlank()) return null
+        if (com.yujian.ai.network.MobileOrigin.enabled) return com.yujian.ai.network.MobileOrigin.resolve(baseUrl, value)
         if (value.startsWith("https://") || value.startsWith("http://")) return value
         val root = baseUrl.trimEnd('/')
         return if (root.isBlank()) null else if (value.startsWith('/')) "$root$value" else "$root/$value"
@@ -427,6 +434,7 @@ class CatchRepository(
         val root = normalizeHttpBaseUrl(baseUrl)
             ?: throw IOException("用户服务未配置或地址格式无效")
         return (URL(root + path).openConnection() as HttpURLConnection).apply {
+            com.yujian.ai.network.MobileOrigin.stamp(this)
             instanceFollowRedirects = false
             requestMethod = method
             connectTimeout = 12_000

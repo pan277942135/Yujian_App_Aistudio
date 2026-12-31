@@ -22,7 +22,7 @@ internal fun apiFailure(status: Int, raw: String): ApiException {
         ?: json?.optJSONArray("detail")?.optJSONObject(0)?.optJSONArray("loc")?.optString(1)
             ?.takeIf { it in setOf("username","password","nickname") }
     val missing = status == 404 && (code == "CATCH_NOT_FOUND" ||
-        (code == null && detail?.lowercase() in setOf("catch not found", "鱼获不存在", "未找到鱼获")))
+        (code == null && detail?.lowercase() in setOf("catch not found", "鱼获不存在", "鱼获记录不存在", "未找到鱼获")))
     return ApiException(status, "请求失败 ($status)", code, field, missing)
 }
 

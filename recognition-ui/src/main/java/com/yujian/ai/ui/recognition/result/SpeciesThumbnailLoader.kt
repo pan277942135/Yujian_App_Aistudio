@@ -186,10 +186,9 @@ object SpeciesThumbnailLoader {
                 File(url).takeIf(File::exists)?.readBytes() ?: return null
             }
             else -> {
-                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                val connection = com.yujian.ai.network.MobileOrigin.image(url).apply {
                     connectTimeout = 6_000
                     readTimeout = 8_000
-                    instanceFollowRedirects = true
                 }
                 try {
                     if (connection.responseCode !in 200..299) return null

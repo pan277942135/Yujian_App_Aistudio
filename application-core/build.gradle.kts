@@ -5,21 +5,13 @@ plugins {
 fun quotedBuildConfig(value: String): String =
     "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-fun validHttpBaseUrl(value: String?): String? {
-    val trimmed = value?.trim()?.trimEnd('/').orEmpty()
-    return trimmed.takeIf {
-        it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
-    }
-}
+apply(from = rootProject.file("gradle/mobile-origin.gradle"))
+val origins = extra["mobileOrigins"] as Map<*, *>
+val userApiBaseUrl = origins["api"] as String
+val feedbackBaseUrl = origins["feedback"] as String
+val feedbackIngestKey = origins["ingest"] as String
+val knowledgeBaseUrl = origins["knowledge"] as String
 
-fun setting(name: String) = providers.gradleProperty(name)
-    .orElse(providers.environmentVariable(name)).orNull
-
-val defaultBackendBaseUrl = "https://81.71.1.11"
-val feedbackBaseUrl = validHttpBaseUrl(setting("YUJIAN_FEEDBACK_BASE_URL")) ?: defaultBackendBaseUrl
-val knowledgeBaseUrl = validHttpBaseUrl(setting("YUJIAN_FISH_KNOWLEDGE_BASE_URL")) ?: feedbackBaseUrl
-val userApiBaseUrl = validHttpBaseUrl(setting("YUJIAN_API_BASE_URL")) ?: feedbackBaseUrl
-val feedbackIngestKey = setting("YUJIAN_FEEDBACK_INGEST_KEY").orEmpty()
 // P1-02 A/B: single source of truth for the ORT artifact version. The same value is stamped
 // into BuildConfig so the runtime can compare the version it actually loaded against the one
 // this build declared, instead of relying on a hand-edited Kotlin constant.
@@ -37,6 +29,7 @@ android {
         minSdk = 24
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SOURCE_REVISION", quotedBuildConfig(sourceRevision.get()))
+        buildConfigField("String", "MOBILE_BACKEND_SHA", quotedBuildConfig(origins["sha"] as String))
         buildConfigField("String", "FEEDBACK_BASE_URL", quotedBuildConfig(feedbackBaseUrl))
         buildConfigField("String", "FEEDBACK_INGEST_KEY", quotedBuildConfig(feedbackIngestKey))
         buildConfigField("String", "FISH_KNOWLEDGE_BASE_URL", quotedBuildConfig(knowledgeBaseUrl))

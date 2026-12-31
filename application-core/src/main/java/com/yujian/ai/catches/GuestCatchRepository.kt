@@ -3,6 +3,7 @@ package com.yujian.ai.catches
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -267,7 +268,17 @@ class GuestCatchRepository internal constructor(
         account: String, readOnly: Boolean, current: () -> Boolean, api: GuestSyncApi,
         overlay: (RemoteCatch) -> RemoteCatch = { it },
         attach: (RemoteCatch, RemoteCatch) -> Unit = { _, _ -> },
+    ): GuestSyncResult = syncLock.withLock {
+        reconcileLocked(account, readOnly, current, api, overlay, attach)
+    }
+
+    private suspend fun reconcileLocked(
+        account: String, readOnly: Boolean, current: () -> Boolean, api: GuestSyncApi,
+        overlay: (RemoteCatch) -> RemoteCatch, attach: (RemoteCatch, RemoteCatch) -> Unit,
     ): GuestSyncResult = withContext(Dispatchers.IO) {
+        val origin = com.yujian.ai.network.MobileOrigin.environment
+        fun matchesOrigin(row: JSONObject) = if (row.has("origin")) row.optString("origin") == origin
+            else !com.yujian.ai.network.MobileOrigin.enabled
         val job = coroutineContext[kotlinx.coroutines.Job]!!
         fun fence() {
             if (!job.isActive || !current()) throw kotlinx.coroutines.CancellationException()
@@ -304,13 +315,14 @@ class GuestCatchRepository internal constructor(
                     val id = item.getString("id")
                     val old = book.optJSONObject(id)
                     if (old != null) {
-                        if (old.getString("source") != owner || old.getString("account") != account) return@filter false
+                        if (!matchesOrigin(old) || old.getString("source") != owner || old.getString("account") != account) return@filter false
                         if (old.optString("stage") == SyncStage.DONE.name) {
                             confirmed++
                             return@filter false
                         }
                     } else {
-                        val row = JSONObject().put("source", owner).put("account", account)
+                        if (book.has(id) && com.yujian.ai.network.MobileOrigin.enabled) return@filter false
+                        val row = JSONObject().put("origin", origin).put("source", owner).put("account", account)
                             .put("id", id).put("stage", SyncStage.CLAIM.name)
                         if (book.has(id)) row.put("legacy", book.getString(id))
                         book.put(id, row)
@@ -323,7 +335,21 @@ class GuestCatchRepository internal constructor(
             if (pending.isEmpty()) return@withContext GuestSyncResult()
             stage = SyncStage.CAPABILITY
             fence()
-            api.capabilities()
+            suspend fun <T> retryRead(block: suspend () -> T): T {
+                repeat(2) { n ->
+                    fence()
+                    try {
+                        return block()
+                    } catch (e: IOException) {
+                        val code = (e as? com.yujian.ai.auth.ApiException)?.statusCode
+                        if (code != null && code !in setOf(408, 502, 503, 504)) throw e
+                        kotlinx.coroutines.delay(350L shl n)
+                    }
+                }
+                fence()
+                return block()
+            }
+            retryRead { api.capabilities() }
             fence()
             for (item in pending) {
                 val id = item.getString("id")
@@ -332,7 +358,7 @@ class GuestCatchRepository internal constructor(
                     fence()
                     val book = journal()
                     val row = book.getJSONObject(id)
-                    check(row.getString("source") == owner && row.getString("account") == account)
+                    check(matchesOrigin(row) && row.getString("source") == owner && row.getString("account") == account)
                     check(row.optString("stage") != SyncStage.DONE.name)
                     change(row)
                     row.put("stage", next.name)
@@ -349,7 +375,7 @@ class GuestCatchRepository internal constructor(
                 val record = overlay(original)
                 mark(SyncStage.LOOKUP)
                 val known = row.optString("remote").ifBlank { row.optString("legacy") }
-                val found = api.lookup(id)
+                val found = retryRead { api.lookup(id) }
                 fence()
                 // Legacy mappings have no owner. Confirm both identities or leave them untouched.
                 if (known.isNotBlank()) check(found?.id == known)
@@ -372,11 +398,11 @@ class GuestCatchRepository internal constructor(
                 fence()
                 check(guestMigrationMatches(record, saved))
                 mark(SyncStage.DETAIL) { it.put("remote", saved.id) }
-                val reread = api.detail(saved.id)
+                val reread = retryRead { api.detail(saved.id) }
                 fence()
                 check(reread.id == saved.id && guestMigrationMatches(record, reread))
                 mark(SyncStage.MEDIA)
-                api.media(reread)
+                retryRead { api.media(reread) }
                 mark(SyncStage.ATTACHMENTS)
                 check(overlay(original) == record)
                 fence()
@@ -464,6 +490,7 @@ class GuestCatchRepository internal constructor(
     private fun nowIso(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date())
 
     private companion object {
+        val syncLock = kotlinx.coroutines.sync.Mutex()
         const val PREFERENCES = "yujian_guest_archive"
         const val KEY_RECORDS = "records"
         const val KEY_MIGRATIONS = "record_migrations"

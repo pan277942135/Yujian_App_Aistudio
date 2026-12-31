@@ -1,0 +1,45 @@
+name: R31 verified configuration
+on:
+  workflow_dispatch:
+    inputs:
+      backend_sha:
+        required: true
+        type: string
+      origin:
+        required: true
+        type: string
+      android_sha:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.ref == 'refs/heads/main' && github.sha == inputs.android_sha
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Require verified deployment receipt for this origin and backend commit
+        env:
+          PROOF: ${{ secrets.YUJIAN_R31_MOBILE_JSON }}
+          REV: ${{ inputs.backend_sha }}
+          ORIGIN: ${{ inputs.origin }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          umask 077
+          f=$(mktemp)
+          trap 'rm -f "$f"' EXIT
+          test -n "$PROOF"
+          printf '%s' "$PROOF" >"$f"
+          unset PROOF
+          jq -e --arg rev "$REV" --arg url "$ORIGIN" '.backend_sha==$rev and .url==$url and .public_verified==true' "$f" >/dev/null
+          ./gradlew --max-workers=2 -Pyujian.mobileConfig="$f" -Pyujian.backendSha="$REV" \
+            :application-core:testDebugUnitTest --tests '*MobileR31Test' :app:generateDebugBuildConfig

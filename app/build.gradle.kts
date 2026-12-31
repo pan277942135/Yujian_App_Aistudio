@@ -63,28 +63,12 @@ if (v101Qa) {
 }
 
 fun quotedBuildConfig(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-fun validHttpBaseUrl(value: String?): String? {
-    val trimmed = value?.trim()?.trimEnd('/').orEmpty()
-    return trimmed.takeIf {
-        it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
-    }
-}
-
-val defaultBackendBaseUrl = "https://81.71.1.11"
-val feedbackBaseUrl = validHttpBaseUrl(
-    providers.gradleProperty("YUJIAN_FEEDBACK_BASE_URL")
-        .orElse(providers.environmentVariable("YUJIAN_FEEDBACK_BASE_URL")).orNull,
-) ?: defaultBackendBaseUrl
-val fishKnowledgeBaseUrl = validHttpBaseUrl(
-    providers.gradleProperty("YUJIAN_FISH_KNOWLEDGE_BASE_URL")
-        .orElse(providers.environmentVariable("YUJIAN_FISH_KNOWLEDGE_BASE_URL")).orNull,
-) ?: feedbackBaseUrl
-val userApiBaseUrl = validHttpBaseUrl(
-    providers.gradleProperty("YUJIAN_API_BASE_URL")
-        .orElse(providers.environmentVariable("YUJIAN_API_BASE_URL")).orNull,
-) ?: feedbackBaseUrl
-val feedbackIngestKey = providers.gradleProperty("YUJIAN_FEEDBACK_INGEST_KEY")
-    .orElse(providers.environmentVariable("YUJIAN_FEEDBACK_INGEST_KEY")).orElse("").get()
+apply(from = rootProject.file("gradle/mobile-origin.gradle"))
+val origins = extra["mobileOrigins"] as Map<*, *>
+val userApiBaseUrl = origins["api"] as String
+val feedbackBaseUrl = origins["feedback"] as String
+val feedbackIngestKey = origins["ingest"] as String
+val fishKnowledgeBaseUrl = origins["knowledge"] as String
 
 // Acceptance ABI trimming is opt-in: `-PyujianAcceptanceAbi=arm64-v8a` (or
 // YUJIAN_ACCEPTANCE_ABI=arm64-v8a). Empty means "package every ABI the dependencies ship",
@@ -169,6 +153,7 @@ android {
                 abiFilters.addAll(acceptanceAbiFilters)
             }
         }
+        buildConfigField("String", "MOBILE_BACKEND_SHA", quotedBuildConfig(origins["sha"] as String))
         buildConfigField("String", "FEEDBACK_BASE_URL", quotedBuildConfig(feedbackBaseUrl))
         buildConfigField("String", "FEEDBACK_INGEST_KEY", quotedBuildConfig(feedbackIngestKey))
         buildConfigField("String", "FISH_KNOWLEDGE_BASE_URL", quotedBuildConfig(fishKnowledgeBaseUrl))

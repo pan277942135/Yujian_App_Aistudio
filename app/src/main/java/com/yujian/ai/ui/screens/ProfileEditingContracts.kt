@@ -112,6 +112,7 @@ internal suspend fun saveProfileFields(
     var uncertain = false
     var nickAccepted = checkOnly
     var avatarAccepted = checkOnly
+    var conflict = false
     fun fence() { if (!current()) throw kotlinx.coroutines.CancellationException() }
     suspend fun write(action: suspend () -> com.yujian.ai.auth.AccountProfile): Boolean {
         fence()
@@ -125,17 +126,18 @@ internal suspend fun saveProfileFields(
         } catch (error: Exception) {
             val status = (error as? com.yujian.ai.auth.ApiException)?.statusCode
             expired = status == 401
+            conflict = status == 409
             // A missing receipt needs a read before the client may issue another write.
             status == null && error !is IllegalArgumentException || status == 408 || (status ?: 0) >= 500
         }
     }
     if (!checkOnly) {
         if (nickname != null) nickAccepted = write(sendNickname)
-        if (avatar && !expired) avatarAccepted = write(sendAvatar)
+        if (avatar && !expired && !conflict) avatarAccepted = write(sendAvatar)
     }
     var nickSaved = false
     var avatarSaved = false
-    if (!expired && (nickAccepted || avatarAccepted)) {
+    if (!expired && (conflict || nickAccepted || avatarAccepted)) {
         try {
             fence()
             val actual = read()
