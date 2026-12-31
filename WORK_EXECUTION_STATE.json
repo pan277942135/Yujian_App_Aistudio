@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "0344897118227fc54eb803655b390af76a936706",
-  "checkpoint_updated_at": "2026-12-31T09:18:58Z",
+  "source_sha": "03c9224fe25b66d22973f75a4ca0a5b73114842a",
+  "checkpoint_updated_at": "2026-12-31T09:26:02Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "0344897118227fc54eb803655b390af76a936706",
+    "exact_head": "03c9224fe25b66d22973f75a4ca0a5b73114842a",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,14 @@
     }
   ],
   "evidence": {
+    "BACKEND_GCP_R31_LEGACY": {
+      "revision": "03c9224fe25b66d22973f75a4ca0a5b73114842a",
+      "release": false,
+      "base": "7b5bca49a13e291cf90ddaf2d8147511887dd0de",
+      "gateway": "8b8024006de040be822470f2534226e2485a0ba2",
+      "decision": "PUBLIC_BLOCKED",
+      "private_api36": "20 species, regression exposed 97 legacy bindings without version IDs. Require exact slot and record matching. No production switch."
+    },
     "BACKEND_GCP_R31": {
       "revision": "0344897118227fc54eb803655b390af76a936706",
       "release": false,
