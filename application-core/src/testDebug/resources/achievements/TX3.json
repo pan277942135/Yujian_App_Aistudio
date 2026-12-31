@@ -1,0 +1,107 @@
+{
+  "card": "T04",
+  "catch_id": "b9a816b3-3c90-4116-a7d2-6aa9f91f9795",
+  "commit_seq": 5,
+  "computed_seq": 5,
+  "epoch": "92876667-b205-45fb-a9a0-f39d2e17707a",
+  "events": [
+    {
+      "asset_key": "yj_badge_a02_topmouth_culter",
+      "catch_id": "b9a816b3-3c90-4116-a7d2-6aa9f91f9795",
+      "code": "A02",
+      "details": {},
+      "event_id": "dfa06d2fe0ebcd1deedd4de831284fd7070402df1b3fc7bf017d0ef7f9405a77",
+      "family": "A02",
+      "group_id": "e2e8c52a-16a3-46c8-96c5-e39f67d8f6a3",
+      "id": "dfa06d2fe0ebcd1deedd4de831284fd7070402df1b3fc7bf017d0ef7f9405a77",
+      "occurrence": "once",
+      "refs": [
+        "b9a816b3-3c90-4116-a7d2-6aa9f91f9795"
+      ],
+      "revision": 1,
+      "scope": "topmouth_culter",
+      "slot": "A02/topmouth_culter",
+      "sources": [
+        1
+      ],
+      "state": "ACTIVE",
+      "tier": null,
+      "type": "event",
+      "variant": "topmouth_culter",
+      "work": null
+    },
+    {
+      "asset_key": "yj_badge_a05",
+      "catch_id": "b9a816b3-3c90-4116-a7d2-6aa9f91f9795",
+      "code": "A05",
+      "details": {},
+      "event_id": "9d6ddc6f5ef29cc1bdc86858970d0394f0cd4eacc2a6640676e5083e88156c4d",
+      "family": "A05",
+      "group_id": "e2e8c52a-16a3-46c8-96c5-e39f67d8f6a3",
+      "id": "9d6ddc6f5ef29cc1bdc86858970d0394f0cd4eacc2a6640676e5083e88156c4d",
+      "occurrence": "once",
+      "refs": [
+        "58eb9488-d5b5-48a0-8456-dbbaed9810e8",
+        "0dfe1948-c0e2-4aea-a948-07b067e555ed",
+        "3a730792-de7f-4d42-82ff-c8774661c49d",
+        "d712b6a8-cd1f-4f19-afce-0f567c5fc393",
+        "b9a816b3-3c90-4116-a7d2-6aa9f91f9795"
+      ],
+      "revision": 1,
+      "scope": 5,
+      "slot": "A05",
+      "sources": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "state": "ACTIVE",
+      "tier": null,
+      "type": "event",
+      "variant": null,
+      "work": "growth/A05"
+    },
+    {
+      "asset_key": "yj_badge_t04",
+      "catch_id": "b9a816b3-3c90-4116-a7d2-6aa9f91f9795",
+      "code": "T04",
+      "details": {},
+      "event_id": "a05f1483a70bf0158800ca2d577cea392d8fc15481cc67f1776675f08ce6a3d4",
+      "family": "T04",
+      "group_id": "e2e8c52a-16a3-46c8-96c5-e39f67d8f6a3",
+      "id": "a05f1483a70bf0158800ca2d577cea392d8fc15481cc67f1776675f08ce6a3d4",
+      "occurrence": "once",
+      "refs": [
+        "58eb9488-d5b5-48a0-8456-dbbaed9810e8",
+        "b9a816b3-3c90-4116-a7d2-6aa9f91f9795"
+      ],
+      "revision": 1,
+      "scope": "T04",
+      "slot": "T04",
+      "sources": [
+        1,
+        1
+      ],
+      "state": "ACTIVE",
+      "tier": null,
+      "type": "event",
+      "variant": null,
+      "work": "theme/T04"
+    }
+  ],
+  "generation": "65200609-a68c-4fbe-a549-187ab6020c1c",
+  "group_id": "e2e8c52a-16a3-46c8-96c5-e39f67d8f6a3",
+  "head_seq": 5,
+  "highest": {},
+  "mode": "LIVE",
+  "primary": "T04",
+  "representative_changed": false,
+  "rules": "AC-V1.0-R2.2",
+  "state": "READY",
+  "summary": [
+    "A05",
+    "A02"
+  ]
+}

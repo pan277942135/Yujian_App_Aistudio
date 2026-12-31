@@ -1,0 +1,151 @@
+{
+  "card": "E08",
+  "catch_id": "d718c1ef-cbc0-41aa-8731-28e2b5b9e45d",
+  "commit_seq": 7,
+  "computed_seq": 7,
+  "epoch": "c4dc9a72-e775-4d1e-a4d1-aab453b97a27",
+  "events": [
+    {
+      "asset_key": "yj_badge_a02_grass_carp",
+      "catch_id": "d718c1ef-cbc0-41aa-8731-28e2b5b9e45d",
+      "code": "A02",
+      "details": {},
+      "event_id": "7d972916054e239a02712466f091c168e0d57003a6059b4861ca4eadd55e2237",
+      "family": "A02",
+      "group_id": "811921bb-f1d9-4410-810c-8d899f2e2ac1",
+      "id": "7d972916054e239a02712466f091c168e0d57003a6059b4861ca4eadd55e2237",
+      "occurrence": "once",
+      "refs": [
+        "d718c1ef-cbc0-41aa-8731-28e2b5b9e45d"
+      ],
+      "revision": 1,
+      "scope": "grass_carp",
+      "slot": "A02/grass_carp",
+      "sources": [
+        1
+      ],
+      "state": "ACTIVE",
+      "tier": null,
+      "type": "event",
+      "variant": "grass_carp",
+      "work": null
+    },
+    {
+      "asset_key": "yj_badge_t01",
+      "catch_id": "d718c1ef-cbc0-41aa-8731-28e2b5b9e45d",
+      "code": "T01",
+      "details": {},
+      "event_id": "b37732a10a893a755af51381964755014503f18821057dce2313b4a3fac18d95",
+      "family": "T01",
+      "group_id": "811921bb-f1d9-4410-810c-8d899f2e2ac1",
+      "id": "b37732a10a893a755af51381964755014503f18821057dce2313b4a3fac18d95",
+      "occurrence": "once",
+      "refs": [
+        "648c9dde-4f5d-4dc6-a7bb-8ec19f107547",
+        "44f7730c-a067-413e-88d9-1003a2ca3492",
+        "cc89f122-3a9c-4920-932f-d996324312e8",
+        "d718c1ef-cbc0-41aa-8731-28e2b5b9e45d"
+      ],
+      "revision": 1,
+      "scope": "T01",
+      "slot": "T01",
+      "sources": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "state": "ACTIVE",
+      "tier": null,
+      "type": "event",
+      "variant": null,
+      "work": "theme/T01"
+    },
+    {
+      "asset_key": "yj_badge_t08",
+      "catch_id": "d718c1ef-cbc0-41aa-8731-28e2b5b9e45d",
+      "code": "T08",
+      "details": {},
+      "event_id": "a1a34e1c10cf83b31f9f22d216a0a451500acf2893aaef6da205ced0dc820521",
+      "family": "T08",
+      "group_id": "811921bb-f1d9-4410-810c-8d899f2e2ac1",
+      "id": "a1a34e1c10cf83b31f9f22d216a0a451500acf2893aaef6da205ced0dc820521",
+      "occurrence": "once",
+      "refs": [
+        "adc3df15-58cf-4880-a3e4-eecb64d61aba",
+        "88d88e3c-94ef-4ce4-bf1a-28502c158373",
+        "aca03ed2-7fa0-41ed-bf37-ef66da39e94a",
+        "d718c1ef-cbc0-41aa-8731-28e2b5b9e45d"
+      ],
+      "revision": 1,
+      "scope": "T08",
+      "slot": "T08",
+      "sources": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "state": "ACTIVE",
+      "tier": null,
+      "type": "event",
+      "variant": null,
+      "work": "theme/T08"
+    },
+    {
+      "asset_key": "yj_badge_e08",
+      "catch_id": "d718c1ef-cbc0-41aa-8731-28e2b5b9e45d",
+      "code": "E08",
+      "details": {
+        "themes": [
+          "T01",
+          "T08"
+        ]
+      },
+      "event_id": "b604a9b062add44673a971e6adff6c367b6fcb7745966c0e042a12152f72fec3",
+      "family": "E08",
+      "group_id": "811921bb-f1d9-4410-810c-8d899f2e2ac1",
+      "id": "b604a9b062add44673a971e6adff6c367b6fcb7745966c0e042a12152f72fec3",
+      "occurrence": "d718c1ef-cbc0-41aa-8731-28e2b5b9e45d",
+      "refs": [
+        "44f7730c-a067-413e-88d9-1003a2ca3492",
+        "648c9dde-4f5d-4dc6-a7bb-8ec19f107547",
+        "88d88e3c-94ef-4ce4-bf1a-28502c158373",
+        "aca03ed2-7fa0-41ed-bf37-ef66da39e94a",
+        "adc3df15-58cf-4880-a3e4-eecb64d61aba",
+        "cc89f122-3a9c-4920-932f-d996324312e8",
+        "d718c1ef-cbc0-41aa-8731-28e2b5b9e45d"
+      ],
+      "revision": 1,
+      "scope": "E08",
+      "slot": "E08",
+      "sources": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "state": "ACTIVE",
+      "tier": null,
+      "type": "event",
+      "variant": null,
+      "work": null
+    }
+  ],
+  "generation": "c06b00a8-364a-4cb1-b71e-92f561d358fa",
+  "group_id": "811921bb-f1d9-4410-810c-8d899f2e2ac1",
+  "head_seq": 7,
+  "highest": {},
+  "mode": "LIVE",
+  "primary": "E08",
+  "representative_changed": false,
+  "rules": "AC-V1.0-R2.2",
+  "state": "READY",
+  "summary": [
+    "T01",
+    "T08"
+  ]
+}

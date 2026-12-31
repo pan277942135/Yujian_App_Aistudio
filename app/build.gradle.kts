@@ -357,3 +357,22 @@ dependencies {
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
 }
+
+// Generate only the pinned local badge catalog. No docs directory in APK assets.
+val badgeSource = rootProject.layout.projectDirectory.dir("docs/achievements/AC_DEV_01_02")
+val badgeGenerator = rootProject.layout.projectDirectory.file("scripts/generate_badges.py")
+for (variant in listOf("debug", "release")) {
+    val suffix = variant.replaceFirstChar { it.uppercase() }
+    val destination = layout.buildDirectory.dir("generated/badges/$variant/assets")
+    val generate = tasks.register<Exec>("generate${suffix}Badges") {
+        inputs.file(badgeGenerator)
+        inputs.files(badgeSource.file("AC_V1.zip"), badgeSource.file("R22_96.zip"))
+        inputs.files((0..16).map { badgeSource.file("R22_512.zip.part-" + it.toString().padStart(2, '0')) })
+        inputs.property("variant", variant)
+        outputs.dir(destination)
+        outputs.cacheIf { true }
+        commandLine("python3", "-I", badgeGenerator.asFile, badgeSource.asFile, destination.get().asFile, variant)
+    }
+    android.sourceSets.getByName(variant).assets.srcDir(destination)
+    tasks.matching { it.name == "pre${suffix}Build" }.configureEach { dependsOn(generate) }
+}
