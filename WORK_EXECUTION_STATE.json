@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "03c9224fe25b66d22973f75a4ca0a5b73114842a",
-  "checkpoint_updated_at": "2026-12-31T09:26:02Z",
+  "source_sha": "491e81fb4c7cdee6ca46cdd38172604ef178f352",
+  "checkpoint_updated_at": "2026-12-31T10:19:55Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "03c9224fe25b66d22973f75a4ca0a5b73114842a",
+    "exact_head": "491e81fb4c7cdee6ca46cdd38172604ef178f352",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,18 @@
     }
   ],
   "evidence": {
+    "HOME_REALM_R3_C2": {
+      "revision": "491e81fb4c7cdee6ca46cdd38172604ef178f352",
+      "release": false,
+      "base": "e6797bf891fb37ad20ccdae6d40a95fb2a8bb6b1",
+      "qa": "95e7b648b8ea3212fc8bb9738e9dfe62aca5949b",
+      "report": "harness/reports/HOME_REALM_R3/REPORT.md",
+      "rounds": 2,
+      "decision": "FIX_SCOPE",
+      "verdict": "PASS 0 / FAIL 7 / BLOCKED 26 / NOT_RUN 5",
+      "apk_sha256": "79a7d7b1f16754bf429d81a183acd1b713e2236fc5a9dd9b403206511d879c3e",
+      "visual_pass": false
+    },
     "BACKEND_GCP_R31_LEGACY": {
       "revision": "03c9224fe25b66d22973f75a4ca0a5b73114842a",
       "release": false,
