@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "d17c2eabc867b28ce47c5341e12af533c44e078d",
-  "checkpoint_updated_at": "2026-12-31T08:57:12Z",
+  "source_sha": "238da087baa68387d6579cce021e90c4029e0819",
+  "checkpoint_updated_at": "2026-12-31T08:59:34Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "d17c2eabc867b28ce47c5341e12af533c44e078d",
+    "exact_head": "238da087baa68387d6579cce021e90c4029e0819",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,14 @@
     }
   ],
   "evidence": {
+    "HOME_REALM_R21_IMPORTS": {
+      "revision": "238da087baa68387d6579cce021e90c4029e0819",
+      "release": false,
+      "trigger": "52931014994 attempt 2",
+      "fix": "replace three wildcard imports only",
+      "proof": "verify_android_module_boundaries.py",
+      "rounds_added": 0
+    },
     "LOCATION_FIX_07": {
       "revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
       "release": false,
