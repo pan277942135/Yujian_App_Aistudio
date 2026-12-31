@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "e736b5aefad427a410ec213b96169b3569256c98",
-  "checkpoint_updated_at": "2026-12-31T18:09:52Z",
+  "source_sha": "4f502fdbede0e5ec0a43e3019692b64308208e2e",
+  "checkpoint_updated_at": "2026-12-31T22:55:22Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "e736b5aefad427a410ec213b96169b3569256c98",
+    "exact_head": "4f502fdbede0e5ec0a43e3019692b64308208e2e",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,16 @@
     }
   ],
   "evidence": {
+    "MAIN_CLOSURE_09_R032": {
+      "revision": "4f502fdbede0e5ec0a43e3019692b64308208e2e",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_09/R032.md",
+      "tested_source": "6959d4ee2209f0a66b3c3e6d22c7f51b9e73672e",
+      "base": "fc7f9d71d57f08f4d7cf37af479ec6092cd646af",
+      "status": "详情亮闪消除，保留叠字；33 项单测及 2 项设备检查通过，进退场和群游续测",
+      "contract": "Yujian_Visual_QA@9c33e669d7fc27e7a3da7f9123fc211e0ff40fe0/MAIN_CLOSURE_09",
+      "accepted": false
+    },
     "MAIN_CLOSURE_09_R031": {
       "revision": "e736b5aefad427a410ec213b96169b3569256c98",
       "release": false,
