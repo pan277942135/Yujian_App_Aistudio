@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "491e81fb4c7cdee6ca46cdd38172604ef178f352",
-  "checkpoint_updated_at": "2026-12-31T10:19:55Z",
+  "source_sha": "94133fb98f98657fc23205c520c376b54fb1734a",
+  "checkpoint_updated_at": "2026-12-31T10:28:45Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "491e81fb4c7cdee6ca46cdd38172604ef178f352",
+    "exact_head": "94133fb98f98657fc23205c520c376b54fb1734a",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,18 @@
     }
   ],
   "evidence": {
+    "HOME_REALM_R3": {
+      "revision": "94133fb98f98657fc23205c520c376b54fb1734a",
+      "release": false,
+      "base": "e6797bf891fb37ad20ccdae6d40a95fb2a8bb6b1",
+      "qa": "95e7b648b8ea3212fc8bb9738e9dfe62aca5949b",
+      "report": "harness/reports/HOME_REALM_R3/REPORT.md",
+      "rounds": 3,
+      "decision": "JOINT_DIAGNOSIS",
+      "verdict": "PASS 0 / FAIL 6 / BLOCKED 27 / NOT_RUN 5",
+      "apk_sha256": "c1ad8c681e91819b39588855eeb31476a9957921b0b64c7f2b42f932f60b2128",
+      "visual_pass": false
+    },
     "HOME_REALM_R3_C2": {
       "revision": "491e81fb4c7cdee6ca46cdd38172604ef178f352",
       "release": false,
