@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "59f96f24e3c709119096cec975eba1307aedecc2",
-  "checkpoint_updated_at": "2026-12-31T13:43:40Z",
+  "source_sha": "ac55f801014d3a6c2192768364f54d328a8d5a3d",
+  "checkpoint_updated_at": "2026-12-31T13:54:16Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "59f96f24e3c709119096cec975eba1307aedecc2",
+    "exact_head": "ac55f801014d3a6c2192768364f54d328a8d5a3d",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,16 @@
     }
   ],
   "evidence": {
+    "MAIN_CLOSURE_09_R008": {
+      "revision": "ac55f801014d3a6c2192768364f54d328a8d5a3d",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_09/R008.md",
+      "tested_source": "34306ced193faaca7ecebb9eb53f699002b36993",
+      "base": "8fb0a7784b931a8c29eeffb84fc3604fcbfdfb0e",
+      "status": "instrument fresh fixes and retain the coarse direct-use timeout",
+      "contract": "Yujian_Visual_QA@4c6cbd0509cf026faec4baa5d7c8793065a00dea/MAIN_CLOSURE_09",
+      "accepted": false
+    },
     "MAIN_CLOSURE_09_R006": {
       "revision": "59f96f24e3c709119096cec975eba1307aedecc2",
       "release": false,
