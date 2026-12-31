@@ -171,6 +171,22 @@ class FishKnowledgeContractTest {
         assertNull(species[3].coverHeroImage)
     }
 
+    @Test fun legacyPublicationRequiresOneExactActiveCardAndManagedSlot() {
+        val path = "/api/v1/fish/knowledge-media/grass_carp/hero/v2.webp"
+        fun card(url: String = path, id: Int = 7, source: String = "LEGACY_CARD") = repository().parseDetailJson("""
+            {"species":{"id":"grass_carp"},"cards":[{"id":7,"species_id":"grass_carp","card_type":"HERO",
+             "image_url":"$url","status":"ACTIVE"}],"knowledge_assets":{"HERO":{"card_id":$id,
+             "asset_role":"HERO","asset_status":"ACTIVE","publication_source":"$source","image_url":"$url"}}}
+        """).toKnowledgeCardPresentations().first()
+        assertEquals(path, card().imageUrl)
+        assertNull(card(id = 8).imageUrl)
+        assertNull(card(source = "VERSIONED_ASSET").imageUrl)
+        assertNull(card(path.replace("grass_carp", "other")).imageUrl)
+        assertNull(card(path.replace("hero/", "gear/")).imageUrl)
+        assertNull(card(path.replace("hero/", "hero/../hero/")).imageUrl)
+        assertNull(card("https://elsewhere.invalid$path").imageUrl)
+    }
+
     private fun repository() = FishKnowledgeRepository("https://api.example")
 
     private fun fixture(name: String): String = InstrumentationRegistry.getInstrumentation().context.assets

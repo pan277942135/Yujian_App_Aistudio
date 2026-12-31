@@ -192,6 +192,7 @@ class FishKnowledgeRepository(
                 val imageUrl = item.optString("image_url").cleanJsonString()
                     ?: item.optString("url").cleanJsonString()
                     ?: return@forEach
+                val legacy = item.optString("publication_source") == "LEGACY_CARD"
                 put(
                     role,
                     FishKnowledgeAsset(
@@ -201,8 +202,9 @@ class FishKnowledgeRepository(
                             ?: item.optString("asset_version").cleanJsonString(),
                         versionId = item.optString("version_id").cleanJsonString()
                             ?: item.optString("asset_version_id").cleanJsonString(),
-                        resourceId = item.optString("asset_id").cleanJsonString()
-                            ?: item.optString("id").cleanJsonString(),
+                        resourceId = if (legacy) positiveInt(item, "card_id")?.toString()
+                            else item.optString("asset_id").cleanJsonString() ?: item.optString("id").cleanJsonString(),
+                        source = if (legacy) "LEGACY_CARD" else "VERSIONED_KNOWLEDGE_ASSET",
                         // CMS v1.4 emits asset_status; status is retained for v1.3 fixtures.
                         status = (item.optString("asset_status").cleanJsonString()
                             ?: item.optString("status").cleanJsonString())?.uppercase(),

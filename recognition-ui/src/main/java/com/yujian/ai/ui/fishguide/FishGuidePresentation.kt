@@ -184,7 +184,18 @@ fun FishKnowledgeDetail.toKnowledgeCardPresentations(
                 )
             }
         }
-        val isValidAsset = asset?.isUsableFor(species.id, type, requireVersion = useVersionedContract) == true
+        // R3 explicitly publishes some unversioned cards. Never infer a fallback from a missing role.
+        val legacy = asset?.source == "LEGACY_CARD"
+        val binding = if (legacy) activeCards[type]?.singleOrNull() else null
+        val bound = binding != null && asset != null && binding.id > 0 &&
+            binding.id.toString() == asset.resourceId && binding.imageUrl == asset.imageUrl &&
+            binding.versionId == null && asset.versionId == null && asset.version == null &&
+            species.id.matches(Regex("[A-Za-z0-9_-]{1,128}")) &&
+            asset.imageUrl.startsWith("/api/v1/fish/knowledge-media/${species.id}/${type.lowercase()}/") &&
+            asset.imageUrl.substringAfterLast('/').matches(Regex("(${type.lowercase()}|v[0-9]+)[.]webp")) &&
+            asset.imageUrl.count { it == '/' } == 7
+        val isValidAsset = (!legacy || bound) &&
+            asset?.isUsableFor(species.id, type, requireVersion = useVersionedContract && !bound) == true
         val resolvedImage = asset?.takeIf { isValidAsset }
             ?.let { resolveAssetUrl(it.imageUrl)?.trim()?.takeIf { url -> url.isUsableImageAddress() } }
             ?.takeIf { usedImageUrls.add(it) }
@@ -194,7 +205,8 @@ fun FishKnowledgeDetail.toKnowledgeCardPresentations(
             asset.speciesId?.equals(species.id, ignoreCase = true) != true -> "SPECIES_MISMATCH"
             normalizeKnowledgeCardType(asset.role) != type -> "ROLE_MISMATCH"
             !asset.imageUrl.isUsableImageAddress() -> "INVALID_URL"
-            useVersionedContract && asset.versionId.cleanOrNull() == null && asset.version.cleanOrNull() == null -> "MISSING_VERSION"
+            legacy && !bound -> "CARD_BINDING_MISMATCH"
+            useVersionedContract && !bound && asset.versionId.cleanOrNull() == null && asset.version.cleanOrNull() == null -> "MISSING_VERSION"
             resolvedImage == null -> "URL_UNRESOLVED_OR_DUPLICATE"
             else -> "ACTIVE"
         }
