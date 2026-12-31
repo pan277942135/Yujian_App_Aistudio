@@ -6,6 +6,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ResultGeometryTest {
+    @Test fun raisedMetricsKeepTheHeadingAndReserveFeedbackOnce() {
+        val before = ResultGeometry.metricBottom(1160, false, 42)
+        val after = ResultGeometry.metricBottom(1202, true, 42)
+        assertEquals(before, after)
+        val lift = ResultGeometry.lift(1018, after, 1131, 140, 14)
+        assertEquals(85, lift)
+        assertEquals(-lift, ResultGeometry.headingOffset(lift, 812, 140))
+        assertEquals(-12, ResultGeometry.headingOffset(lift, 152, 140))
+        assertEquals(0, ResultGeometry.headingOffset(0, 812, 140))
+    }
+
     @Test fun keyboardOverlapAccountsForResizeAndNeverAccumulatesAcrossMetrics() {
         val anchor = 37
         for (current in listOf(900, 740, 560)) {

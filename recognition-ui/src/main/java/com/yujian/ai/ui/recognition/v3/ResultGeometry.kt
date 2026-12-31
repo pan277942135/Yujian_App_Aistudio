@@ -31,6 +31,13 @@ internal object ResultGeometry {
         return minOf(need, limit)
     }
 
+    // When present the measured feedback line already contributes its alignment bounds.
+    fun metricBottom(measured: Int, hasFeedback: Boolean, line: Int): Int =
+        if (hasFeedback) measured else measured + line
+
+    fun headingOffset(lift: Int, top: Int, headerBottom: Int): Int =
+        -minOf(lift, (top - headerBottom).coerceAtLeast(0))
+
     fun noteViewport(available: Int, protectedTop: Int, margin: Int, padding: Int): Int =
         (available - protectedTop - 2 * (margin + padding)).coerceAtLeast(1)
 

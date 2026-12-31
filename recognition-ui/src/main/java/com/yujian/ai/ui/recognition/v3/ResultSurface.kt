@@ -908,10 +908,15 @@ fun ResultSurface(
                 val overlap = ResultGeometry.overlap(stableHeight, currentHeight, ime.getBottom(this))
                 val target = editor
                 val form = formPlaceables.firstOrNull()
+                val editingMetrics = front && target == ResultEditor.METRICS
                 val lift = if (ime.getBottom(this) > 0 && target != null && form != null &&
                     form[target.top] != AlignmentLine.Unspecified && form[target.bottom] != AlignmentLine.Unspecified
                 ) ResultGeometry.lift(
-                    formY + form[target.top] - anchor, formY + form[target.bottom] - anchor,
+                    formY + form[target.top] - anchor,
+                    formY - anchor + if (editingMetrics) ResultGeometry.metricBottom(
+                        form[target.bottom], fields.metricError != null && fields.error != null,
+                        24.dp.roundToPx(),
+                    ) else form[target.bottom],
                     currentHeight - overlap, statusTop, 8.dp.roundToPx(),
                 ) else 0
                 if (com.yujian.ai.recognition.ui.BuildConfig.DEBUG && window != null && target == ResultEditor.METRICS &&
@@ -934,8 +939,17 @@ fun ResultSurface(
                     val photoY = if (front) 0 else -lift
                     heroPlaceables.forEach { it.placeRelative(0, photoY) }
                     water?.placeRelative(0,0)
-                    if (raised == null) headings.forEach { it.placeRelative(0,photoY) }
-                    else raised.placeRelative(0, formY - lift - 36.dp.roundToPx())
+                    raised?.placeRelative(0, formY - lift - 36.dp.roundToPx())
+                    if (raised == null) {
+                        headings.forEach { it.placeRelative(0, photoY) }
+                    } else if (editingMetrics && window != null) {
+                        // The raised backdrop must not replace the species title. Move only
+                        // the heading and editor, leaving the photo and water registered.
+                        val a = window.anchors
+                        val top = ((a.title - a.size / 2) * stableWidthPx / 393f).roundToInt()
+                        val y = ResultGeometry.headingOffset(lift, top - anchor, statusTop + 56.dp.roundToPx())
+                        headings.forEach { it.placeRelative(0, y) }
+                    }
                     formPlaceables.forEach { it.placeRelative(0, formY - lift) }
                 }
             }
