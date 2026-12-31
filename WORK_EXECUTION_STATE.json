@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "8cb0ed80791ef7053774a9100ce9d36fcd3afcec",
-  "checkpoint_updated_at": "2026-12-31T13:28:38Z",
+  "source_sha": "6f41f94fc4eadcc0765b445f0a355ee74f4dc139",
+  "checkpoint_updated_at": "2026-12-31T13:34:57Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "8cb0ed80791ef7053774a9100ce9d36fcd3afcec",
+    "exact_head": "6f41f94fc4eadcc0765b445f0a355ee74f4dc139",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,16 @@
     }
   ],
   "evidence": {
+    "MAIN_CLOSURE_09_R003": {
+      "revision": "6f41f94fc4eadcc0765b445f0a355ee74f4dc139",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_09/R003.md",
+      "tested_source": "bb05426218b34dc33d7c277b2b157e8a3d4e1c8b",
+      "base": "248bb9b689442a1d812aa1438e7924dc06a17c1f",
+      "status": "restore lifted heading and verify both guest destinations",
+      "contract": "Yujian_Visual_QA@4c6cbd0509cf026faec4baa5d7c8793065a00dea/MAIN_CLOSURE_09",
+      "accepted": false
+    },
     "MAIN_CLOSURE_09_R002": {
       "revision": "8cb0ed80791ef7053774a9100ce9d36fcd3afcec",
       "release": false,
