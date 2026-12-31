@@ -1221,3 +1221,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-31 · MAIN_CLOSURE_09 R001
 
 [R001](reports/MAIN_CLOSURE_09/R001.md) — A0 A1 local APK verified, trusted delivery blocked by seven missing inputs
+
+## 2026-12-31 · MAIN_CLOSURE_09 R002
+
+[R002](reports/MAIN_CLOSURE_09/R002.md) — two guest writes verified, raised metric title absent
