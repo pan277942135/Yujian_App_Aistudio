@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "238da087baa68387d6579cce021e90c4029e0819",
-  "checkpoint_updated_at": "2026-12-31T08:59:34Z",
+  "source_sha": "0344897118227fc54eb803655b390af76a936706",
+  "checkpoint_updated_at": "2026-12-31T09:18:58Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "238da087baa68387d6579cce021e90c4029e0819",
+    "exact_head": "0344897118227fc54eb803655b390af76a936706",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,17 @@
     }
   ],
   "evidence": {
+    "BACKEND_GCP_R31": {
+      "revision": "0344897118227fc54eb803655b390af76a936706",
+      "release": false,
+      "base": "2553d460621bfde2ca8229605c71f80858561685",
+      "backend": "8b8024006de040be822470f2534226e2485a0ba2",
+      "decision": "PRIVATE_ONLY",
+      "api36": "synthetic private mTLS, two guest saves, 20 detail reads, logout after process restart",
+      "public": "BLOCKED_ORG_POLICY",
+      "regular_build": "unchanged origin",
+      "huawei": "BLOCKED_NO_DEVICE"
+    },
     "HOME_REALM_R21_IMPORTS": {
       "revision": "238da087baa68387d6579cce021e90c4029e0819",
       "release": false,
