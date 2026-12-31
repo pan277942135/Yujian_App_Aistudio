@@ -1263,6 +1263,7 @@ fun RecognitionResultScreen(
                     }
                 }
                 ResultSurface(
+                    onHomeButton = { face.saveBounds = it },
                     visual=owned?.visual,
                     frontPhoto = if (!pendingState && !waiting && face.turn.value == 0f && !face.busy)
                         heroImageBitmap.asAndroidBitmap() else null,

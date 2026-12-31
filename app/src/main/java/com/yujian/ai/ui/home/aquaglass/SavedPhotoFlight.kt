@@ -229,11 +229,16 @@ class SavedPhotoFlight(
     val onVisual: ((FlowR2VisualFlightEvent) -> Unit)? = null,
     private val sourceAtDraw: (() -> PhotoEndpoint?)? = null,
 ) {
+    internal var entry: RealmEntry? = null
     var source: PhotoEndpoint = source
         private set
 
     internal fun recordSource() {
-        if (!departing) sourceAtDraw?.invoke()?.let { source = it }
+        if (!departing) {
+            val actual=sourceAtDraw?.invoke()
+            if(entry!=null && actual==null) return
+            actual?.let { source=it }
+        }
         sourceReady.complete(Unit)
     }
 
@@ -365,12 +370,14 @@ val LocalSaveFlight = staticCompositionLocalOf<SavedPhotoFlight?> { null }
 
 fun Modifier.freezeDeparture(flight: SavedPhotoFlight?, layer: GraphicsLayer): Modifier {
     if (flight == null) return this
+    if (flight.departing && flight.entry!=null) return this
     if (flight.departing) return graphicsLayer {
         alpha = SaveMotion.destinationOpacity(flight.progress.value)
     }
     return drawWithContent {
         layer.alpha = 1f
         layer.record { this@drawWithContent.drawContent() }
+        flight.entry?.layer=layer
         drawLayer(layer)
         flight.recordSource()
     }
@@ -378,7 +385,12 @@ fun Modifier.freezeDeparture(flight: SavedPhotoFlight?, layer: GraphicsLayer): M
 
 @Composable
 fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
-    DisposableEffect(flight) { onDispose { flight.cancelVisual() } }
+    val entry=flight.entry
+    DisposableEffect(flight) { onDispose { entry?.stop(); flight.cancelVisual() } }
+    if(entry!=null) {
+        RealmDeparture(flight,entry,layer)
+        return
+    }
     Canvas(Modifier.fillMaxSize()) {
         if (!flight.departing || flight.bitmap.isRecycled) return@Canvas
         val p = flight.progress.value

@@ -85,6 +85,7 @@ import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.TextFieldValue
@@ -93,6 +94,7 @@ import kotlin.math.roundToInt
 
 class ResultFaceState {
     val turn = Animatable(0f)
+    var saveBounds: Rect? = null
     var bounds: Rect? = null
     var displayPlan: PhotoDisplayPlan? = null
     var busy by mutableStateOf(false)
@@ -248,6 +250,7 @@ fun ResultSurface(
     frontPhoto: android.graphics.Bitmap? = null,
     frontOwner: ScanOwner? = null,
     frontMaster: RealmMaster? = null,
+    onHomeButton: ((Rect) -> Unit)? = null,
 ) {
     val ink = Color(0xFF064950)
     val labelInk = Color(0xFF375D61)
@@ -414,6 +417,7 @@ fun ResultSurface(
                                 val shape = RoundedCornerShape(32.dp)
                                 Box(Modifier.weight(1f).heightIn(min = if (style04) maxOf(48.dp,unit04*57) else 56.dp)
                                     .field(if (home) "save" else "save-more",t.buttons)
+                                    .onGloballyPositioned { if(home) onHomeButton?.invoke(it.boundsInRoot()) }
                                     .savePress(saving).clip(shape)
                                     .then(if (style04) Modifier.resultButton04(home) else Modifier.background(if (home) Color(0xffffe595) else Color(0x55ffffff)))
                                     .border(1.dp,Color.White,shape).tap(text) { focus.clearFocus();actions?.save?.invoke(home) }
@@ -813,7 +817,8 @@ fun ResultSurface(
                                         .weight(1f)
                                         .heightIn(min = 54.dp)
                                         .field(if (home) "save" else "save-more", t.buttons)
-                                    .savePress(isSaving)
+                                    .onGloballyPositioned { if(home) onHomeButton?.invoke(it.boundsInRoot()) }
+                                        .savePress(isSaving)
                                         .clip(shape)
                                         .background(if (home) Color(0xF7FFECBD) else Color(0xACE6FFFF))
                                         .border(1.dp, Color(0xDCFFFFFF), shape)

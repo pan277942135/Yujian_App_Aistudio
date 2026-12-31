@@ -1,0 +1,407 @@
+package com.yujian.ai.ui.home.aquaglass
+
+import android.util.Log
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.lifecycle.*
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.yujian.ai.catches.*
+import com.yujian.ai.ui.home.*
+import com.yujian.ai.ui.recognition.v3.RealmMotion.sm
+import com.yujian.ai.ui.recognition.v3.RealmArchive
+import com.yujian.ai.ui.components.loadAquaGlassPlanSourceBitmap
+import kotlinx.coroutines.*
+import kotlin.math.*
+
+private val decoder=Dispatchers.IO.limitedParallelism(2)
+
+@Composable
+private fun visiblePage(owner:String,r:RemoteCatch,url:String?,token:String,trip:SavedPhotoFlight?,retry:Int):RealmPage? {
+    val context=LocalContext.current
+    val revision by remember(owner,r.id,r.clientRecordId){
+        RealmArchive.attachmentRevision(owner,r.id,r.clientRecordId)
+    }.collectAsState()
+    val arrival=trip?.takeIf { it.key.owner==owner && it.key.record==r.id && it.key.version==r.imageUrl }
+    var page by remember { mutableStateOf(arrival?.entry?.prepared) }
+    LaunchedEffect(revision,retry) {
+        if(page==null || retry>0 || arrival==null && revision!=0L) {
+            page=withContext(decoder) { RealmPage.load(context,owner,r,url,token,arrival) }
+        }
+    }
+    DisposableEffect(page){ val old=page;onDispose { old?.release() } }
+    return page
+}
+
+@Composable
+internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:String,statistics:CatchStatistics,
+    resolve:(String?)->String?,token:String,motion:HomeMotionState,controller:CatchDetailTransitionController?,
+    open:((CatchTransitionSource)->Unit)?,fallback:(String)->Unit,onDraw:((String)->Unit)?,
+    identify:()->Unit,species:()->Unit,catches:()->Unit,days:()->Unit,modifier:Modifier,
+    avatar:@Composable ()->Unit,notice:@Composable ()->Unit) {
+    val trip=LocalSaveFlight.current?.takeIf { it.key.owner==owner && it.key.home }
+    val entry=trip?.entry
+    val ids=records.map { it.id }
+    val anchor=controller?.homeAnchor
+    val returning=controller?.session?.takeIf { controller.phase==CatchDetailTransitionPhase.RETURN }
+    var id by remember(owner,anchor?.request){ mutableStateOf(trip?.key?.record ?: returning?.recordId ?: focusId) }
+    var previous by remember(owner){ mutableIntStateOf(0) }
+    val index=RealmPaging.index(ids,id,previous)
+    val record=records[index]
+    val count=ids.size
+    val current=record.id
+    val scope=rememberCoroutineScope()
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    var preferBack by rememberSaveable(owner,anchor?.request){ mutableStateOf(returning!=null || trip!=null && entry==null) }
+    var forced by remember(current,record.imageUrl){ mutableStateOf(false) }
+    var mode by remember(current){ mutableStateOf(RealmMode.Idle) }
+    var dx by remember(current){ mutableFloatStateOf(0f) }
+    var flip by remember(current){ mutableFloatStateOf(0f) }
+    var retry by remember(current){ mutableIntStateOf(0) }
+    val pages=mutableMapOf<Int,RealmPage?>()
+    for(i in listOf(index,RealmPaging.next(index,1,count),RealmPaging.next(index,-1,count)).distinct()) {
+        val r=records[i]
+        if(i!=index && entry!=null) continue
+        pages[i]=key(owner,r.id,r.clientRecordId,r.imageUrl) {
+            visiblePage(owner,r,resolve(r.imageUrl),token,trip,if(i==index) retry else 0)
+        }
+    }
+    val page=pages[index]
+    val back=preferBack || forced || page?.playable==false
+    val arriving=entry!=null && !entry.stopped && entry.record.id==current
+    val interactive=LocalResultLanding.current.interactive && !arriving
+    val effective=if(arriving) RealmMode.Entry else mode
+    val ticket=remember(current,ids,anchor?.request){anchor?.begin()}
+    LaunchedEffect(current,ticket,page) {
+        previous=index
+        if(page!=null && !page.playable) forced=true
+        if(ticket!=null) anchor?.publish(ticket,ids,current,user=false)
+    }
+    val times=remember(owner){ mutableMapOf<String,Long>() }
+    var now by remember{ mutableLongStateOf(0L) }
+    var waterOffset by remember{ mutableFloatStateOf(0f) }
+    val reduced=motion.reduceMotion
+    LaunchedEffect(lifecycle,reduced,mode==RealmMode.Viewer,page) {
+        if(page==null || mode==RealmMode.Viewer) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            do {
+                withFrameNanos { ns ->
+                    times.getOrPut(page.version){ns}
+                    now=ns
+                }
+            } while(isActive && !reduced)
+        }
+    }
+    fun select(i:Int,realm:Boolean=false){
+        if(realm) { preferBack=false;forced=false }
+        anchor?.let { it.publish(it.begin(),ids,ids[i],true) }
+        mode=RealmMode.Idle;dx=0f;id=ids[i]
+    }
+    suspend fun animate(ms:Float,update:(Float)->Unit) {
+        val start=withFrameNanos { it }
+        var p=0f
+        while(p<1f) withFrameNanos {
+            p=if(reduced) 1f else ((it-start)/1e6f/ms).coerceIn(0f,1f)
+            update(p)
+        }
+    }
+    fun turn(){
+        if(!interactive || mode!=RealmMode.Idle || page?.playable!=true) return
+        flip=if(back)1f else 0f
+        mode=RealmMode.Flip
+        scope.launch {
+            animate(1080f){ flip=if(back) 1-it else it }
+            forced=false;preferBack=!back;mode=RealmMode.Idle
+        }
+    }
+    fun release(advance:Boolean){
+        val start=dx
+        val dir=if(start<0)1 else -1
+        val target=RealmPaging.next(index,dir,count)
+        val forward=advance && count>1 && pages[target]!=null
+        val to=if(forward) -dir*393f else 0f
+        mode=RealmMode.Settle
+        scope.launch {
+            animate(RealmPaging.duration(start/393,to/393,back)){ dx=start+(to-start)*sm(0f,1f,it) }
+            if(forward) select(target) else { dx=0f;mode=RealmMode.Idle }
+        }
+    }
+    BoxWithConstraints(modifier.fillMaxSize().captureHomeExit().background(Color(0xff124e57))) {
+        val unit=maxWidth/393
+        val loading=page==null
+        val screenHeight=maxHeight
+        val s=constraints.maxWidth/393f
+        val h=(constraints.maxHeight/s).roundToInt().coerceIn(645,960).toFloat()
+        val sys=WindowInsets.safeDrawing.asPaddingValues()
+        val top=maxOf(unit*52,sys.calculateTopPadding()+unit*21)
+        val lens=minOf(unit*86.46f,screenHeight*.108f)
+        val bottom=maxOf(screenHeight*.044f+lens*.32f,sys.calculateBottomPadding()+unit*23)
+        val engine=remember(h){ RealmCanvas(h) }
+        val planes=pages.mapValues { (_,a)->key(a,h){ remember(a,h){ a?.let{ RealmPhotoPlane(it,h) } } } }
+        val plane=planes[index]
+        val ack=remember(page,entry){ CompletableDeferred<Unit>() }
+        val endpoint=remember(plane,s){ plane?.endpoint(s) }
+        val stamp="$s/$h"
+        val legacy=trip?.takeIf { entry==null && it.key.record==current && it.key.version==record.imageUrl }
+        val actual=remember(page){ CompletableDeferred<PhotoEndpoint>() }
+        LaunchedEffect(endpoint,legacy,returning,current) {
+            if(endpoint!=null && !endpoint.image.isEmpty) {
+                if(returning?.recordId==current && returning.sourceVersion==record.imageUrl)
+                    controller?.onHomeTargetMeasured(current,endpoint.box,0f)
+                legacy?.measured(legacy.key,endpoint,true,index,stamp)
+            }
+        }
+        LaunchedEffect(ack){ ack.await();onDraw?.invoke(current) }
+        fun detail():Boolean {
+            if(mode!=RealmMode.Idle || !interactive) return false
+            anchor?.let { it.publish(it.begin(),ids,current,true) }
+            val b=page?.image
+            if(back && b!=null && actual.isCompleted && endpoint!=null && open!=null){
+                open(CatchTransitionSource(current,index,record.imageUrl,record.imageUrl,
+                    endpoint.box,endpoint.box,0f,bitmap=b,sourceAspectRatio=b.width.toFloat()/b.height,
+                    sourcePose=endpoint,sourceFitsCover=false,ownerScope=owner))
+            } else fallback(current)
+            return true
+        }
+        val gesture=Modifier.pointerInput(current,count,interactive,back,page,planes.keys,planes.values.toList()){
+            if(!interactive || page==null) return@pointerInput
+            awaitEachGesture {
+                val down=awaitFirstDown()
+                if(mode!=RealmMode.Idle) return@awaitEachGesture
+                var locked=false
+                var finished=false
+                try {
+                    while(true) {
+                        val e=awaitPointerEvent()
+                        val move=e.changes.singleOrNull() ?: break
+                        if(move.isConsumed) break
+                        val d=(move.position-down.position)/s
+                        if(!locked && abs(d.y)>8 && abs(d.y)>abs(d.x)) break
+                        if(!locked && abs(d.x)>=8 && abs(d.x)>=abs(d.y)){
+                            locked=true;mode=RealmMode.Drag
+                        }
+                        if(locked) {
+                            move.consume()
+                            dx=if(count>1) d.x.coerceIn(-393f,393f) else 0f
+                        }
+                        if(!move.pressed){
+                            finished=true
+                            if(locked) release(RealmPaging.advance(dx,move.uptimeMillis-down.uptimeMillis))
+                            else if(d.getDistance()<8 && down.position.y/size.height in (if(back) .08f else .35f)..(if(back) .666f else .766f)) turn()
+                            break
+                        }
+                    }
+                } finally { if(locked && !finished) release(false) }
+            }
+        }
+        val dir=if(dx<0)1 else -1
+        val adjacent=RealmPaging.next(index,dir,count)
+        val other=planes[adjacent]
+        val p=if(mode==RealmMode.Flip) flip else if(back)1f else 0f
+        val launch=if(arriving) entry!!.frame.coerceAtLeast(0f) else 5f
+        val chrome=sm(3.57f,4.34f,launch)
+        val info=if(loading) 0f else sm(3.92f,4.7f,launch)
+        val visible=if(abs(dx)>196.5f && other!=null) other.page else page
+        val showBack=if(visible!==page) preferBack || visible?.playable!=true else p>=.46f
+        val show=if(visible===page) record else visible?.record ?: record
+        val hidden=returning?.recordId==current && (controller?.progress ?: 0f)>0
+        Canvas(Modifier.fillMaxSize().then(gesture).testTag("home-realm").semantics {
+            contentDescription=if(back) "鱼获原照" else "我的鱼境游鱼"
+            if(page?.playable==true) onClick(if(back) "看鱼境" else "看原照"){turn();true}
+            customActions=listOf(CustomAccessibilityAction("鱼获详情"){detail()})
+        }) {
+            if(plane==null || page==null || page.image==null || now==0L || hidden) return@Canvas
+            val c=drawContext.canvas.nativeCanvas
+            val ns=now
+            c.saved {
+                scale(s,s)
+                if(arriving && entry!=null && trip!=null) {
+                    if(entry.prepared!==page) {entry.stop();return@saved}
+                    if(entry.started==0L) entry.started=ns
+                    val t=(ns-entry.started)/1e9f
+                    engine.enter(this@Canvas,trip,entry,page,t,s)
+                    if(t>=3.5f) entry.frame=t
+                    entry.overlay=false
+                    entry.first.complete(Unit)
+                    if(t>=4.8f){
+                        times[page.version]=entry.started+4_800_000_000L
+                        waterOffset=4.8f
+                        entry.landed.complete(true);ack.complete(Unit)
+                    }
+                } else {
+                    val t=(ns-(times[page.version] ?: ns))/1e9f
+                    engine.draw(c,plane,t,p,other,(ns-(times[other?.page?.version] ?: ns))/1e9f,
+                        preferBack || other?.page?.playable!=true,dir,abs(dx)/393,waterOffset)
+                    if(com.yujian.ai.BuildConfig.DEBUG && mode==RealmMode.Flip)
+                        Log.d("HomeR21","flip $p $t")
+                    if(mode==RealmMode.Idle) {
+                        if(back && endpoint!=null) {
+                            actual.complete(endpoint)
+                            legacy?.drawn(legacy.key,endpoint,true,page.image,index,stamp)
+                            if(returning!=null) controller?.receivedHome(returning.token,owner,current,record.imageUrl,CardStamp(index,stamp))
+                        }
+                        ack.complete(Unit)
+                    }
+                }
+            }
+        }
+        if(page!=null && page.image==null) TextButton(onClick={retry++},Modifier.align(Alignment.Center)) {Text("暂无照片 · 重试",color=Color.White)}
+        if(loading) CircularProgressIndicator(Modifier.align(Alignment.Center).size(26.dp),color=Color.White,strokeWidth=2.dp)
+        val enabled=interactive && mode==RealmMode.Idle
+        val slideAlpha=1-.85f*(1-abs(1-abs(dx)/196.5f))
+        val flipAlpha=1-sm(.14f,.45f,p)+sm(.48f,.84f,p)
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha=chrome }) {
+            visible?.mark?.let {
+                Image(it.asImageBitmap(),"渔见",Modifier.offset(unit*26,top-unit*4).size(unit*74,unit*45),
+                    contentScale=ContentScale.Fit,colorFilter=if(showBack || visible.lake!=Lake.Valley) ColorFilter.tint(Color.White) else null)
+            }
+            Box(Modifier.align(Alignment.TopEnd).padding(end=unit*24,top=top-unit*7)){avatar()}
+            Box(Modifier.offset(unit*100,top-unit*10).width(unit*214)){notice()}
+        }
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha=info*slideAlpha*flipAlpha }) {
+            val values=listOf(statistics.speciesCount,statistics.totalCatches,statistics.recordDays)
+            val actions=listOf(species,catches,days)
+            for(i in 0..2) Column(Modifier.offset(unit*((if(showBack)19 else 66)+i*(if(showBack)76 else 92)),
+                screenHeight*(if(showBack).683f else .113f)).width(unit*76)
+                .clickable(enabled=enabled,onClick=actions[i]),horizontalAlignment=Alignment.CenterHorizontally){
+                Label(values[i].toString(),if(showBack)19 else 23,true)
+                Label(listOf("鱼种","鱼获","天")[i],13)
+            }
+            if(!showBack) {
+                Row(Modifier.offset(unit*26,screenHeight*.266f).clickable(enabled=enabled){mode=RealmMode.Sheet}
+                    .testTag("home-realm-sheet")) { Label("我的鱼境 ﹀",25,true) }
+                visible?.image?.let {
+                    Image(it.asImageBitmap(),"鱼获缩略图",Modifier.offset(unit*26,screenHeight*.678f)
+                        .size(unit*55,unit*64).border(1.dp,Color.White.copy(.7f),RoundedCornerShape(10.dp))
+                        .graphicsLayer {shape=RoundedCornerShape(10.dp);clip=true},contentScale=ContentScale.Crop)
+                }
+            }
+            val stampText=formatHomeCardTimestamp(show.capturedAt,show.createdAt).replace("  ",if(showBack)"\n" else " ")
+            Column(Modifier.offset(unit*(if(showBack)26 else 94),screenHeight*(if(showBack).142f else .673f))
+                .width(unit*(if(showBack)226 else 168))) {
+                Label(show.speciesName,if(showBack)43 else 22,true)
+                Label(stampText,if(showBack)17 else 13)
+            }
+            if(showBack) {
+                Column(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.137f,end=unit*24)) {
+                    if(visible?.playable==true) GlassAction("看鱼境",enabled){turn()}
+                    GlassAction("鱼获详情",enabled){detail()}
+                }
+                Box(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.586f,end=unit*22)) {
+                    GlassAction("⤢",enabled && visible?.image!=null,"查看原图"){mode=RealmMode.Viewer}
+                }
+            }
+            Box(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.686f,end=unit*23)
+                .clickable(enabled=enabled,onClick=catches).padding(vertical=12.dp)){Label("全部鱼获 〉",14)}
+            if(count>1) Row(Modifier.align(Alignment.TopCenter).padding(top=screenHeight*.782f),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                val mark=if(abs(dx)>196.5f) adjacent else index
+                if(count>12) Label("${mark+1} / $count",11)
+                else repeat(count) { i-> Box(Modifier.size(if(i==mark)14.dp else 3.dp,3.dp)
+                    .background(Color.White.copy(if(i==mark)1f else .52f),CircleShape)) }
+            }
+        }
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottom).graphicsLayer{alpha=chrome}) {
+            HomeCameraButton(onClick={ if(enabled) identify() },motionState=motion,visualSize=lens,
+                touchTargetSize=lens,opticalRatio=1f,modifier=Modifier.testTag("aqua-home-cta-button"))
+        }
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottom-unit*22).graphicsLayer{alpha=chrome}){Label("拍照识鱼",16,true)}
+        if(mode==RealmMode.Viewer && page?.image!=null) FullPhoto(page.image,resolve(record.imageUrl),token){mode=RealmMode.Idle}
+        if(mode==RealmMode.Sheet) RealmPicker(owner,records,resolve,token,{mode=RealmMode.Idle}){select(ids.indexOf(it),true)}
+    }
+}
+
+@Composable
+private fun Label(text:String,size:Int,strong:Boolean=false){
+    val font=(size/LocalDensity.current.fontScale.coerceAtLeast(1.18f)*1.1f).sp
+    Text(text,color=Color.White,fontSize=font,lineHeight=font*1.36f,
+        fontWeight=if(strong) FontWeight.Bold else FontWeight.Normal,maxLines=if('\n' in text)2 else 1,
+        overflow=TextOverflow.Ellipsis,style=LocalTextStyle.current.copy(shadow=Shadow(Color(0xcc00151a),Offset(0f,2f),7f)))
+}
+
+@Composable
+private fun GlassAction(label:String,enabled:Boolean,description:String=label,click:()->Unit){
+    Box(Modifier.padding(bottom=6.dp).background(Color(0x620b2631),CircleShape)
+        .border(.8.dp,Color(0x91ffffff),CircleShape).semantics { contentDescription=description }
+        .clickable(enabled=enabled,onClick=click).padding(horizontal=13.dp,vertical=8.dp)){
+        Label(label,if(label.length==1)22 else 14)
+    }
+}
+
+@Composable
+private fun FullPhoto(preview:android.graphics.Bitmap,url:String?,token:String,close:()->Unit){
+    BackHandler(onBack=close)
+    var zoom by remember{mutableFloatStateOf(1f)}
+    var offset by remember{mutableStateOf(Offset.Zero)}
+    val full by produceState(preview,url) {
+        value=withContext(decoder){loadAquaGlassPlanSourceBitmap(url,token,2560,2560)} ?: preview
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit){
+        detectTransformGestures { _,pan,factor,_->
+            zoom=(zoom*factor).coerceIn(1f,6f)
+            val limit=(zoom-1)*.5f
+            offset=Offset((offset.x+pan.x).coerceIn(-size.width*limit,size.width*limit),
+                (offset.y+pan.y).coerceIn(-size.height*limit,size.height*limit))
+        }
+    }) {
+        Image(full.asImageBitmap(),"完整原照",Modifier.fillMaxSize().graphicsLayer {
+            scaleX=zoom; scaleY=zoom;translationX=offset.x;translationY=offset.y
+        },contentScale=ContentScale.Fit)
+        Box(Modifier.statusBarsPadding().padding(18.dp)){ GlassAction("关闭",true,click=close) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RealmPicker(owner:String,records:List<RemoteCatch>,resolve:(String?)->String?,token:String,
+                        close:()->Unit,pick:(String)->Unit) {
+    val context=LocalContext.current
+    val rows=remember { mutableStateListOf<RemoteCatch>() }
+    var loaded by remember { mutableStateOf(false) }
+    LaunchedEffect(records) {
+        rows.clear()
+        for(r in records) {
+            val url=resolve(r.imageUrl)
+            val ok=withContext(decoder) {
+                if(url.isNullOrBlank()) return@withContext false
+                runCatching {
+                    var digest=""
+                    if(!owner.startsWith("guest:") &&
+                        loadAquaGlassPlanSourceBitmap(url,token,96,96){digest=it}==null) return@runCatching false
+                    val (spec,body)=com.yujian.ai.ui.recognition.v3.HomeRealmBody.restore(
+                        context,owner,r.id,r.clientRecordId,r.imageUrl,digest) ?: return@runCatching false
+                    body.close()
+                    Lake.entries.any { it.id==spec.scene }
+                }.getOrDefault(false)
+            }
+            if(ok) rows.add(r)
+        }
+        loaded=true
+    }
+    ModalBottomSheet(onDismissRequest=close,containerColor=Color(0xf207444b)){
+        LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(.6f)) {
+            item { Label(if(loaded && rows.isEmpty()) "暂无可游鱼获" else "我的鱼境",23,true) }
+            items(rows,key={it.id}) { r->
+                Row(Modifier.fillMaxWidth().clickable{ pick(r.id) }.padding(18.dp)){
+                    Label(r.speciesName+"    "+formatHomeCardTimestamp(r.capturedAt,r.createdAt),16)
+                }
+            }
+        }
+    }
+}

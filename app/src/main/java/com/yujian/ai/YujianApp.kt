@@ -1838,6 +1838,15 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
             else backStackEntry?.arguments?.getString("catchId") == key.record
         val waitStart = SystemClock.uptimeMillis()
         trip.observe("route", "owner=${key.owner == flightOwner} destination=$destinationMatches home=${key.home}")
+        val entry=trip.entry
+        if(entry!=null && key.owner==flightOwner && destinationMatches) {
+            val ok=entry.play()
+            trip.observe("realmEnd","landed=$ok ms=${SystemClock.uptimeMillis()-waitStart}")
+            if(flight===trip && ok && trip.announce) {
+                collectionNotice=key
+                collectionNoticeIsFirst=trip.isFirstCatch
+            }
+        } else {
         val received = if (key.owner == flightOwner && destinationMatches) {
             trip.observe("awaitTarget", "already=${trip.targetReady.isCompleted}")
             withTimeoutOrNull(5000) { trip.targetReady.await() }
@@ -1858,6 +1867,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
             } else if (!handedOff) Log.w("YujianR4Event","PHOTO_HANDOFF_CANCELLED token="+key.token)
         } else {
             Log.w("YujianR4Event","PHOTO_TARGET_UNAVAILABLE token=${key.token} matched=$destinationMatches")
+        }
         }
         if (flight === trip) {
             flight = null
@@ -3245,6 +3255,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                             uncertainRecord = null
                                             val createdRecord = saveResult.getOrThrow()
                                             val committedAt = SystemClock.uptimeMillis()
+                                            var boundRealm: RealmMaster? = null
                                             // Stage is the crash recovery point. Confirm exactly one record using its client key.
                                             if (master != null) {
                                                 val bound = if (!staged || !sameOwner()) null else withContext(Dispatchers.IO) {
@@ -3260,6 +3271,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                 if (bound == null) {
                                                     Toast.makeText(activityContext,"鱼获已保存，鱼境待恢复，请在详情重试",Toast.LENGTH_LONG).show()
                                                 } else {
+                                                    if (master.spec.owner == identity) boundRealm = master
                                                     markSave("baseBound")
                                                     if (master.derivedOnly) scope.launch {
                                                         if (sameOwner()) withContext(Dispatchers.IO) {
@@ -3414,7 +3426,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                 "YujianR4Event",
                                                 """R4_EVENT {"attemptId":"$saveAttemptId","sourceId":"${selected.imageId}","layoutVersion":1,"event":"HOME_DATA_READY","timeMs":${SystemClock.uptimeMillis()},"owner":"${destination.name}","recordId":"${createdRecord.id}"}""",
                                             )
-                                            faceState.show(false)
+                                            if (destination != RecognitionSaveDestination.HOME) faceState.show(false)
                                             if (!stillCurrent()) return@launch
                                             navigatingFromResult = true
                                             catchSaving = false
@@ -3465,13 +3477,30 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                     },
                                                 ).also {
                                                     it.mark("PHOTO_COMMIT_CONFIRMED", committedAt)
-                                                    if (home) it.changes = changes
+                                                    if (home) {
+                                                        it.changes = changes
+                                                        it.entry = com.yujian.ai.ui.home.aquaglass.RealmEntry(
+                                                            createdRecord,boundRealm,faceState.saveBounds)
+                                                    }
                                                 }
                                             }
                                             flight = trip
                                             if (trip != null) {
                                                 trip.observe("awaitSource", "already=${trip.sourceReady.isCompleted}")
-                                                withTimeoutOrNull(600) { trip.sourceReady.await() }
+                                                val entry=trip.entry
+                                                withTimeoutOrNull(600) {
+                                                    if(entry!=null && !isReduceMotion && entry.bound!=null) {
+                                                        entry.prepared=withContext(Dispatchers.IO) {
+                                                            runCatching {
+                                                                com.yujian.ai.ui.home.aquaglass.RealmPage.load(
+                                                                    activityContext,saveOwnerScope,createdRecord,null,"",trip)
+                                                            }.getOrNull()
+                                                        }
+                                                    }
+                                                    trip.sourceReady.await()
+                                                }
+                                                if(entry!=null && (!trip.sourceReady.isCompleted || entry.prepared?.playable!=true ||
+                                                        isReduceMotion || faceState.busy)) entry.stop()
                                                 trip.observe("afterSource", "got=${trip.sourceReady.isCompleted}")
                                                 if (!stillCurrent() || flight !== trip) {
                                                     trip.cancelVisual()

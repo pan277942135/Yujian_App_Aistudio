@@ -136,6 +136,41 @@ internal fun AquaGlassHomeContent(
     androidx.compose.runtime.LaunchedEffect(saving, ownerScope) {
         saving?.observe("home", "owner=${saving.key.owner == ownerScope} scoped=${':' in ownerScope}")
     }
+    val created=saving?.takeIf { it.key.owner==ownerScope }?.entry?.record
+    val stream=remember(created,recentCatches) {
+        if(created!=null && recentCatches.none { it.id==created.id }) listOf(created)+recentCatches else recentCatches
+    }
+    if(stream.isNotEmpty()) {
+        val anchor=transitionController?.homeAnchor
+        val coverage=resolveAchievementCoverage(isLoggedIn,isResolving,stream.size,statistics)
+        val focus=remember(ownerScope,stream,coverage,initialSelectedCatchId,anchor?.request) {
+            created?.id ?: initialSelectedCatchId ?: anchor?.resolve(stream.map { it.id },coverage==AchievementCoverage.FULL_VERIFIED)
+        }
+        val records=remember(stream,coverage,statistics,focus) {
+            buildHomeCardSelection(stream,coverage,statistics,limit=stream.size,focusRecordId=focus).selection.items.map { it.catch }
+        }
+        if(records.isNotEmpty()) {
+            val landing=LocalResultLanding.current
+            androidx.compose.runtime.key(ownerScope) {
+                HomeRealmScene(records,focus,ownerScope,statistics,resolveImageUrl,accessToken,motionState,
+                    transitionController,onCatchOpen,onCatchClick,onFirstPhotoDrawn,onIdentify,onSpeciesClick,
+                    onCatchesClick,onRecordDaysClick,modifier,avatar={
+                        NormalHomeAvatarButton(isLoggedIn=isLoggedIn,avatarUrl=avatarUrl,resolveImageUrl=resolveImageUrl,
+                            accessToken=accessToken,avatarSize=36.dp,touchTargetSize=48.dp,
+                            onLoginClick=onLoginClick,onProfileClick=onProfileClick,modifier=Modifier)
+                    },notice={
+                        if(syncSummary!=null) com.yujian.ai.ui.home.CatchSyncStatusBar(syncSummary,onRetryUnconfirmed,Modifier)
+                        else if(landing.showSaved && !firstSavePromptVisible)
+                            androidx.compose.material3.Text("鱼获已保存",color=Color.White,modifier=Modifier
+                                .background(Color(0xDA064950),androidx.compose.foundation.shape.CircleShape).padding(10.dp))
+                        else if(onFirstSaveDismiss!=null) com.yujian.ai.ui.home.FirstSavePromptBanner(
+                            visible=firstSavePromptVisible,onDisplayed=onFirstSaveDisplayed,reduceMotion=motionState.reduceMotion,
+                            onRegisterClick=onFirstSaveRegister,onDismiss=onFirstSaveDismiss,modifier=Modifier)
+                    })
+            }
+            return
+        }
+    }
     // R2-09: explicit Loading / Failed / Ready states. A decode failure shows one retry entry
     // instead of leaving the home on the loading tint forever.
     var mapsRetryNonce by remember { mutableStateOf(0) }

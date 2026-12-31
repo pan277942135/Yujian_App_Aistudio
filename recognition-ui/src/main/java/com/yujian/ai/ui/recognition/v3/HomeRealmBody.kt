@@ -1,0 +1,252 @@
+package com.yujian.ai.ui.recognition.v3
+
+import android.graphics.*
+import com.yujian.ai.ui.recognition.v3.RealmMotion.mix
+import com.yujian.ai.ui.recognition.v3.RealmMotion.sm
+import kotlin.math.*
+
+/** An independent draw lease. Never advances a recognition session or mutates its pixels. */
+class HomeRealmBody private constructor(
+    private val skin:Bitmap, private val mid:FloatArray, private val radius:FloatArray,
+    val mouthX:Float,val mouthY:Float,val tailX:Float,val tailY:Float
+) : AutoCloseable {
+    companion object {
+        private const val N=56
+        private const val M=30
+        fun acquire(master:RealmMaster):HomeRealmBody? {
+            return rig(master.spec,master.subjectMask(300f),master.proof ?: return null)
+        }
+
+        /** Share the archive verifier but skip the recognition-only backdrop, trim and shadow. */
+        suspend fun restore(context:android.content.Context,owner:String,id:String,client:String?,url:String,
+                            digest:String):Pair<RealmSpec,HomeRealmBody>? {
+            val archive=RealmMaster.archive(context)
+            val entry=archive.resolve(owner,id,client,url) ?: return null
+            val spec=entry.spec
+            if(!owner.startsWith("guest:") && spec.owner.sha!=digest) return null
+            val seal=entry.proof?.let(RealmBase::decode)
+            if(seal==null || !spec.scene.startsWith("r262_")){
+                val master=RealmMaster.restore(context,owner,id,client,url) ?: return null
+                return spec to (acquire(master) ?: return null)
+            }
+            if(!RealmMaster.enabled || !com.yujian.ai.ui.recognition.realm.RealmPairs.active) return null
+            val scene=com.yujian.ai.ui.recognition.realm.RealmPairs.archived.singleOrNull {
+                it.first.id==spec.scene && it.first.version==spec.revision && it.first.sha256==spec.sceneSha
+            } ?: return null
+            if(spec.cardHash.isNotEmpty() && spec.cardHash!=scene.second.sha256) return null
+            val raw=BitmapFactory.decodeByteArray(entry.png,0,entry.png.size) ?: return null
+            seal.validate(raw,spec)
+            val edit=archive.layer(entry,RealmArchive.DISPLAY_VERSION)?.let {
+                BitmapFactory.decodeByteArray(it,0,it.size)?.also { result -> seal.validate(result,spec,false) }
+            }
+            return spec to (rig(spec,edit ?: raw,seal) ?: return null)
+        }
+
+        private fun rig(spec:RealmSpec,image:Bitmap,proof:RealmBase):HomeRealmBody? {
+            if(image.isRecycled || !image.hasAlpha() || image.width!=spec.cut.width.toInt() ||
+                image.height!=spec.cut.height.toInt()) return null
+            val line=proof.line
+            val pixels=IntArray(image.width*image.height)
+            image.getPixels(pixels,0,image.width,0,0,image.width,image.height)
+            var l=Float.MAX_VALUE
+            var r=-l
+            var top=l
+            var bottom=r
+            var weight=0.0
+            var n=0
+            for(i in pixels.indices) if(pixels[i] ushr 24>96) {
+                val x=i%image.width+.5f
+                val y=i/image.width+.5f
+                val u=x*line.x+y*line.y
+                val v=y*line.x-x*line.y
+                l=min(l,u); r=max(r,u); top=min(top,v); bottom=max(bottom,v)
+                weight+=u; n++
+            }
+            val w=r-l
+            val h=bottom-top
+            if(w<28 || h<6 || w<1.16f*h || n<.075f*w*h || n>.96f*w*h) return null
+            // Prefer the captured heading. Unsigned support requires a clear mass asymmetry.
+            val bias=(weight/n-l)/w-.5
+            val d=proof.head?.let { -(it.x*line.x+it.y*line.y) }
+            val reverse=if(d!=null && abs(d)>.62f) d<0 else {
+                // A narrow peduncle followed by a widening fin resolves symmetric bodies
+                // without deciding direction from the orientation of the photograph.
+                val bins=IntArray(24)
+                for(i in pixels.indices) if(pixels[i] ushr 24>96){
+                    val u=(i%image.width+.5f)*line.x+(i/image.width+.5f)*line.y
+                    bins[((u-l)/w*24).toInt().coerceIn(0,23)]++
+                }
+                fun hasTail(left:Boolean):Boolean {
+                    fun area(i:Int)=bins[if(left)i else 23-i].toFloat()
+                    val tip=max(area(1),area(2))
+                    val neck=(3..6).minOf { area(it) }
+                    val trunk=(8..14).maxOf { area(it) }
+                    return neck>0 && neck<.69f*trunk && tip>neck*1.21f
+                }
+                val startTail=hasTail(true)
+                val endTail=hasTail(false)
+                when {
+                    startTail!=endTail -> startTail
+                    abs(bias)>.024 -> bias>0
+                    else -> return null
+                }
+            }
+            val forward=if(reverse) -1f else 1f
+            val vertical=if(abs(line.y)>.83f) -sign(line.y) else if(line.x<0) -1f else 1f
+            val scale=min(1f,720f/w)
+            val texture=Bitmap.createBitmap(ceil(w*scale).toInt(),ceil(h*scale).toInt(),Bitmap.Config.ARGB_8888)
+            val start=if(reverse) r else l
+            val upper=if(vertical<0) bottom else top
+            val transform=Matrix().apply {
+                setValues(floatArrayOf(line.x*forward,line.y*forward,-start*forward,
+                    -line.y*vertical,line.x*vertical,-upper*vertical,0f,0f,1f))
+                postScale(texture.width/w,texture.height/h)
+            }
+            Canvas(texture).drawBitmap(image,transform,Paint(Paint.FILTER_BITMAP_FLAG))
+            val mid=FloatArray(N+1)
+            val radius=FloatArray(N+1)
+            val row=IntArray(texture.width*texture.height)
+            texture.getPixels(row,0,texture.width,0,0,texture.width,texture.height)
+            for(i in 0..N) {
+                var lo=texture.height
+                var hi=-1
+                val x=(i*texture.width/N).coerceAtMost(texture.width-1)
+                for(y in 0 until texture.height) if(row[y*texture.width+x] ushr 24>96){
+                    lo=min(lo,y);hi=y
+                }
+                mid[i]=if(hi<0) mid[max(0,i-1)] else (lo+hi+1)*.5f/texture.height
+                radius[i]=max(.025f,(hi-lo+1)*.5f/texture.height)
+            }
+            mid[0]=mid[1];mid[N]=mid[N-1]
+            fun anchor(i:Int):Pair<Float,Float> {
+                val u=if(i==0) start else start+w*forward
+                val v=upper+mid[i]*h*vertical
+                return (spec.cut.left+line.x*u-line.y*v)/spec.uprightWidth to
+                    (spec.cut.top+line.y*u+line.x*v)/spec.uprightHeight
+            }
+            val a=anchor(0)
+            val b=anchor(N)
+            return HomeRealmBody(texture,mid,radius,a.first,a.second,b.first,b.second)
+        }
+    }
+
+    private var active=true
+    override fun close(){ active=false } // Allow recorded hardware draw lists to retire the bitmap.
+    private val ratio=skin.height.toFloat()/skin.width
+    private val spine=FloatArray((N+1)*6)
+    private val mesh=FloatArray((N+1)*(M+1)*2)
+    private val light=IntArray(mesh.size/2)
+    private val brush=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val shadow=PorterDuffColorFilter(0xff002930.toInt(),PorterDuff.Mode.SRC_IN)
+    private val ends=FloatArray(4)
+    private var focus=0f
+
+    private fun spine(p:HomePose) {
+        var prev=0f
+        var x=0f;var y=0f;var z=0f
+        for(i in 0..N) {
+            val u=i.toFloat()/N
+            val a=p.yaw-p.bend*(.12f*u+.72f*sm(.07f,.94f,u))+p.amp*(.029f+.46f*u*u+.35f*sm(.68f,.92f,u))*sin(p.phase-5.7f*u)
+            val flex=p.kick*sm(.53f,.96f,u)+p.arch*(u-.43f)*1.8f+p.amp*(.011f+.17f*u*u)*cos(p.phase*.98f-5*u)+.1f*p.amp*sm(.64f,.98f,u)*sin(p.phase*1.06f-4*u)
+            if(i>0){
+                val a0=(prev+a)*.5f
+                x+=cos(a0)*cos(flex)/N;z+=sin(a0)*cos(flex)/N;y+=sin(flex)/N
+            }
+            prev=a
+            val k=i*6
+            spine[k]=x;spine[k+1]=y;spine[k+2]=z
+            spine[k+3]=sin(a);spine[k+4]=cos(a);spine[k+5]=p.bank+.105f*p.amp*sin(p.phase-5*u)
+        }
+    }
+
+    private fun project(i:Int,v:Float,p:HomePose,side:Float,out:FloatArray,j:Int) {
+        val k=i*6
+        val u=i.toFloat()/N
+        val q=(v-mid[i])/radius[i]
+        val fin=sm(.13f,.28f,u)*sm(.49f,.3f,u)*sm(.1f,.65f,q)
+        val gill=sm(.07f,.18f,u)*sm(.36f,.22f,u)*(.5f+.5f*sin(p.t*5))
+        val rad=radius[i]*ratio*.53f*sqrt(max(0f,1-q*q))*sm(1f,.7f,u)
+        val z=side*(rad*(1+.09f*gill)+.047f*fin*p.amp*(.56f+.44f*sin(p.t*7-.75f*side)))*(1-focus)
+        val tip=sm(.58f,1f,abs(q))*sm(.23f,.45f,u)
+        val local=(v-.5f)*ratio+.018f*fin*p.amp*sin(p.phase*.6f-2*v)+
+            .012f*tip*p.amp*cos(p.phase-5.8f*u)+.07f*p.twist*sm(.72f,1f,u)+
+            .03f*sm(.2f,0f,u)*max(q,0f)*p.bite
+        val roll=spine[k+5]
+        val rr=local*cos(roll)+z*sin(roll)
+        val depth=spine[k+2]-spine[N*3+2]+spine[k+4]*(z*cos(roll)-local*sin(roll))
+        val scale=p.w/(1-.29f*depth)
+        out[j]=(spine[k]-spine[N*3]-spine[k+3]*(z*cos(roll)-local*sin(roll)))*scale
+        out[j+1]=(spine[k+1]-spine[N*3+1]+rr+.17f*depth)*scale
+    }
+    private fun endpoints(p:HomePose) {
+        spine(p)
+        project(0,mid[0],p,0f,ends,0)
+        project(N,mid[N],p,0f,ends,2)
+    }
+    fun anchor(p:HomePose,tail:Boolean):PointF {
+        focus=0f; endpoints(p)
+        val k=if(tail) 2 else 0
+        val a=p.angle*.017453293f
+        return PointF(p.x+ends[k]*cos(a)-ends[k+1]*sin(a),p.y+ends[k]*sin(a)+ends[k+1]*cos(a))
+    }
+    /** Evaluate once, draw multiple depth passes without re-solving the pose. */
+    fun pose(base:HomePose,photo:RectF?,progress:Float,shine:Float=-1f,keepVisible:Boolean=false) {
+        focus=sm(.035f,.81f,progress)
+        val turn=1-sm(0f,.47f,progress)
+        val p=if(progress<=0) base else base.copy(yaw=base.yaw*turn,bend=base.bend*turn,
+            amp=base.amp*(1-sm(.15f,.73f,progress)),arch=base.arch*(1-focus),bank=base.bank*turn,
+            wet=base.wet*(1-sm(.12f,.76f,progress)),kick=base.kick*(1-focus),twist=base.twist*(1-focus),bite=base.bite*(1-focus))
+        endpoints(p)
+        var angle=p.angle*.017453293f
+        var x=p.x;var y=p.y;var scale=1f
+        if(photo!=null && focus>0f) {
+            val dx=(tailX-mouthX)*photo.width()
+            val dy=(tailY-mouthY)*photo.height()
+            val ax=ends[2]-ends[0];val ay=ends[3]-ends[1]
+            val delta=atan2(dy,dx)-atan2(ay,ax)-angle
+            angle+=atan2(sin(delta),cos(delta))*focus*sm(.2f,.44f,progress)
+            val horizontal=abs(dy)<.6f*hypot(dx,dy)
+            val swell=if(horizontal) 1-.145f*sm(.14f,.55f,progress)*(1-sm(.68f,.81f,progress)) else 1+.052f*sin(PI.toFloat()*focus)
+            scale=mix(1f,hypot(dx,dy)/max(hypot(ax,ay),p.w*.62f),focus)*swell
+            val cx=(ends[0]+ends[2])*.5f*scale
+            val cy=(ends[1]+ends[3])*.5f*scale
+            x=mix(x,photo.left+mouthX*photo.width()+dx*.5f-cx*cos(angle)+cy*sin(angle),if(horizontal) sm(.01f,.56f,progress) else focus)
+            y=mix(y,photo.top+mouthY*photo.height()+dy*.5f-cx*sin(angle)-cy*cos(angle),focus)-14*sin(PI.toFloat()*focus)
+        }
+        val cs=cos(angle)*scale; val sn=sin(angle)*scale
+        var left=Float.MAX_VALUE
+        var right=-left
+        for(i in 0..N) {
+            val side=sm(-.32f,.32f,spine[i*6+4])*2-1
+            val u=i.toFloat()/N
+            for(j in 0..M) {
+                val v=j.toFloat()/M
+                val n=j*(N+1)+i
+                val k=n*2
+                project(i,v,p,side,mesh,k)
+                val a=mesh[k];val b=mesh[k+1]
+                mesh[k]=x+cs*a-sn*b
+                mesh[k+1]=y+sn*a+cs*b
+                if(keepVisible && abs(v-mid[i])<=radius[i]+.02f) {
+                    left=min(left,mesh[k]);right=max(right,mesh[k])
+                }
+                val sparkle=max(0f,1-abs(sin(u*18+v*8-p.t*3)+cos(u*12-v*9+p.t*2)))
+                val glint=max(0f,1-abs(shine-u)*6)
+                val l=(1-.12f*p.wet-.1f*(v-mid[i])/radius[i]*p.wet+.2f*sparkle.pow(5)+glint*.3f).coerceIn(.54f,1f)
+                light[n]=Color.rgb((255*l).toInt(),min(255,(258*l).toInt()),min(255,(265*l).toInt()))
+            }
+        }
+        if(keepVisible && right>left) {
+            // Correct only the projected silhouette at the edge, never the photographed anchors.
+            val fit=min(1f,387/(right-left))
+            val shift=(3-left*fit).coerceAtLeast(0f)+min(0f,390-right*fit)
+            if(shift!=0f || fit!=1f) for(n in mesh.indices step 2) mesh[n]=mesh[n]*fit+shift
+        }
+    }
+    fun draw(c:Canvas,opacity:Float,shade:Boolean=false) {
+        if(!active || opacity<=0f) return
+        brush.alpha=(opacity*255).toInt().coerceIn(0,255)
+        brush.colorFilter=if(shade) shadow else null
+        c.drawBitmapMesh(skin,N,M,mesh,0,light,0,brush)
+    }
+}
