@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "2188322de3dc02cd1af4a383551756e403a6a98c",
-  "checkpoint_updated_at": "2026-12-31T07:13:00Z",
+  "source_sha": "5da77f2d58538c059498c5354370f82734520160",
+  "checkpoint_updated_at": "2026-12-31T07:45:15Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "2188322de3dc02cd1af4a383551756e403a6a98c",
+    "exact_head": "5da77f2d58538c059498c5354370f82734520160",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,34 @@
     }
   ],
   "evidence": {
+    "SHUTTER_MOTION_FIX_06": {
+      "revision": "5da77f2d58538c059498c5354370f82734520160",
+      "release": false,
+      "base": "e044d3813c45acdf954c0031ded90328f2461dab",
+      "report": "harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md",
+      "rounds": {
+        "R1": {
+          "FAIL": 4,
+          "BLOCKED": 21,
+          "PASS": 3,
+          "NOT_RUN": 0
+        },
+        "R2": {
+          "BLOCKED": 24,
+          "PASS": 4,
+          "FAIL": 0,
+          "NOT_RUN": 0
+        }
+      },
+      "remaining_rounds": 0,
+      "protected": 76,
+      "patch_sha256": "aae6007e03ad48c62caf65aa78793e2ac5261cc9c1e2fa19bc2d04d5be1b420a",
+      "local_apk_sha256": "151e9d66d65132bbcbf198dd249fc4725e736b1fa6e642212bd8354bc1c15296",
+      "result": "NOT_PASSED",
+      "inherited": "01–05.1 incl D05-PREP and D05-DIRECT stops intact",
+      "ci": "exact checkpoint push tracked separately",
+      "decision": "PENDING_EVIDENCE"
+    },
     "DETAIL_IMMERSIVE_FIX_05.1": {
       "revision": "2188322de3dc02cd1af4a383551756e403a6a98c",
       "release": false,
