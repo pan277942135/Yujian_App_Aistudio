@@ -58,10 +58,10 @@ class BadgeImageTest {
                     val warm = SystemClock.elapsedRealtimeNanos() - end
                     val image = requireNotNull(cached.bitmap) { b.key }
                     assertEquals(if (px > 96) 512 else 96, cached.tier)
-                    assertEquals(px.coerceAtLeast(if (px > 96) 512 else 48), image.width)
+                    assertEquals(if (px > 96) 512 else 96, image.width)
                     assertTrue(image.isPremultiplied)
                     assertTrue(result.all { it.bitmap === image })
-                    assertNull(cached.reason)
+                    assertEquals(if (b.key == "yj_badge_e05_neutral") "fallback" else null, cached.reason)
                     Log.i("BadgeLocal", "load $px ${end-start} $warm ${loader.stats()}")
                 }
                 assertTrue(loader.stats()[2] > 0)

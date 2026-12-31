@@ -81,7 +81,7 @@ class BadgeImages(
 
     private suspend fun fetch(q: BadgeRequest, file: BadgeFile): Bitmap? {
         var sample = 1
-        while (file.size / (sample * 2) >= q.pixels.coerceAtLeast(24)) sample *= 2
+        while (file.size > 96 && file.size / (sample * 2) >= q.pixels.coerceAtLeast(24)) sample *= 2
         val key = Key(q.version, q.key, sample, file.sha)
         val job = synchronized(this) {
             memory.get(key)?.let { return it }
