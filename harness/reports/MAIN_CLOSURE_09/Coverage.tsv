@@ -1,0 +1,267 @@
+case	old	issue	current	basis	original
+01/D01	PASS	01/D01	未执行	R020 输入显示 18、1.6，未重验每键光标位置。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/WORK_EXECUTION_STATE.json#L3583
+01/D02	BLOCKED	01/D02	阻塞	R003 系统中插、选区替换、退格通过。原指定键盘和跨新草稿全项未验。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/WORK_EXECUTION_STATE.json#L3589
+01/D03	PASS	01/D03	已新验	R003 重量中间态拒绝与焦点，改正后 R003/R013 均无跨档。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/WORK_EXECUTION_STATE.json#L3596
+01/D04	PASS	01/D04	已新验	R003 连点一次 HOME 接收，冷读 18/1.6。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/WORK_EXECUTION_STATE.json#L3602
+01/D05	PASS	01/D05	未执行	R003 输入，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/WORK_EXECUTION_STATE.json#L3608
+01/D06	PASS	01/D06	未执行	R003 输入，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/WORK_EXECUTION_STATE.json#L3614
+01/D07	PASS	01/D07	未执行	R003 输入，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/WORK_EXECUTION_STATE.json#L3620
+01/D08	FAIL	D08	已新验	R003 同屏错误态和编辑态均上推85px，R020 均7083白像素、照片差0。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/WORK_EXECUTION_STATE.json#L3626
+01/D09	PASS	01/D09	未执行	R003 输入，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/WORK_EXECUTION_STATE.json#L3635
+02/T01	PASS	02/T01	未执行	08.1 Results.tsv 共享停测，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/FISH_SWIM_FIX_02/REPORT.md#L45
+02/T02	PASS	02/T02	未执行	08.1 Results.tsv 共享停测，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/FISH_SWIM_FIX_02/REPORT.md#L46
+02/T03	FAIL	POSE-TRANSFORM	仍失败	08 同字节 1600 项为参考一致性，不能证明实拍角度准确。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/FISH_SWIM_FIX_02/REPORT.md#L47
+02/T04	PASS	02/T04	未执行	Blind.tsv，缺独立标签，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/FISH_SWIM_FIX_02/REPORT.md#L48
+02/T05	PASS	02/T05	未执行	Blind.tsv，缺独立标签，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/FISH_SWIM_FIX_02/REPORT.md#L49
+02/T06	BLOCKED	02/T06	阻塞	Blind.tsv，缺独立标签	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/FISH_SWIM_FIX_02/REPORT.md#L50
+02/T07	PASS	02/T07	未执行	08.1 Results.tsv 共享停测，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/FISH_SWIM_FIX_02/REPORT.md#L51
+02/T08	PASS	02/T08	原证据可复用且依赖不变	仅原包同算法或素材子证据。不得外推最终视图。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/FISH_SWIM_FIX_02/REPORT.md#L52
+02/T09	BLOCKED	02/T09	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/FISH_SWIM_FIX_02/REPORT.md#L53
+02/T10	BLOCKED	02/T10	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/FISH_SWIM_FIX_02/REPORT.md#L54
+02/T11	PASS	02/T11	未执行	08.1 Results.tsv 共享停测，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/FISH_SWIM_FIX_02/REPORT.md#L55
+02/T12	BLOCKED	02/T12	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/FISH_SWIM_FIX_02/REPORT.md#L56
+02/T13	PASS	02/T13	未执行	08.1 Results.tsv 共享停测，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/FISH_SWIM_FIX_02/REPORT.md#L57
+02/T14	FAIL	D08	已新验	R003 双入口各一次、中插替换、双冷开以及标题同测区白像素 7018。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/FISH_SWIM_FIX_02/REPORT.md#L58
+03/P01	PASS	03/P01	未执行	R003、R008 实际竖图，无新增实机授权。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md#L40
+03/P02	PASS	03/P02	未执行	R003、R011 实际草鱼，未重验所有相机模式。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md#L41
+03/P03	PASS	03/P03	原证据可复用且依赖不变	仅原包同算法或素材子证据。不得外推最终视图。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md#L42
+03/P04	PASS	03/P04	原证据可复用且依赖不变	仅原包同算法或素材子证据。不得外推最终视图。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md#L43
+03/P05	BLOCKED	03/P05	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md#L44
+03/P06	PASS	03/P06	原证据可复用且依赖不变	仅原包同算法或素材子证据。不得外推最终视图。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md#L45
+03/P07	PASS	03/P07	原证据可复用且依赖不变	仅原包同算法或素材子证据。不得外推最终视图。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md#L46
+03/P08	BLOCKED	03/P08	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md#L47
+03/P09	PASS	03/P09	原证据可复用且依赖不变	仅原包同算法或素材子证据。不得外推最终视图。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md#L48
+03/P10	PASS	03/P10	原证据可复用且依赖不变	仅原包同算法或素材子证据。不得外推最终视图。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md#L49
+03/P11	BLOCKED	03/P11	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md#L50
+03/P12	BLOCKED	03/P12	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md#L51
+03/P13	BLOCKED	03/P13	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md#L52
+03/P14	PASS	03/P14	未执行	R011、R013 及 Optics.tsv，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md#L53
+03/P15	PASS	03/P15	未执行	R011、R013 及 Optics.tsv，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md#L54
+03/P16	FAIL	D08	已新验	R003 中插替换清空、四错拒绝、双入口单写冷读、D08 同键盘标题完整。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md#L55
+03/P17	BLOCKED	03/P17	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/CAPTURE_LIGHT_FIX_03/REPORT.md#L56
+04/A01	PASS	04/A01	未执行	R011、R013 及 Optics.tsv，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L26
+04/A02	PASS	04/A02	未执行	R011、R013 及 Optics.tsv，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L27
+04/A03	PASS	04/A03	未执行	R011、R013 及 Optics.tsv，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L28
+04/A04	BLOCKED	04/A04	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L29
+04/A05	BLOCKED	04/A05	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L30
+04/A06	BLOCKED	04/A06	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L31
+04/F01	FAIL	RESULT04-NAME	已新验	R011 四版字尾、笔与选择器取消，R013 有改动弹窗继续编辑，终审另列。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L32
+04/F02	PASS	04/F02	未执行	R020 IME 18、16.、改正 1.6 与标题可见，非原指定全输入。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L33
+04/F03	BLOCKED	04/F03	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L34
+04/F04	PASS	04/F04	已新验	R020 标准屏闭键盘后两按钮同 y1405–1457，手势区水色，两次分别实点，无需滚动。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L35
+04/F05	BLOCKED	04/F05	阻塞	R003 聚焦与上推，真实键盘矩阵不全。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L36
+04/T01	BLOCKED	04/T01	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L37
+04/T02	BLOCKED	04/T02	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L38
+04/T03	BLOCKED	04/T03	阻塞	R022 空房间原图无鱼。缺中低置信资产与全部视觉对照。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L39
+04/G01	PASS	04/G01	未执行	R003 输入，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L40
+04/G02	BLOCKED	04/G02	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L41
+04/G03	BLOCKED	04/G03	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L42
+04/G04	BLOCKED	04/G04	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L43
+04/G05	BLOCKED	04/G05	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L44
+04/G06	BLOCKED	04/G06	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md#L45
+05/T01	BLOCKED	05/T01	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L29
+05/T02	BLOCKED	05/T02	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L30
+05/T03	BLOCKED	05/T03	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L31
+05/T04	PASS	05/T04	未执行	R006 返回，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L32
+05/T05	BLOCKED	05/T05	阻塞	R006 返回	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L33
+05/T06	BLOCKED	05/T06	阻塞	R006 返回	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L34
+05/T07	BLOCKED	05/T07	阻塞	R006 返回	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L35
+05/T08	BLOCKED	05/T08	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L36
+05/C01	PASS	05/C01	未执行	05、05.1 旧台账停测，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L37
+05/C02	PASS	05/C02	未执行	05、05.1 旧台账停测，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L38
+05/C03	BLOCKED	05/C03	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L39
+05/C04	BLOCKED	05/C04	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L40
+05/C05	BLOCKED	05/C05	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L41
+05/W01	PASS	05/W01	未执行	05、05.1 旧台账停测，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L42
+05/W02	FAIL	D05-TEMP+D05-DIRECT	仍失败	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L43
+05/W03	BLOCKED	05/W03	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L44
+05/W04	FAIL	D05-DIRECT	仍失败	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L45
+05/U01	BLOCKED	05/U01	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L46
+05/U02	FAIL	D05-TIME	仍失败	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L47
+05/U03	BLOCKED	05/U03	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L48
+05/U04	BLOCKED	05/U04	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L49
+05/U05	BLOCKED	05/U05	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L50
+05/G01	PASS	05/G01	未执行	R003 与 R020 各一轮错误拒写，修正两路各一条。原两条不同错误输入全条件未重做。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L51
+05/G02	PASS	05/G02	未执行	05、05.1 旧台账停测，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L52
+05/G03	PASS	05/G03	未执行	05、05.1 旧台账停测，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L53
+05/G04	FAIL	D05-DIRECT	仍失败	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L54
+05/G05	BLOCKED	05/G05	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L55
+05/G06	FAIL	D05-PREP	仍失败	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05/REPORT.md#L56
+05.1/T01	BLOCKED	05.1/T01	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L28
+05.1/T02	BLOCKED	05.1/T02	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L29
+05.1/T03	BLOCKED	05.1/T03	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L30
+05.1/T04	PASS	05.1/T04	未执行	R006 返回，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L31
+05.1/T05	BLOCKED	05.1/T05	阻塞	R006 返回	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L32
+05.1/T06	FAIL	D051-CANCEL	已新验	R006 首页连点即返保持应用与同卡，列表单层返回。预测取消单列。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L33
+05.1/T07	PASS	05.1/T07	未执行	R006 返回，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L34
+05.1/T08	BLOCKED	05.1/T08	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L35
+05.1/C01	PASS	05.1/C01	未执行	05、05.1 旧台账停测，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L36
+05.1/C02	BLOCKED	05.1/C02	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L37
+05.1/C03	BLOCKED	05.1/C03	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L38
+05.1/C04	BLOCKED	05.1/C04	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L39
+05.1/C05	BLOCKED	05.1/C05	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L40
+05.1/W01	BLOCKED	05.1/W01	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L41
+05.1/W02	NOT_RUN	D05-TEMP+D05-DIRECT	未执行	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L42
+05.1/W03	BLOCKED	05.1/W03	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L43
+05.1/W04	NOT_RUN	D05-DIRECT	未执行	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L44
+05.1/U01	BLOCKED	05.1/U01	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L45
+05.1/U02	FAIL	D05-TIME	仍失败	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L46
+05.1/U03	BLOCKED	05.1/U03	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L47
+05.1/U04	BLOCKED	05.1/U04	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L48
+05.1/U05	BLOCKED	05.1/U05	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L49
+05.1/G01	BLOCKED	05.1/G01	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L50
+05.1/G02	PASS	05.1/G02	未执行	05、05.1 旧台账停测，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L51
+05.1/G03	BLOCKED	05.1/G03	阻塞	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L52
+05.1/G04	NOT_RUN	D05-DIRECT	未执行	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L53
+05.1/G05	PASS	05.1/G05	未执行	05、05.1 旧台账停测，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L54
+05.1/G06	NOT_RUN	D05-PREP	未执行	05、05.1 旧台账停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md#L55
+06/A01	BLOCKED	06/A01	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L69
+06/A02	PASS	06/A02	原证据可复用且依赖不变	仅原包同算法或素材子证据。不得外推最终视图。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L70
+06/A03	BLOCKED	06/A03	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L71
+06/A04	BLOCKED	06/A04	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L72
+06/A05	BLOCKED	06/A05	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L73
+06/B01	BLOCKED	06/B01	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L74
+06/B02	PASS	06/B02	原证据可复用且依赖不变	仅原包同算法或素材子证据。不得外推最终视图。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L75
+06/B03	PASS	06/B03	原证据可复用且依赖不变	仅原包同算法或素材子证据。不得外推最终视图。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L76
+06/B04	BLOCKED	06/B04	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L77
+06/C01	BLOCKED	06/C01	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L78
+06/C02	BLOCKED	06/C02	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L79
+06/C03	BLOCKED	06/C03	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L80
+06/C04	BLOCKED	06/C04	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L81
+06/C05	BLOCKED	06/C05	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L82
+06/D01	BLOCKED	06/D01	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L83
+06/D02	PASS	06/D02	原证据可复用且依赖不变	仅原包同算法或素材子证据。不得外推最终视图。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L84
+06/D03	BLOCKED	06/D03	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L85
+06/D04	BLOCKED	06/D04	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L86
+06/N01	BLOCKED	06/N01	阻塞	R022 无鱼实测不揭晓、无旧结果。缺真实低置信和故障对照。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L87
+06/N02	BLOCKED	06/N02	阻塞	R022 识别等待返回后同进程重选无鱼成功。未覆盖双鱼和余花各时点。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L88
+06/N03	BLOCKED	06/N03	阻塞	R022 静态降级可达、等待切后台 25s 后 1 次确认。非全部隐藏时点。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L89
+06/N04	BLOCKED	06/N04	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L90
+06/G01	BLOCKED	06/G01	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L91
+06/G02	BLOCKED	06/G02	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L92
+06/G03	BLOCKED	06/G03	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L93
+06/G04	BLOCKED	06/G04	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L94
+06/G05	BLOCKED	06/G05	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L95
+06/G06	BLOCKED	06/G06	阻塞	R011、R013 及 Optics.tsv	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/SHUTTER_MOTION_FIX_06/REPORT.md#L96
+07/L01	PASS	07/L01	未执行	R008 定位，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L30
+07/L02	BLOCKED	07/L02	阻塞	R008 定位	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L31
+07/L03	BLOCKED	07/L03	阻塞	R008 定位	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L32
+07/L04	BLOCKED	07/L04	阻塞	R008 定位	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L33
+07/L05	FAIL	LOC07_COARSE	仍失败	R008 预览新点成功，同轮短间隔直接超时。R019、R020 独立新点直接 4161/3954ms，均拒旧。短间隔仍未解。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L34
+07/L06	PASS	07/L06	未执行	R008 精确预览成功但取消前没有旧地点。未核旧 POI。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L35
+07/L07	BLOCKED	07/L07	阻塞	R008 定位	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L36
+07/L08	BLOCKED	07/L08	阻塞	R022 系统服务关闭有提示。缺逆地理失败及过期回调全部组合。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L37
+07/L09	NOT_RUN	07/L09	未执行	R008 定位	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L38
+07/L10	BLOCKED	07/L10	阻塞	R008 定位	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L39
+07/L11	BLOCKED	07/L11	阻塞	R008 定位	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L40
+07/L12	BLOCKED	07/L12	阻塞	R020 拒权手填双击 MEMORY 留存，尚缺登录真实账号回读。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L41
+07/L13	BLOCKED	07/L13	阻塞	R008 定位	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L42
+07/L14	BLOCKED	07/L14	阻塞	R008 定位	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L43
+07/K01	BLOCKED	07/K01	阻塞	A0	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L44
+07/K02	BLOCKED	07/K02	阻塞	A0	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L45
+07/K03	BLOCKED	07/K03	阻塞	A0	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L46
+07/K04	BLOCKED	07/K04	阻塞	A0	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L47
+07/K05	BLOCKED	07/K05	阻塞	A0	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L48
+07/K06	BLOCKED	07/K06	阻塞	A0	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L49
+07/S01	PASS	07/S01	未执行	R008 定位，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L50
+07/S02	BLOCKED	07/S02	阻塞	R008 定位	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L51
+07/G01	BLOCKED	07/G01	阻塞	R008 定位	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L52
+07/G02	BLOCKED	07/G02	阻塞	R008 定位	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L53
+07/G03	BLOCKED	07/G03	阻塞	R008 定位	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L54
+07/G04	BLOCKED	07/G04	阻塞	R008 定位	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L55
+07/G05	BLOCKED	07/G05	阻塞	R008 定位	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L56
+07/G06	BLOCKED	07/G06	阻塞	R008 定位	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/LOCATION_FIX_07/report.tsv#L57
+08/I01	BLOCKED	08/I01	阻塞	Blind.tsv，缺独立标签	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L38
+08/I02	PASS	08/I02	原证据可复用且依赖不变	仅原包同算法或素材子证据。不得外推最终视图。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L39
+08/I03	BLOCKED	08/I03	阻塞	Blind.tsv，缺独立标签	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L40
+08/I04	BLOCKED	08/I04	阻塞	Blind.tsv，缺独立标签	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L41
+08/I05	BLOCKED	08/I05	阻塞	Blind.tsv，缺独立标签	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L42
+08/I06	BLOCKED	08/I06	阻塞	Blind.tsv，缺独立标签	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L43
+08/P01	PASS	08/P01	原证据可复用且依赖不变	仅原包同算法或素材子证据。不得外推最终视图。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L44
+08/P02	BLOCKED	08/P02	阻塞	Blind.tsv，缺独立标签	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L45
+08/P03	BLOCKED	08/P03	阻塞	Blind.tsv，缺独立标签	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L46
+08/P04	BLOCKED	08/P04	阻塞	Blind.tsv，缺独立标签	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L47
+08/P05	BLOCKED	08/P05	阻塞	Blind.tsv，缺独立标签	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L48
+08/P06	BLOCKED	08/P06	阻塞	Blind.tsv，缺独立标签	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L49
+08/M01	BLOCKED	08/M01	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L50
+08/M02	FAIL	BRIDGE08	仍失败	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L51
+08/M03	FAIL	SETTLE08+BRIDGE08	仍失败	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L52
+08/M04	BLOCKED	08/M04	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L53
+08/M05	FAIL	BRIDGE08	仍失败	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L54
+08/M06	BLOCKED	08/M06	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L55
+08/M07	BLOCKED	08/M07	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L56
+08/L01	FAIL	FLIP08	仍失败	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L57
+08/L02	BLOCKED	08/L02	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L58
+08/L03	BLOCKED	08/L03	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L59
+08/L04	BLOCKED	08/L04	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L60
+08/L05	BLOCKED	08/L05	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L61
+08/L06	BLOCKED	08/L06	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L62
+08/L07	BLOCKED	08/L07	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L63
+08/L08	BLOCKED	08/L08	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L64
+08/L09	BLOCKED	08/L09	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L65
+08/G01	BLOCKED	08/G01	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L66
+08/G02	BLOCKED	08/G02	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L67
+08/G03	BLOCKED	08/G03	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L68
+08/G04	BLOCKED	08/G04	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L69
+08/G05	BLOCKED	08/G05	阻塞	08.1 Results.tsv 共享停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L70
+08/G06	BLOCKED	08/G06	阻塞	A1	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L71
+08/G07	BLOCKED	08/G07	阻塞	A1	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L72
+08/G08	PASS	08/G08	未执行	08.1 Results.tsv 共享停测，保留旧通过，未按原完整条件复签。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/REALM_SWIM_FIX_08/report.tsv#L73
+R2.1/H01	BLOCKED	R2.1/H01	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L76
+R2.1/H02	BLOCKED	R2.1/H02	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L82
+R2.1/H03	BLOCKED	R2.1/H03	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L88
+R2.1/H04	BLOCKED	R2.1/H04	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L94
+R2.1/H05	BLOCKED	R2.1/H05	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L100
+R2.1/H06	FAIL	HOME-H06	仍失败	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L106
+R2.1/H07	BLOCKED	R2.1/H07	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L112
+R2.1/H08	BLOCKED	R2.1/H08	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L118
+R2.1/H09	BLOCKED	R2.1/H09	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L124
+R2.1/L01	FAIL	HOME-L01	仍失败	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L130
+R2.1/L02	BLOCKED	R2.1/L02	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L136
+R2.1/L03	FAIL	HOME-L03	仍失败	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L142
+R2.1/L04	BLOCKED	R2.1/L04	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L148
+R2.1/L05	BLOCKED	R2.1/L05	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L154
+R2.1/L06	BLOCKED	R2.1/L06	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L160
+R2.1/L07	BLOCKED	R2.1/L07	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L166
+R2.1/L08	BLOCKED	R2.1/L08	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L172
+R2.1/G01	BLOCKED	R2.1/G01	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L178
+R2.1/G02	BLOCKED	R2.1/G02	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L184
+R2.1/G03	FAIL	HOME-G03	仍失败	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R21/REPORT.md#L190
+R3/R301	BLOCKED	R3/R301	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L65
+R3/R302	BLOCKED	R3/R302	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L66
+R3/R303	BLOCKED	R3/R303	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L67
+R3/R304	BLOCKED	R3/R304	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L68
+R3/R305	BLOCKED	R3/R305	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L69
+R3/R306	BLOCKED	R3/R306	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L70
+R3/R307	BLOCKED	R3/R307	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L71
+R3/R308	BLOCKED	R3/R308	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L72
+R3/R309	BLOCKED	R3/R309	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L73
+R3/R310	BLOCKED	R3/R310	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L74
+R3/R311	FAIL	R3/R311	仍失败	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L75
+R3/R312	NOT_RUN	R3/R312	未执行	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L76
+R3/R313	BLOCKED	R3/R313	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L77
+R3/R314	BLOCKED	R3/R314	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L78
+R3/R315	NOT_RUN	R3/R315	未执行	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L79
+R3/R316	BLOCKED	R3/R316	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L80
+R3/R317	FAIL	R3/R317	仍失败	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L81
+R3/R318	BLOCKED	R3/R318	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L82
+R3/H01	BLOCKED	R3/H01	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L83
+R3/H02	BLOCKED	R3/H02	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L84
+R3/H03	BLOCKED	R3/H03	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L85
+R3/H04	NOT_RUN	R3/H04	未执行	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L86
+R3/H05	BLOCKED	R3/H05	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L87
+R3/H06	FAIL	HOME-H06	仍失败	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L88
+R3/H07	BLOCKED	R3/H07	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L89
+R3/H08	BLOCKED	R3/H08	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L90
+R3/H09	BLOCKED	R3/H09	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L91
+R3/L01	FAIL	HOME-L01	仍失败	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L92
+R3/L02	BLOCKED	R3/L02	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L93
+R3/L03	FAIL	HOME-L03	仍失败	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L94
+R3/L04	BLOCKED	R3/L04	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L95
+R3/L05	BLOCKED	R3/L05	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L96
+R3/L06	BLOCKED	R3/L06	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L97
+R3/L07	NOT_RUN	R3/L07	未执行	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L98
+R3/L08	BLOCKED	R3/L08	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L99
+R3/G01	NOT_RUN	R3/G01	未执行	R020 保存并补充立即返回，R006 已存档返回。不同候选，未按原全断言复验。	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L100
+R3/G02	BLOCKED	R3/G02	阻塞	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L101
+R3/G03	FAIL	HOME-G03	仍失败	R013 与原 R3 停测	https://github.com/pan277942135/Yujian_App_Aistudio/blob/c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce/harness/reports/HOME_REALM_R3/REPORT.md#L102
