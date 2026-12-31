@@ -1273,3 +1273,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-31 · MAIN_CLOSURE_09 R022
 
 [R022](reports/MAIN_CLOSURE_09/R022.md) — verify interruption, no-fish, reduced motion and location fallback on the same candidate
+
+## 2026-12-31 · MAIN_CLOSURE_09 R023
+
+[R023](reports/MAIN_CLOSURE_09/R023.md) — 恢复受信构建输入，冻结三组续验并复算首帧延迟
