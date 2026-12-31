@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "20fb9ee262422bc6478924f7bae06fcc4c67b09c",
-  "checkpoint_updated_at": "2026-12-31T03:08:01Z",
+  "source_sha": "4070ab027b91dc7cb0f7aa71d57da43455764f2c",
+  "checkpoint_updated_at": "2026-12-31T04:10:33Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "20fb9ee262422bc6478924f7bae06fcc4c67b09c",
+    "exact_head": "4070ab027b91dc7cb0f7aa71d57da43455764f2c",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,33 @@
     }
   ],
   "evidence": {
+    "RESULT_IMMERSIVE_FIX_04": {
+      "revision": "4070ab027b91dc7cb0f7aa71d57da43455764f2c",
+      "release": false,
+      "base": "3e7c1ccd22a3ab726fde9ae6450be6cf546755c5",
+      "report": "harness/reports/RESULT_IMMERSIVE_FIX_04/REPORT.md",
+      "rounds": {
+        "R1": {
+          "PASS": 4,
+          "FAIL": 6,
+          "BLOCKED": 10,
+          "NOT_RUN": 0
+        },
+        "R2": {
+          "PASS": 6,
+          "FAIL": 1,
+          "BLOCKED": 13,
+          "NOT_RUN": 0
+        }
+      },
+      "remaining_rounds": 0,
+      "protected": 39,
+      "patch_sha256": "999c87a012daa210127b9b4d972c8b4855560fcc83ff7541f617736d77b80c23",
+      "local_apk_sha256": "a4d63e34af22c3e32001d00b09093d0017a1e32282d49bdd706e311574cbfb68",
+      "result": "NOT_PASSED",
+      "inherited": "01 D08 historical issue and three recognition-ui lint errors",
+      "ci": "pending push of checkpoint to main"
+    },
     "CAPTURE_LIGHT_FIX_03": {
       "revision": "20fb9ee262422bc6478924f7bae06fcc4c67b09c",
       "release": false,
