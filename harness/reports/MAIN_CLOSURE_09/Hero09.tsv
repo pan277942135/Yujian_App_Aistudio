@@ -1,0 +1,5 @@
+sample	frameCount	maxGapMs	firstBlank	blankCount	blankMs	observedContactEvents	landed	landingMs	lastBefore4800	firstAfter4800	captureEndMs
+R026	230	313.4	23	3	442	4	1	5141	4727	4829	18432
+R026/moon	229	338.6	25	3	294	4	1	5056	4736	4836	18385
+R029/valley	240	269.5	-	0	0	4	1	5092	4744	4876	18564
+R029/moon	211	294.0	-	0	0	4	1	5085	4782	4817	15883

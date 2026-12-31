@@ -1305,3 +1305,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-31 · MAIN_CLOSURE_09 R030
 
 [R030](reports/MAIN_CLOSURE_09/R030.md) — 离线复核五段实屏和七份系统轨迹，确认渲染等待与缺帧范围
+
+## 2026-12-31 · MAIN_CLOSURE_09 R031
+
+[R031](reports/MAIN_CLOSURE_09/R031.md) — 同图明暗空底消失，短屏时钟通过，详情与群游性能未达标，保留完整台账
