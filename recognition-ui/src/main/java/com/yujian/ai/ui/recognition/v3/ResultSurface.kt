@@ -161,6 +161,7 @@ data class ResultFields(
     val metricDraft: String = photoIdentity,
     val metricError: ResultMetric? = null,
     val metricRequest: Int = 0,
+    val titleInk: ResultInkGeometry? = null,
 )
 
 data class ResultEdits(
@@ -897,7 +898,7 @@ fun ResultSurface(
                     val layer = Modifier.fillMaxSize().graphicsLayer { alpha = FishScanHandoffTrack.ease(t.edit,h) }
                     ImmersiveHeading(window,speciesName,
                         if (readOnly || front) layer else layer.immersiveWater(window, pond),
-                        if (enabled) actions?.species else null, result04 = style04) { modifier ->
+                        if (enabled) actions?.species else null, result04 = style04, titleInk = fields.titleInk) { modifier ->
                         val slot = modifier.onGloballyPositioned { layout.title = it }.field("title")
                         name?.invoke(if (frame?.overlayOwnsInk == true) slot.drawWithContent {} else slot)
                     }

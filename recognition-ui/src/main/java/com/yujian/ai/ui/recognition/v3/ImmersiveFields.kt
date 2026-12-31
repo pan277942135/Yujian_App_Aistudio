@@ -30,19 +30,35 @@ private val rule = deep.copy(.20f)
 
 @Composable
 fun ImmersiveHeading(window: ImmersiveWindow, species: String, modifier: Modifier = Modifier,
-                     change: (() -> Unit)?, result04: Boolean = false, name: (@Composable (Modifier) -> Unit)? = null) {
+                     change: (() -> Unit)?, result04: Boolean = false, titleInk: ResultInkGeometry? = null, name: (@Composable (Modifier) -> Unit)? = null) {
     val a = window.anchors
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val u = maxWidth / 393
         val size = u*a.size.toFloat()
         val span = minOf(300*u.value, size.value * species.codePointCount(0,species.length).coerceAtLeast(1)*.99f).dp
+        val resultTitle = result04 && name != null
+        // Center-fit the same tight bounds as ResultInkTitle. Long names use less
+        // than the slot height, so the slot bottom is not the bottom of the ink.
+        val aspect = when {
+            !resultTitle -> null
+            titleInk != null -> {
+                val frame = Rect(0f, 0f, titleInk.width.toFloat(), titleInk.height.toFloat())
+                val bounds = titleInk.strokes.intersect(frame).takeIf { it.isFinite && !it.isEmpty } ?: frame
+                (bounds.width / bounds.height).takeIf { it.isFinite() && it > 0f }
+            }
+            else -> {
+                val glyphs = rememberTitleGlyphs(species)
+                remember(glyphs) { inkAspect(glyphs) }
+            }
+        }
         Row(Modifier.offset(u*20,u*(a.title-a.size/2).toFloat()).height(size)
             .then(if (change != null) Modifier.clickable(onClickLabel = "修改鱼种", onClick = change) else Modifier),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(span).fillMaxHeight().drawBehind {
                 val w = this.size.width
                 val h = this.size.height
-                val drop = if (result04) .105f else 0f
+                val inset = if (aspect != null && h > 0f) (h - w / aspect).coerceAtLeast(0f) / (2f * h) else 0f
+                val drop = if (result04) .105f - inset else 0f
                 drawLine(Color(0xffffcb58), Offset(w*.38f,h*(.99f+drop)),Offset(w*.94f,h*(.88f+drop)),
                     h*.04f,StrokeCap.Round)
                 drawLine(Color(0xffffed94),Offset(w*.44f,h*(1+drop)),Offset(w*.91f,h*(.88f+drop)),h*.012f)
@@ -52,7 +68,8 @@ fun ImmersiveHeading(window: ImmersiveWindow, species: String, modifier: Modifie
             }
             Canvas(Modifier.size(44.dp).offset(y = size*.14f)) {
                 val c = center
-                val d = minOf(8.dp.toPx(),this.size.width/5)
+                val d = if (resultTitle) minOf((u * 9).toPx(), this.size.width / 4)
+                    else minOf(8.dp.toPx(), this.size.width / 5)
                 if (result04) {
                     val pen=Path().apply {
                         moveTo(c.x-d*1.2f,c.y+d*1.2f)

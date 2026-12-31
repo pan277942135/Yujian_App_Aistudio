@@ -1337,6 +1337,9 @@ fun RecognitionResultScreen(
                         exifOrientation=image?.sourceExifOrientation ?: android.media.ExifInterface.ORIENTATION_NORMAL,
                         protectedSubject=resultProtectedSubject,
                         metricDraft = clientRecordId, metricError = metricIssue?.field, metricRequest = metricRequest,
+                        titleInk = owned?.inkGeometry?.takeIf {
+                            owned.ink != null && selectedKey == prediction.top1.speciesKey && selectedName == owned.speciesName
+                        },
                         immersive = !pendingState, approved = owned?.displayPlan?.takeIf { !pendingState },
                         mainBox = com.yujian.ai.ui.recognition.v3.primaryBox(productionResult?.assessment?.primary),
                         additional = remember(productionResult) {

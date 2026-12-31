@@ -1,6 +1,5 @@
 package com.yujian.ai.ui.recognition.v3
 
-import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -21,6 +20,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+internal fun inkAspect(glyphs: List<InkGlyph>): Float {
+    if (glyphs.isEmpty()) return 1f
+    val spacing = if (glyphs.size >= 3) .03f else .06f
+    return (glyphs.sumOf { it.widthRatio.toDouble() }.toFloat() +
+        spacing * (glyphs.size - 1)).coerceAtLeast(.5f)
+}
+
+@Composable
+internal fun rememberTitleGlyphs(text: String): List<InkGlyph> {
+    val assets = LocalContext.current.applicationContext.assets
+    val typeface = remember(assets) { InkGlyphFactory.typeface(assets) }
+    return remember(text, typeface) { InkGlyphFactory.glyphs(text.trim(), typeface) }
+}
+
 /**
  * KF00 V2.3 B07 / B10 / B14 — Shared calligraphic brush title renderer.
  *
@@ -39,20 +52,10 @@ fun InkSpeciesTitle(
     maxWidthDp: Float? = null,
     alpha: Float = 1f,
 ) {
-    val context = LocalContext.current
     val density = LocalDensity.current
-    val typeface: Typeface = remember(context.applicationContext) {
-        InkGlyphFactory.typeface(context.applicationContext.assets)
-    }
-    val glyphs = remember(text, typeface) {
-        InkGlyphFactory.glyphs(text.trim(), typeface)
-    }
+    val glyphs = rememberTitleGlyphs(text)
     val spacingRatio = if (glyphs.size >= 3) 0.03f else 0.06f
-    val totalAspect = remember(glyphs, spacingRatio) {
-        if (glyphs.isEmpty()) 1f
-        else (glyphs.sumOf { it.widthRatio.toDouble() }.toFloat() +
-            spacingRatio * (glyphs.size - 1).coerceAtLeast(0)).coerceAtLeast(0.5f)
-    }
+    val totalAspect = remember(glyphs) { inkAspect(glyphs) }
     val rawWidthDp = height.value * totalAspect
     val resolvedHeightDp = if (maxWidthDp != null && rawWidthDp > maxWidthDp && totalAspect > 0f) {
         (maxWidthDp / totalAspect).coerceAtLeast(0f)
