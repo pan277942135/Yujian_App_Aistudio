@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "e4f7ebf87781ae4ed4e226d48a86a5df30ccfd6e",
-  "checkpoint_updated_at": "2026-12-31T01:43:11Z",
+  "source_sha": "8e2e885d67c6ea9700d529a336de215a12175704",
+  "checkpoint_updated_at": "2026-12-31T02:23:14Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "e4f7ebf87781ae4ed4e226d48a86a5df30ccfd6e",
+    "exact_head": "8e2e885d67c6ea9700d529a336de215a12175704",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,114 @@
     }
   ],
   "evidence": {
+    "FISH_SWIM_FIX_02": {
+      "revision": "8e2e885d67c6ea9700d529a336de215a12175704",
+      "release": false,
+      "contract": "00ea7c3c8d4a022986e2466857eb8338bbd66a45",
+      "base": "9a8ffaaa167b1231fa6885e63ae1183a055a216d",
+      "report": "harness/reports/FISH_SWIM_FIX_02/REPORT.md",
+      "scope": "V10 / MOVE / KEEP",
+      "device": "API 36 AVD, Lavapipe, 720x1600, 280dpi",
+      "ci": "Pending push. Match Android CI on the checkpoint SHA, main / push.",
+      "rounds": [
+        {
+          "round": 1,
+          "patch_sha256": "92a429d22ea2e44c343a1c4cdd45e04eda985449030a4c42d7798ac3b7bec9da",
+          "apk_sha256": "d941a0dd64a4b9b9d97aec2ad313e85f42dc52a250d317a7245fe6ededaf2d51",
+          "host": "123/124",
+          "counts": {
+            "PASS": 6,
+            "FAIL": 3,
+            "BLOCKED": 5,
+            "NOT_RUN": 0
+          },
+          "results": {
+            "T01": "PASS",
+            "T02": "PASS",
+            "T03": "FAIL",
+            "T04": "BLOCKED",
+            "T05": "PASS",
+            "T06": "BLOCKED",
+            "T07": "FAIL",
+            "T08": "PASS",
+            "T09": "BLOCKED",
+            "T10": "BLOCKED",
+            "T11": "PASS",
+            "T12": "BLOCKED",
+            "T13": "PASS",
+            "T14": "FAIL"
+          },
+          "ordinary": {
+            "mandarin": {
+              "scene": "r262_lotus",
+              "level": "L4",
+              "net_W": 0.3121,
+              "forward_W": 0.3134,
+              "middle_length_W": 0.4089,
+              "max_error_px": 0.87,
+              "max_gap_ms": 369.92
+            },
+            "grass": {
+              "scene": "r262_reeds",
+              "level": "L4",
+              "net_W": 0.3105,
+              "forward_W": 0.3118,
+              "middle_length_W": 0.4361,
+              "max_error_px": 0.54,
+              "max_gap_ms": 288.79
+            }
+          }
+        },
+        {
+          "round": 2,
+          "patch_sha256": "f81ce2b9fa18973fc6950f3df36b3fdf17808c9a9ae2f4d7e7452bce2edaafa4",
+          "apk_sha256": "c948cd56c4b8a5cb4e33fdba66b9329fc7d7e790c30cd26f9fed7c048a1df412",
+          "host": "125/125",
+          "counts": {
+            "PASS": 8,
+            "FAIL": 2,
+            "BLOCKED": 4,
+            "NOT_RUN": 0
+          },
+          "results": {
+            "T01": "PASS",
+            "T02": "PASS",
+            "T03": "FAIL",
+            "T04": "PASS",
+            "T05": "PASS",
+            "T06": "BLOCKED",
+            "T07": "PASS",
+            "T08": "PASS",
+            "T09": "BLOCKED",
+            "T10": "BLOCKED",
+            "T11": "PASS",
+            "T12": "BLOCKED",
+            "T13": "PASS",
+            "T14": "FAIL"
+          },
+          "ordinary": {
+            "mandarin": {
+              "scene": "r262_valley",
+              "level": "L4",
+              "net_W": 0.307,
+              "forward_W": 0.3085,
+              "middle_length_W": 0.4084,
+              "max_error_px": 0.85,
+              "max_gap_ms": 387.62
+            },
+            "grass": {
+              "scene": "r262_moon",
+              "level": "L4",
+              "net_W": 0.3102,
+              "forward_W": 0.3111,
+              "middle_length_W": 0.438,
+              "max_error_px": 0.53,
+              "max_gap_ms": 367.4
+            }
+          }
+        }
+      ]
+    },
     "SAVE_INPUT_FIX_01": {
       "revision": "e4f7ebf87781ae4ed4e226d48a86a5df30ccfd6e",
       "release": false,
