@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "379dc1753edf7a0b9378b4d66247e359ca075343",
-  "checkpoint_updated_at": "2026-12-31T10:34:24Z",
+  "source_sha": "8a8f278f07d45541575f936b343619979d713e50",
+  "checkpoint_updated_at": "2026-12-31T11:15:24Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "379dc1753edf7a0b9378b4d66247e359ca075343",
+    "exact_head": "8a8f278f07d45541575f936b343619979d713e50",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,35 @@
     }
   ],
   "evidence": {
+    "REALM_SWIM_FIX_08": {
+      "revision": "8a8f278f07d45541575f936b343619979d713e50",
+      "release": false,
+      "contract": "Yujian_Visual_QA@8e0420f3259b73a7e83f7e3ddb5cb8ae229e4a10/REALM_SWIM_FIX_08",
+      "base": "379dc1753edf7a0b9378b4d66247e359ca075343",
+      "report": "harness/reports/REALM_SWIM_FIX_08/REPORT.md",
+      "rounds": 2,
+      "decision": "JOINT_DIAGNOSIS",
+      "reason": [
+        "ROUND_LIMIT"
+      ],
+      "counts": [
+        {
+          "PASS": 4,
+          "FAIL": 3,
+          "BLOCKED": 29,
+          "NOT_RUN": 0
+        },
+        {
+          "PASS": 3,
+          "FAIL": 4,
+          "BLOCKED": 29,
+          "NOT_RUN": 0
+        }
+      ],
+      "apk_sha256": "63cca27b058090234b19066cf9afe4cd9184de81fda2e1685be29410d010a98b",
+      "visual_pass": false,
+      "open": "B-side pose discontinuity, cold settling time, incomplete physical device and fault evidence. Prior frozen scopes unchanged."
+    },
     "REALM_SWIM_FIX_08_BASE": {
       "revision": "379dc1753edf7a0b9378b4d66247e359ca075343",
       "release": false,
