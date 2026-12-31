@@ -123,6 +123,9 @@ object RealmMotion {
             join(.64f*ridge(t,1.6f,.14f)-.39f*ridge(t,2.04f,.16f)+.53f*ridge(t,2.25f,.17f)-.61f*ridge(t,2.77f,.18f)+.6f*thrust),
             join(.43f*sin(phase-2.15f)*(.4f+fly+power+thrust)),join(power*.15f+.16f*fly))
     }
+    fun ownsBackImage(t:Float)=t>=.36f
+    fun photoFocus(t:Float)=1-((t-.36f)/.93f).coerceIn(0f,1f)
+
     fun crossing(slot:Int,delta:(Float)->Float):Float? {
         var l=when(slot){0->1.48f;1->1.8f;2->2.45f;else->2.61f}
         var r=when(slot){0->2.35f;1->2.45f;2->3.16f;else->3.55f}

@@ -287,12 +287,16 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         val adjacent=RealmPaging.next(index,dir,count)
         val other=planes[adjacent]
         val p=if(mode==RealmMode.Flip) flip else if(back)1f else 0f
-        val launch=if(arriving) entry!!.frame.coerceAtLeast(0f) else if(review!=null) replayTime else 5f
-        val chrome=sm(3.57f,4.34f,launch)
-        val info=if(loading) 0f else sm(3.92f,4.7f,launch)
+        // Sample in the graphics layer. Changing opacity must not rebuild the pager,
+        // hit actions and all controls on every landing frame.
+        fun launchTime()=if(arriving) entry!!.frame else if(review!=null) replayTime else 5f
+        fun chrome()=sm(3.57f,4.34f,launchTime())
+        fun info()=if(loading) 0f else sm(3.92f,4.7f,launchTime())
         val visible=if(abs(dx)>196.5f && other!=null) other.page else page
         val showBack=if(visible!==page) preferBack || visible?.playable!=true else p>=.46f
         val show=if(visible===page) record else visible?.record ?: record
+        val shownLake=if(visible===page) world.held?.lake ?: visible?.lake else visible?.lake
+        val darkInk=!showBack && shownLake==Lake.Valley
         val hidden=returning?.recordId==current && (controller?.progress ?: 0f)>0
         Canvas(Modifier.fillMaxSize().then(gesture).testTag("home-realm").semantics {
             contentDescription=if(back) "鱼获原照" else "我的鱼境游鱼"
@@ -360,22 +364,22 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         val enabled=interactive && mode==RealmMode.Idle
         val slideAlpha=1-.85f*(1-abs(1-abs(dx)/196.5f))
         val flipAlpha=1-sm(.14f,.45f,p)+sm(.48f,.84f,p)
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha=chrome }) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha=chrome() }) {
             visible?.mark?.let {
                 Image(it.asImageBitmap(),"渔见",Modifier.offset(unit*26,top-unit*4).size(unit*74,unit*45),
-                    contentScale=ContentScale.Fit,colorFilter=if(showBack || visible.lake!=Lake.Valley) ColorFilter.tint(Color.White) else null)
+                    contentScale=ContentScale.Fit,colorFilter=if(darkInk) ColorFilter.tint(Color(0xff062e34)) else ColorFilter.tint(Color.White))
             }
             Box(Modifier.align(Alignment.TopEnd).padding(end=unit*24,top=top-unit*7)){avatar()}
             Box(Modifier.offset(unit*100,top-unit*10).width(unit*214)){notice()}
         }
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha=info*slideAlpha*flipAlpha }) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha=info()*slideAlpha*flipAlpha }) {
             val values=listOf(statistics.speciesCount,statistics.totalCatches,statistics.recordDays)
             val actions=listOf(species,catches,days)
             for(i in 0..2) Column(Modifier.offset(unit*((if(showBack)19 else 66)+i*(if(showBack)76 else 92)),
-                screenHeight*(if(showBack).683f else .113f)).width(unit*76)
+                screenHeight*(if(showBack).683f else .122f)).width(unit*76)
                 .clickable(enabled=enabled,onClick=actions[i]),horizontalAlignment=Alignment.CenterHorizontally){
-                Label(values[i].toString(),if(showBack)20 else 26,true)
-                Label(listOf("鱼种","鱼获","天")[i],13)
+                Label(values[i].toString(),if(showBack)21 else 28,true,darkInk)
+                Label(listOf("鱼种","鱼获","天")[i],14,dark=darkInk)
             }
             if(visible?.playable==true && (mode!=RealmMode.Flip || !showBack)){
                 val available=companions.isNotEmpty()
@@ -416,7 +420,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             Column(Modifier.offset(unit*(if(showBack)26 else 94),screenHeight*(if(showBack).14f else .673f))
                 .width(unit*(if(showBack)226 else 168))) {
                 if(showBack && show.speciesName.isNotBlank()){
-                    com.yujian.ai.ui.recognition.v3.InkSpeciesTitle(show.speciesName,unit*46,
+                    com.yujian.ai.ui.recognition.v3.InkSpeciesTitle(show.speciesName,unit*54,
                         topColor=Color.White,bottomColor=Color.White,maxWidthDp=unit.value*202)
                     Spacer(Modifier.height(unit*10))
                     Label(stampText,17)
@@ -445,22 +449,22 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                     .background(Color.White.copy(if(i==mark)1f else .52f),CircleShape)) }
             }
         }
-        Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottom).graphicsLayer{alpha=chrome}) {
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottom).graphicsLayer{alpha=chrome()}) {
             HomeCameraButton(onClick={ if(enabled) identify() },motionState=motion,visualSize=lens,
                 touchTargetSize=lens,opticalRatio=1f,modifier=Modifier.testTag("aqua-home-cta-button"))
         }
-        Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottom-unit*22).graphicsLayer{alpha=chrome}){Label("拍照识鱼",16,true)}
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottom-unit*22).graphicsLayer{alpha=chrome()}){Label("拍照识鱼",16,true)}
         if(mode==RealmMode.Viewer && page?.image!=null) FullPhoto(page.image,resolve(record.imageUrl),token){mode=RealmMode.Idle}
         if(mode==RealmMode.Sheet) RealmPicker(owner,records,resolve,token,{mode=RealmMode.Idle}){ world.clearInteraction();world.age=0f;select(ids.indexOf(it),true) }
     }
 }
 
 @Composable
-private fun Label(text:String,size:Int,strong:Boolean=false){
+private fun Label(text:String,size:Int,strong:Boolean=false,dark:Boolean=false){
     val font=(size/LocalDensity.current.fontScale.coerceAtLeast(1.18f)*1.1f).sp
-    Text(text,color=Color.White,fontSize=font,lineHeight=font*1.36f,
+    Text(text,color=if(dark) Color(0xff073c3f) else Color.White,fontSize=font,lineHeight=font*1.36f,
         fontWeight=if(strong) FontWeight.Bold else FontWeight.Normal,maxLines=if('\n' in text)2 else 1,
-        overflow=TextOverflow.Ellipsis,style=LocalTextStyle.current.copy(shadow=Shadow(Color(0xcc00151a),Offset(0f,2f),7f)))
+        overflow=TextOverflow.Ellipsis,style=LocalTextStyle.current.copy(shadow=if(dark)null else Shadow(Color(0xcc00151a),Offset(0f,2f),7f)))
 }
 
 @Composable

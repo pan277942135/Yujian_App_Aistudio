@@ -129,7 +129,10 @@ internal class RealmCanvas(private val h:Float) {
         val image=source.image
         val layer=entry?.layer
         val back=flight?.startOnBack==true
-        val form=if(back) 1-sm(.54f,1.18f,t) else 1-sm(.08f,.53f,t)
+        // The captured reverse face already contains the cutout. Hand the image area
+        // to the photographed pose once, then dissolve only the remaining form.
+        val takeImage=back && RealmMotion.ownsBackImage(t)
+        val form=if(back) 1-sm(.36f,.79f,t) else 1-sm(.08f,.53f,t)
         if(!back && t<.98f && (t>.08f || flight==null)){
             val y=source.box.bottom/s
             val edge=y-(y+251)*sm(.25f,1.21f,t)
@@ -148,6 +151,10 @@ internal class RealmCanvas(private val h:Float) {
         }
         if(layer!=null && form>0f) c.saved {
             scale(1/s,1/s)
+            if(takeImage) {
+                @Suppress("DEPRECATION")
+                clipRect(source.box.left,source.box.top,source.box.right,source.box.bottom,Region.Op.DIFFERENCE)
+            }
             layer.alpha=form
             scope.drawLayer(layer)
         }
@@ -174,10 +181,10 @@ internal class RealmCanvas(private val h:Float) {
             water.bloom(c,300f,y,92f,17f,.48f*(1-sm(.7f,.94f,t)),true)
         }
         val pose=RealmMotion.leap(h,t)
-        val alpha=if(back) 1-form else sm(.145f,.27f,t)
+        val alpha=if(back) (if(takeImage) 1f else 0f) else sm(.145f,.27f,t)
         if(alpha>0){
             rect.set(image.left/s,image.top/s,image.right/s,image.bottom/s)
-            fish.pose(pose,rect,if(back)0f else 1-((t-.36f)/.93f).coerceIn(0f,1f),
+            fish.pose(pose,rect,RealmMotion.photoFocus(t),
                 if(back || t>.81f) -1f else sm(.18f,.81f,t),keepVisible=t>=4.7f,kind=page.style,world=world.now)
             water.swim(c,fish,pose,alpha,t,t in 1.29f..4.75f)
         }

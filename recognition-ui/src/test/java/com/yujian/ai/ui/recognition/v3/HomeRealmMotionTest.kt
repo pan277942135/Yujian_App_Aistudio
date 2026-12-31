@@ -64,4 +64,12 @@ class HomeRealmMotionTest {
             assertEquals(sin(a.phase),sin(b.phase),.0001f)
         }
     }
+
+    @Test fun transferStartsAtPhotographedAnchorsAndEndsBeforeFirstContact(){
+        assertFalse(RealmMotion.ownsBackImage(.359f))
+        assertTrue(RealmMotion.ownsBackImage(.36f))
+        assertEquals(1f,RealmMotion.photoFocus(.36f),0f)
+        assertEquals(0f,RealmMotion.photoFocus(1.29f),.00001f)
+        assertEquals(0f,RealmMotion.photoFocus(1.48f),0f)
+    }
 }
