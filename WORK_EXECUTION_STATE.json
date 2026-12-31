@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "8a8f278f07d45541575f936b343619979d713e50",
-  "checkpoint_updated_at": "2026-12-31T11:15:24Z",
+  "source_sha": "b16b39f1b8221180555d18f7ce8366fbdbb4202a",
+  "checkpoint_updated_at": "2026-12-31T13:04:56Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "8a8f278f07d45541575f936b343619979d713e50",
+    "exact_head": "b16b39f1b8221180555d18f7ce8366fbdbb4202a",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,35 @@
     }
   ],
   "evidence": {
+    "REALM_SWIM_FIX_08.1": {
+      "revision": "b16b39f1b8221180555d18f7ce8366fbdbb4202a",
+      "release": false,
+      "contract": "Yujian_Visual_QA@8ebe34066af9c81498a609f0c0ca9aaaf78361ac/REALM_SWIM_FIX_08.1",
+      "base": "c89e2bfb8392aba3fca70aeaa9ee8ace63d748ce",
+      "report": "harness/reports/REALM_SWIM_FIX_08.1/REPORT.md",
+      "rounds": 2,
+      "decision": "JOINT_DIAGNOSIS",
+      "reason": [
+        "ROUND_LIMIT"
+      ],
+      "counts": [
+        {
+          "PASS": 2,
+          "FAIL": 8,
+          "BLOCKED": 9,
+          "NOT_RUN": 0
+        },
+        {
+          "PASS": 3,
+          "FAIL": 5,
+          "BLOCKED": 11,
+          "NOT_RUN": 0
+        }
+      ],
+      "apk_sha256": "fb08c2bc94c697d3e4aac4670d99e897787adee2949afa48eb971081885351e2",
+      "visual_pass": false,
+      "open": "局部改善，视觉未通过。双鳜鱼冷开近景由 08 的约 2.75 秒缩短至 1.93 秒，三份样本的结果首稳后 4 秒推进均超过 20%W。表面接管仍不稳定，双鳜鱼回身过薄，草鱼入场末端还有逆向位移。两轮预算用尽，保留未闭环项。"
+    },
     "REALM_SWIM_FIX_08": {
       "revision": "8a8f278f07d45541575f936b343619979d713e50",
       "release": false,
