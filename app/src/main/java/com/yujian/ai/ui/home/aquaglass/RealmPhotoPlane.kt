@@ -13,11 +13,24 @@ internal class RealmPhotoPlane(val page:RealmPage,val h:Float) {
     private val buffer=RectF()
     private val cut=Rect()
     private val edge=h*.663f
-    private val glass=LinearGradient(0f,edge,0f,h,intArrayOf(0x4916717a,0x873a9897.toInt(),0xa83f9298.toInt(),0xd21a434c.toInt()),
-        floatArrayOf(0f,.22f,.61f,1f),Shader.TileMode.CLAMP)
+    private val glass=LinearGradient(0f,edge,0f,h,intArrayOf(0x5cd8fff6,0x94244f4f.toInt(),0xad0b383b.toInt(),0xa1247476.toInt(),0xc40e535e.toInt()),
+        floatArrayOf(0f,.12f,.36f,.62f,1f),Shader.TileMode.CLAMP)
     private val shade=LinearGradient(0f,0f,0f,h*.3f,0x9209212b.toInt(),0x00002236,Shader.TileMode.CLAMP)
     private fun wave(x:Float)=edge+6.4f*sin(.014f*x-.6f)+2.4f*sin(.025f*x+1.38f)
+    private fun crest(x:Float):Float{
+        val a=(x-303)/58
+        val b=(x-34)/41
+        return wave(x)-3.2f-10*exp(-a*a)-6*exp(-b*b)+2.4f*sin(.038f*x-.6f)
+    }
+    private val arc=Path()
+    private val refraction=Path()
+    private val lens=LinearGradient(0f,edge-17,0f,edge+9,0x949effef.toInt(),0x4c108da0,Shader.TileMode.CLAMP)
     init {
+        arc.moveTo(-2f,crest(-2f))
+        for(x in 0..396 step 2) arc.lineTo(x.toFloat(),crest(x.toFloat()))
+        refraction.set(arc)
+        for(x in 396 downTo -2 step 2) refraction.lineTo(x.toFloat(),wave(x.toFloat())+6+4*cos(.04f*x+2))
+        refraction.close()
         val b=page.image
         if(b!=null) {
             val r=b.width.toFloat()/b.height
@@ -91,7 +104,10 @@ internal class RealmPhotoPlane(val page:RealmPage,val h:Float) {
                 drawBitmap(photo,cut,buffer,ink)
             }
         }
+        ink.shader=lens;ink.alpha=255;c.drawPath(refraction,ink);ink.shader=null
         ink.style=Paint.Style.STROKE
+        ink.strokeWidth=1.4f;ink.color=0xe8efffff.toInt()
+        c.drawPath(arc,ink)
         for(i in 0..3) c.saved {
             translate(0f,when(i){0->7f;1->2f;2->-2.2f;else->0f})
             ink.strokeWidth=when(i){0->7f;1->4f;2->1.25f;else->1.4f}
@@ -101,10 +117,13 @@ internal class RealmPhotoPlane(val page:RealmPage,val h:Float) {
         ink.style=Paint.Style.FILL
         ink.color=0x66edffff
         c.drawRect(29f,h*.764f,364f,h*.764f+.65f,ink)
+        water.bloom(c,297f,crest(297f),103f,37f,.48f,true)
+        water.bloom(c,297f,crest(297f),64f,9f,.95f,true)
+        water.bloom(c,78f,crest(78f),53f,9f,.66f)
         val sun=295+26*sin(.71f*t)
-        water.bloom(c,sun,wave(sun)-7,78f,22f,.94f,true)
-        water.bloom(c,sun-9,wave(sun)-8,24f,7f,.81f,true)
-        water.bloom(c,sun,wave(sun)-4,27f,12f,.88f)
+        water.bloom(c,sun,crest(sun),78f,22f,.94f,true)
+        water.bloom(c,sun-9,crest(sun),24f,7f,.81f,true)
+        water.bloom(c,sun,crest(sun),27f,12f,.88f)
         for(i in 0..20) {
             val x=(i*73+46)%386+3f
             val y=wave(x)-4-i%4*2

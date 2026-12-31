@@ -3,6 +3,11 @@ package com.yujian.ai.ui.home.aquaglass
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,6 +36,7 @@ import com.yujian.ai.ui.components.loadAquaGlassPlanSourceBitmap
 import kotlinx.coroutines.*
 import kotlin.math.*
 
+@OptIn(ExperimentalCoroutinesApi::class)
 private val decoder=Dispatchers.IO.limitedParallelism(2)
 
 @Composable
@@ -40,10 +46,12 @@ private fun visiblePage(owner:String,r:RemoteCatch,url:String?,token:String,trip
         RealmArchive.attachmentRevision(owner,r.id,r.clientRecordId)
     }.collectAsState()
     val arrival=trip?.takeIf { it.key.owner==owner && it.key.record==r.id && it.key.version==r.imageUrl }
-    var page by remember { mutableStateOf(arrival?.entry?.prepared) }
-    LaunchedEffect(revision,retry) {
-        if(page==null || retry>0 || arrival==null && revision!=0L) {
-            page=withContext(decoder) { RealmPage.load(context,owner,r,url,token,arrival) }
+    var page by remember(revision,retry) { mutableStateOf(arrival?.entry?.prepared) }
+    LaunchedEffect(revision,retry,arrival?.key) {
+        // A late flight must paint its own committed pixels. Keep the old frame on screen
+        // while decoding and retain the accepted page when the ticket is withdrawn.
+        if(page==null || arrival!=null && page?.image!==arrival.bitmap) {
+            page=arrival?.entry?.prepared ?: withContext(decoder) { RealmPage.load(context,owner,r,url,token,arrival) }
         }
     }
     DisposableEffect(page){ val old=page;onDispose { old?.release() } }
@@ -58,58 +66,62 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     avatar:@Composable ()->Unit,notice:@Composable ()->Unit) {
     val trip=LocalSaveFlight.current?.takeIf { it.key.owner==owner && it.key.home }
     val entry=trip?.entry
-    val ids=records.map { it.id }
+    val ids=remember(records){records.map { it.id }}
+    val context=LocalContext.current
+    var group by rememberSaveable(owner){ mutableStateOf(true) }
+    var pending by remember(owner,records,token){ mutableStateOf<Pair<String,String>?>(null) }
+    val session=remember(owner,records,token){ Any() }
     val anchor=controller?.homeAnchor
     val returning=controller?.session?.takeIf { controller.phase==CatchDetailTransitionPhase.RETURN }
-    var id by remember(owner,anchor?.request){ mutableStateOf(trip?.key?.record ?: returning?.recordId ?: focusId) }
+    var id by rememberSaveable(owner,anchor?.request){ mutableStateOf(trip?.key?.record ?: returning?.recordId ?: focusId) }
     var previous by remember(owner){ mutableIntStateOf(0) }
     val index=RealmPaging.index(ids,id,previous)
     val record=records[index]
     val count=ids.size
     val current=record.id
-    val scope=rememberCoroutineScope()
+    val scope=key(session,current){ rememberCoroutineScope() }
+    var review by remember(session,current){ mutableStateOf<Any?>(null) }
+    var replayTime by remember(review){ mutableFloatStateOf(0f) }
+    var replayStart by remember(review){ mutableLongStateOf(0L) }
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     var preferBack by rememberSaveable(owner,anchor?.request){ mutableStateOf(returning!=null || trip!=null && entry==null) }
-    var forced by remember(current,record.imageUrl){ mutableStateOf(false) }
-    var mode by remember(current){ mutableStateOf(RealmMode.Idle) }
-    var dx by remember(current){ mutableFloatStateOf(0f) }
+    var forced by remember(session,current,record.imageUrl){ mutableStateOf(false) }
+    var mode by remember(session,current){ mutableStateOf(RealmMode.Idle) }
+    var dx by remember(session,current){ mutableFloatStateOf(0f) }
     var flip by remember(current){ mutableFloatStateOf(0f) }
     var retry by remember(current){ mutableIntStateOf(0) }
     val pages=mutableMapOf<Int,RealmPage?>()
-    for(i in listOf(index,RealmPaging.next(index,1,count),RealmPaging.next(index,-1,count)).distinct()) {
+    val window=if(entry!=null) listOf(index) else listOf(index,RealmPaging.next(index,1,count),
+        RealmPaging.next(index,-1,count),ids.indexOf(pending?.first)).distinct().filter { it>=0 }
+    for(i in window) {
         val r=records[i]
-        if(i!=index && entry!=null) continue
-        pages[i]=key(owner,r.id,r.clientRecordId,r.imageUrl) {
+        pages[i]=key(owner,r,token) {
             visiblePage(owner,r,resolve(r.imageUrl),token,trip,if(i==index) retry else 0)
         }
     }
     val page=pages[index]
+    val companions=rememberSchool(context,owner,records,page,pages,resolve,token)
     val back=preferBack || forced || page?.playable==false
-    val arriving=entry!=null && !entry.stopped && entry.record.id==current
-    val interactive=LocalResultLanding.current.interactive && !arriving
-    val effective=if(arriving) RealmMode.Entry else mode
+    val arriving=entry!=null && !entry.stopped && entry.record.id==current &&
+        entry.record.imageUrl==record.imageUrl && entry.record.clientRecordId==record.clientRecordId
+    val interactive=LocalResultLanding.current.interactive && !arriving && review==null
     val ticket=remember(current,ids,anchor?.request){anchor?.begin()}
     LaunchedEffect(current,ticket,page) {
         previous=index
-        if(page!=null && !page.playable) forced=true
+        if(page?.playable==false) forced=true
         if(ticket!=null) anchor?.publish(ticket,ids,current,user=false)
     }
-    val times=remember(owner){ mutableMapOf<String,Long>() }
-    var now by remember{ mutableLongStateOf(0L) }
-    var waterOffset by remember{ mutableFloatStateOf(0f) }
+    var now by remember(session){ mutableLongStateOf(0L) }
     val reduced=motion.reduceMotion
-    LaunchedEffect(lifecycle,reduced,mode==RealmMode.Viewer,page) {
-        if(page==null || mode==RealmMode.Viewer) return@LaunchedEffect
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            do {
-                withFrameNanos { ns ->
-                    times.getOrPut(page.version){ns}
-                    now=ns
-                }
-            } while(isActive && !reduced)
+    DisposableEffect(lifecycle,session) {
+        val observer=LifecycleEventObserver { _,event ->
+            if(event==Lifecycle.Event.ON_STOP){ review=null;pending=null }
         }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
     fun select(i:Int,realm:Boolean=false){
+        pending=null
         if(realm) { preferBack=false;forced=false }
         anchor?.let { it.publish(it.begin(),ids,ids[i],true) }
         mode=RealmMode.Idle;dx=0f;id=ids[i]
@@ -124,6 +136,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     }
     fun turn(){
         if(!interactive || mode!=RealmMode.Idle || page?.playable!=true) return
+        pending=null
         flip=if(back)1f else 0f
         mode=RealmMode.Flip
         scope.launch {
@@ -131,7 +144,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             forced=false;preferBack=!back;mode=RealmMode.Idle
         }
     }
-    fun release(advance:Boolean){
+    fun release(advance:Boolean,world:RealmWorld){
         val start=dx
         val dir=if(start<0)1 else -1
         val target=RealmPaging.next(index,dir,count)
@@ -140,7 +153,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         mode=RealmMode.Settle
         scope.launch {
             animate(RealmPaging.duration(start/393,to/393,back)){ dx=start+(to-start)*sm(0f,1f,it) }
-            if(forward) select(target) else { dx=0f;mode=RealmMode.Idle }
+            if(forward) { world.clearInteraction();world.age=world.slideAge;select(target) } else { dx=0f;mode=RealmMode.Idle }
         }
     }
     BoxWithConstraints(modifier.fillMaxSize().captureHomeExit().background(Color(0xff124e57))) {
@@ -153,13 +166,72 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         val top=maxOf(unit*52,sys.calculateTopPadding()+unit*21)
         val lens=minOf(unit*86.46f,screenHeight*.108f)
         val bottom=maxOf(screenHeight*.044f+lens*.32f,sys.calculateBottomPadding()+unit*23)
-        val engine=remember(h){ RealmCanvas(h) }
+        val engine=remember(session,h){ RealmCanvas(h) }
+        val world=engine.world
+        SideEffect { world.school=companions }
+        val readyTarget=pages[ids.indexOf(pending?.first)]
+        LaunchedEffect(pending,readyTarget,page) {
+            val request=pending ?: return@LaunchedEffect
+            val art=page?.art ?: return@LaunchedEffect
+            if(readyTarget==null) return@LaunchedEffect
+            val i=ids.indexOf(request.first)
+            if(i>=0 && readyTarget.playable && readyTarget.version==request.second &&
+                interactive && mode==RealmMode.Idle && !back && world.promote(request.first,request.second,art)) {
+                select(i,true)
+            }
+            pending=null
+        }
+        LaunchedEffect(page?.version,engine){
+            if(page==null || !page.playable) { world.clearInteraction();review=null;pending=null }
+            if(page!=null && page.playable && world.leaderId==current && world.leaderVersion!=page.version) {
+                world.clearInteraction();review=null;pending=null
+            }
+            world.leaderId=current
+            world.leaderVersion=page?.version
+        }
+        val freeze=mode==RealmMode.Viewer || mode==RealmMode.Sheet
+        val running=rememberUpdatedState(!back && !arriving && review==null && mode!=RealmMode.Flip)
+        val dragging=rememberUpdatedState(mode==RealmMode.Drag || mode==RealmMode.Settle)
+        val target=rememberUpdatedState(group)
+        LaunchedEffect(lifecycle,engine,reduced,freeze,page,if(reduced) group else false,if(reduced) companions.size else 0) {
+            if(page==null || freeze) return@LaunchedEffect
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                var previousNs=0L
+                do {
+                    withFrameNanos { ns ->
+                        val dt=if(previousNs==0L)0f else (ns-previousNs)/1e9f
+                        previousNs=ns
+                        world.tick(dt,running.value,dragging.value,target.value,reduced)
+                        now=ns
+                    }
+                } while(isActive && !reduced)
+            }
+        }
+        fun choose(fish:SchoolFish){
+            if(interactive && mode==RealmMode.Idle && !back && group) pending=fish.record.id to fish.version
+        }
+        fun tap(x:Float,y:Float){
+            if(back){
+                if(y in .08f*h.. .666f*h && page?.image!=null) {
+                    if(page.playable) turn() else mode=RealmMode.Viewer
+                }
+                return
+            }
+            if(y in .676f*h.. .766f*h && x<264f){turn();return}
+            if(y !in .35f*h.. .676f*h) return
+            val hit=world.hit(x,y)
+            when {
+                hit==null -> { pending=null;world.touch(x,y,group && world.mix>.01f) }
+                hit.leader -> turn()
+                group -> pending=hit.id to hit.version
+            }
+        }
         val planes=pages.mapValues { (_,a)->key(a,h){ remember(a,h){ a?.let{ RealmPhotoPlane(it,h) } } } }
         val plane=planes[index]
         val ack=remember(page,entry){ CompletableDeferred<Unit>() }
         val endpoint=remember(plane,s){ plane?.endpoint(s) }
         val stamp="$s/$h"
-        val legacy=trip?.takeIf { entry==null && it.key.record==current && it.key.version==record.imageUrl }
+        val legacy=trip?.takeIf { it.bitmap===page?.image && entry==null && it.key.record==current && it.key.version==record.imageUrl }
         val actual=remember(page){ CompletableDeferred<PhotoEndpoint>() }
         LaunchedEffect(endpoint,legacy,returning,current) {
             if(endpoint!=null && !endpoint.image.isEmpty) {
@@ -180,7 +252,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             } else fallback(current)
             return true
         }
-        val gesture=Modifier.pointerInput(current,count,interactive,back,page,planes.keys,planes.values.toList()){
+        val gesture=Modifier.pointerInput(session,current,count,interactive,back,page,group,engine,pages[RealmPaging.next(index,1,count)],pages[RealmPaging.next(index,-1,count)]){
             if(!interactive || page==null) return@pointerInput
             awaitEachGesture {
                 val down=awaitFirstDown()
@@ -195,7 +267,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                         val d=(move.position-down.position)/s
                         if(!locked && abs(d.y)>8 && abs(d.y)>abs(d.x)) break
                         if(!locked && abs(d.x)>=8 && abs(d.x)>=abs(d.y)){
-                            locked=true;mode=RealmMode.Drag
+                            pending=null;locked=true;mode=RealmMode.Drag
                         }
                         if(locked) {
                             move.consume()
@@ -203,19 +275,19 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                         }
                         if(!move.pressed){
                             finished=true
-                            if(locked) release(RealmPaging.advance(dx,move.uptimeMillis-down.uptimeMillis))
-                            else if(d.getDistance()<8 && down.position.y/size.height in (if(back) .08f else .35f)..(if(back) .666f else .766f)) turn()
+                            if(locked) release(RealmPaging.advance(dx,move.uptimeMillis-down.uptimeMillis),world)
+                            else if(d.getDistance()<8) tap(down.position.x/s,down.position.y/s)
                             break
                         }
                     }
-                } finally { if(locked && !finished) release(false) }
+                } finally { if(locked && !finished) release(false,world) }
             }
         }
         val dir=if(dx<0)1 else -1
         val adjacent=RealmPaging.next(index,dir,count)
         val other=planes[adjacent]
         val p=if(mode==RealmMode.Flip) flip else if(back)1f else 0f
-        val launch=if(arriving) entry!!.frame.coerceAtLeast(0f) else 5f
+        val launch=if(arriving) entry!!.frame.coerceAtLeast(0f) else if(review!=null) replayTime else 5f
         val chrome=sm(3.57f,4.34f,launch)
         val info=if(loading) 0f else sm(3.92f,4.7f,launch)
         val visible=if(abs(dx)>196.5f && other!=null) other.page else page
@@ -224,31 +296,52 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         val hidden=returning?.recordId==current && (controller?.progress ?: 0f)>0
         Canvas(Modifier.fillMaxSize().then(gesture).testTag("home-realm").semantics {
             contentDescription=if(back) "鱼获原照" else "我的鱼境游鱼"
+            if(page?.playable==false && page.image!=null) onClick("查看原图"){
+                if(interactive && mode==RealmMode.Idle) mode=RealmMode.Viewer
+                true
+            }
             if(page?.playable==true) onClick(if(back) "看鱼境" else "看原照"){turn();true}
-            customActions=listOf(CustomAccessibilityAction("鱼获详情"){detail()})
+            customActions=buildList {
+                add(CustomAccessibilityAction("鱼获详情"){detail()})
+                if(!back && group && interactive) for(fish in companions){
+                    add(CustomAccessibilityAction("选择${fish.record.speciesName}，第${ids.indexOf(fish.record.id)+1}条"){
+                        choose(fish);true
+                    })
+                }
+            }
         }) {
             if(plane==null || page==null || page.image==null || now==0L || hidden) return@Canvas
             val c=drawContext.canvas.nativeCanvas
             val ns=now
             c.saved {
                 scale(s,s)
-                if(arriving && entry!=null && trip!=null) {
-                    if(entry.prepared!==page) {entry.stop();return@saved}
-                    if(entry.started==0L) entry.started=ns
-                    val t=(ns-entry.started)/1e9f
-                    engine.enter(this@Canvas,trip,entry,page,t,s)
-                    if(t>=3.5f) entry.frame=t
-                    entry.overlay=false
-                    entry.first.complete(Unit)
-                    if(t>=4.8f){
-                        times[page.version]=entry.started+4_800_000_000L
-                        waterOffset=4.8f
-                        entry.landed.complete(true);ack.complete(Unit)
+                val replay=review
+                if(arriving || replay!=null) {
+                    val ticket=if(replay==null) entry else null
+                    if(ticket!=null && ticket.prepared!==page) {ticket.stop();return@saved}
+                    val start=ticket?.started ?: replayStart
+                    if(start==0L) {
+                        world.clearInteraction()
+                        if(ticket!=null) ticket.started=ns else replayStart=ns
+                    }
+                    val t=if(start==0L)0f else (ns-start)/1e9f
+                    if(t<4.8f){
+                        engine.enter(this@Canvas,if(ticket==null)null else trip,ticket,plane,t,s,ticket?.run ?: replay!!)
+                        if(t>=3.5f) { if(ticket!=null) ticket.frame=t else replayTime=t }
+                    } else {
+                        world.age=t-4.8f
+                        world.landing=true
+                        engine.draw(c,plane,0f,null,false,1,0f)
+                        if(ticket!=null) ticket.landed.complete(true) else review=null
+                        ack.complete(Unit)
+                    }
+                    if(ticket!=null) {
+                        ticket.overlay=false
+                        ticket.first.complete(Unit)
                     }
                 } else {
-                    val t=(ns-(times[page.version] ?: ns))/1e9f
-                    engine.draw(c,plane,t,p,other,(ns-(times[other?.page?.version] ?: ns))/1e9f,
-                        preferBack || other?.page?.playable!=true,dir,abs(dx)/393,waterOffset)
+                    val t=world.age
+                    engine.draw(c,plane,p,other,preferBack || other?.page?.playable!=true,dir,abs(dx)/393)
                     if(com.yujian.ai.BuildConfig.DEBUG && mode==RealmMode.Flip)
                         Log.d("HomeR21","flip $p $t")
                     if(mode==RealmMode.Idle) {
@@ -281,11 +374,26 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             for(i in 0..2) Column(Modifier.offset(unit*((if(showBack)19 else 66)+i*(if(showBack)76 else 92)),
                 screenHeight*(if(showBack).683f else .113f)).width(unit*76)
                 .clickable(enabled=enabled,onClick=actions[i]),horizontalAlignment=Alignment.CenterHorizontally){
-                Label(values[i].toString(),if(showBack)19 else 23,true)
+                Label(values[i].toString(),if(showBack)20 else 26,true)
                 Label(listOf("鱼种","鱼获","天")[i],13)
             }
+            if(visible?.playable==true && (mode!=RealmMode.Flip || !showBack)){
+                val available=companions.isNotEmpty()
+                Row(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.265f,end=unit*25.15f)
+                    .height(maxOf(screenHeight*.046f,unit*34.6f)).background(Color(0x88406362),CircleShape)
+                    .border(.8.dp,Color(0x94ffffff),CircleShape).padding(2.dp)){
+                    for(option in listOf(false,true)) {
+                        val chosen=option==(group && available)
+                        val active=enabled && (!option || available)
+                        SchoolChoice(option,chosen,active,available,unit){
+                            pending=null;group=option
+                            if(back) turn()
+                        }
+                    }
+                }
+            }
             if(!showBack) {
-                Row(Modifier.offset(unit*26,screenHeight*.266f).clickable(enabled=enabled){mode=RealmMode.Sheet}
+                Row(Modifier.offset(unit*27.5f,screenHeight*.267f).clickable(enabled=enabled){mode=RealmMode.Sheet}
                     .testTag("home-realm-sheet")) { Label("我的鱼境 ﹀",25,true) }
                 visible?.image?.let {
                     Image(it.asImageBitmap(),"鱼获缩略图",Modifier.offset(unit*26,screenHeight*.678f)
@@ -293,11 +401,31 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                         .graphicsLayer {shape=RoundedCornerShape(10.dp);clip=true},contentScale=ContentScale.Crop)
                 }
             }
+            if(!showBack && page?.playable==true && enabled){
+                Column(Modifier.align(Alignment.BottomEnd).padding(end=unit*26.33f,bottom=screenHeight*.074f)
+                    .testTag("home-realm-review").clickable {
+                        pending=null;group=true
+                        if(!reduced){ world.mix=if(companions.isEmpty())0f else 1f;review=Any() }
+                    },horizontalAlignment=Alignment.CenterHorizontally){
+                    DiveIcon(unit)
+                    Spacer(Modifier.height(unit*5))
+                    Label("新鱼入境",13)
+                }
+            }
             val stampText=formatHomeCardTimestamp(show.capturedAt,show.createdAt).replace("  ",if(showBack)"\n" else " ")
-            Column(Modifier.offset(unit*(if(showBack)26 else 94),screenHeight*(if(showBack).142f else .673f))
+            Column(Modifier.offset(unit*(if(showBack)26 else 94),screenHeight*(if(showBack).14f else .673f))
                 .width(unit*(if(showBack)226 else 168))) {
-                Label(show.speciesName,if(showBack)43 else 22,true)
-                Label(stampText,if(showBack)17 else 13)
+                if(showBack && show.speciesName.isNotBlank()){
+                    com.yujian.ai.ui.recognition.v3.InkSpeciesTitle(show.speciesName,unit*46,
+                        topColor=Color.White,bottomColor=Color.White,maxWidthDp=unit.value*202)
+                    Spacer(Modifier.height(unit*10))
+                    Label(stampText,17)
+                    Spacer(Modifier.height(unit*11))
+                    Box(Modifier.size(unit*27,1.dp).background(Color(0xffffecb9)))
+                } else {
+                    Label(show.speciesName,24,true)
+                    Label(stampText,14)
+                }
             }
             if(showBack) {
                 Column(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.137f,end=unit*24)) {
@@ -323,7 +451,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         }
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottom-unit*22).graphicsLayer{alpha=chrome}){Label("拍照识鱼",16,true)}
         if(mode==RealmMode.Viewer && page?.image!=null) FullPhoto(page.image,resolve(record.imageUrl),token){mode=RealmMode.Idle}
-        if(mode==RealmMode.Sheet) RealmPicker(owner,records,resolve,token,{mode=RealmMode.Idle}){select(ids.indexOf(it),true)}
+        if(mode==RealmMode.Sheet) RealmPicker(owner,records,resolve,token,{mode=RealmMode.Idle}){ world.clearInteraction();world.age=0f;select(ids.indexOf(it),true) }
     }
 }
 
@@ -403,5 +531,44 @@ private fun RealmPicker(owner:String,records:List<RemoteCatch>,resolve:(String?)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SchoolChoice(group:Boolean,chosen:Boolean,active:Boolean,available:Boolean,unit:Dp,click:()->Unit){
+    val interactions=remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val amount by animateFloatAsState(if(chosen)1f else 0f,tween(260),label="school selection")
+    val zoom by animateFloatAsState(if(pressed).96f else 1f,tween(100),label="school press")
+    Box(Modifier.widthIn(min=unit*57.4f).fillMaxHeight()
+        .graphicsLayer {scaleX=zoom;scaleY=zoom;shape=CircleShape;shadowElevation=amount*3}
+        .background(Brush.verticalGradient(listOf(Color(0xfffaffff).copy(alpha=amount),
+            Color(0xffdaefe9).copy(alpha=amount))),CircleShape)
+        .selectable(chosen,interactions,null,active,Role.RadioButton,click)
+        .semantics {
+            contentDescription=if(group)"群鱼共游" else "单鱼欣赏"
+            if(group && !available) stateDescription="暂无其他鱼种的可游鱼获"
+        },contentAlignment=Alignment.Center) {
+        Text(if(group)"共游" else "单鱼",fontSize=13.sp,maxLines=1,
+            color=lerp(Color.White.copy(if(group && !available).6f else 1f),Color(0xff0d4c4a),amount))
+    }
+}
+
+@Composable
+private fun DiveIcon(unit:Dp){
+    Canvas(Modifier.size(unit*44).background(Color(0x66042327),CircleShape)
+        .border(.8.dp,Color(0x99ffffff),CircleShape)){
+        val u=size.width/44
+        val line=androidx.compose.ui.graphics.drawscope.Stroke(1.35f*u,cap=StrokeCap.Round)
+        val fin=Path().apply {
+            moveTo(12*u,24*u);quadraticTo(16*u,14*u,25*u,14*u)
+            lineTo(29*u,10*u);lineTo(28*u,16*u);lineTo(32*u,20*u)
+            quadraticTo(21*u,16*u,17*u,24*u)
+            moveTo(18*u,24*u);quadraticTo(22*u,26*u,27*u,24*u)
+            moveTo(10*u,28*u);quadraticTo(22*u,34*u,34*u,28*u)
+        }
+        drawPath(fin,Color.White,style=line)
+        drawCircle(Color.White,u,Offset(10*u,21*u))
+        drawCircle(Color.White,.85f*u,Offset(14*u,18*u))
     }
 }

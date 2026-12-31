@@ -22,22 +22,36 @@ internal object RealmPaging {
     fun next(index:Int,dir:Int,count:Int)=(index+dir+count)%count
 }
 
-internal enum class Lake(val id:String,val line:Int,val end:Float,val horizon:Float,val align:Float) {
-    Valley("r262_valley",297,.506f,.46f,.19f),
-    Alpine("r262_alpine",266,.352f,.26f,.69f),
-    Reeds("r262_reeds",318,.341f,.26f,.2f),
-    Lotus("r262_lotus",312,.344f,.26f,.15f),
-    Moon("r262_moon",306,.347f,.26f,.6f)
+internal enum class Lake(val id:String,val line:Int,val end:Float,val horizon:Float,val align:Float,
+                         val sunX:Float,val slope:Float) {
+    Valley("r262_valley",297,.506f,.46f,.19f,346f,.54f),
+    Alpine("r262_alpine",266,.352f,.26f,.69f,329f,.58f),
+    Reeds("r262_reeds",318,.341f,.26f,.2f,69f,-.54f),
+    Lotus("r262_lotus",312,.344f,.26f,.15f,119f,-.32f),
+    Moon("r262_moon",306,.347f,.26f,.6f,338f,.30f)
 }
+
+internal class RealmArt(val lake:Lake,val sky:Bitmap,val water:Bitmap)
 
 internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:String,
     val composition:PhotoCompositionSpec?,val body:HomeRealmBody?,val lake:Lake?,
     val sky:Bitmap?,val water:Bitmap?,val blur:Bitmap?,val mark:Bitmap?) {
+    val art=if(lake!=null && sky!=null && water!=null) RealmArt(lake,sky,water) else null
+    val style=com.yujian.ai.ui.recognition.v3.SwimStyle.of(record.schoolKey())
     val playable get()=body!=null && lake!=null && sky!=null && water!=null && image!=null
     var epoch=0L
     fun release()=body?.close()
 
     companion object {
+        // Immutable packaged art only. Pages retain strong references for their own lifetime.
+        private val backgrounds=mutableMapOf<String,java.lang.ref.WeakReference<Bitmap>>()
+        private fun art(context:Context,name:String):Bitmap?=synchronized(backgrounds) {
+            backgrounds[name]?.get() ?: runCatching {
+                context.assets.open(if(name=="sky0") "home_realm/sky0.webp" else "welcome/$name.webp")
+                    .use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()?.also { backgrounds[name]=java.lang.ref.WeakReference(it) }
+        }
+
         suspend fun load(context:Context,owner:String,r:RemoteCatch,url:String?,auth:String,
                          trip:SavedPhotoFlight?=null):RealmPage {
             var digest=""
@@ -50,18 +64,14 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
             val spec=current?.spec ?: restored?.first
             val lake=Lake.entries.firstOrNull { it.id==spec?.scene }
             val fish=if(lake==null) null else restored?.second ?: current?.let { HomeRealmBody.acquire(it) }
-            fun art(name:String)=runCatching {
-                context.assets.open(if(name=="sky0") "home_realm/sky0.webp" else "welcome/$name.webp")
-                    .use { BitmapFactory.decodeStream(it) }
-            }.getOrNull()
             val blur=photo?.let {
                 Bitmap.createScaledBitmap(it,10,10,true)
             }
-            val version=listOf(owner,r.id,r.clientRecordId,r.imageUrl,digest,spec?.sceneSha,spec?.maskSha).joinToString("|")
+            val version=identity(owner,r,digest,spec,com.yujian.ai.ui.recognition.v3.RealmArchive.attachmentRevision(owner,r.id,r.clientRecordId).value)
             if(com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d("HomeR21",
                 "ready page=${homeAuditHash(r.id)} photo=${photo!=null} scene=$lake fish=${fish!=null}")
             return RealmPage(r,photo,version,saved,fish,lake,
-                fish?.let { art("sky${lake!!.ordinal}") },fish?.let { art("water${lake!!.ordinal}") },blur,art("mark"))
+                fish?.let { art(context,"sky${lake!!.ordinal}") },fish?.let { art(context,"water${lake!!.ordinal}") },blur,art(context,"mark"))
         }
     }
 }
@@ -70,6 +80,7 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
 internal class RealmEntry(val record:RemoteCatch,val bound:RealmMaster?,val button:androidx.compose.ui.geometry.Rect?) {
     val first=CompletableDeferred<Unit>()
     val landed=CompletableDeferred<Boolean>()
+    val run=Any()
     var started=0L
     var prepared:RealmPage?=null
     var layer:androidx.compose.ui.graphics.layer.GraphicsLayer?=null

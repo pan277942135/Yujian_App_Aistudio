@@ -53,10 +53,160 @@ internal class RealmWater(val h:Float) {
         wet.set(edge)
         wet.lineTo(396f,h+1);wet.lineTo(-3f,h+1);wet.close()
     }
-    fun background(c:Canvas,page:RealmPage,t:Float) {
-        val lake=page.lake ?: return
-        val sky=page.sky ?: return
-        val water=page.water ?: return
+    // Dynamic stroked paths trigger separate coverage masks on software Vulkan.
+    // Reuse segment buffers and draw crest runs together at similar luminance.
+    private val lines=Array(6){ FloatArray(22*8*4) }
+    private val counts=IntArray(6)
+    private val tailLines=FloatArray(2*11*4)
+    private val deep=RadialGradient(0f,0f,1f,0xff001922.toInt(),0x00001922,Shader.TileMode.CLAMP)
+    private var axis=346f
+    private var slope=.54f
+    fun sun(x:Float,y:Float,t:Float):Float {
+        val z=y-line
+        val dx=x-axis+slope*z+10*sin(.71f*t+.009f*z)
+        val k=dx/(42+.22f*max(z,0f))
+        return exp(-k*k)*(.64f+.36f*sin(dx*.098f+1.77f*t))
+    }
+    fun shadow(c:Canvas,p:HomePose,alpha:Float) {
+        c.saved {
+            translate(p.x,p.y+p.w*.173f)
+            scale(p.w*.41f,p.w*.085f)
+            ink.shader=deep;ink.alpha=(68*alpha).toInt()
+            drawCircle(0f,0f,1f,ink)
+            ink.shader=null;ink.alpha=255
+        }
+    }
+    private fun ring(c:Canvas,x:Float,y:Float,r:Float,k:Float,aspect:Float) {
+        if(k<.01f) return
+        ink.color=if(amber)0xffffe9ac.toInt() else 0xffcefffa.toInt()
+        ink.alpha=(255*k).toInt().coerceIn(0,255)
+        ink.style=Paint.Style.STROKE;ink.strokeWidth=.86f
+        c.drawOval(x-r,y-r*aspect,x+r,y+r*aspect,ink)
+        ink.style=Paint.Style.FILL
+    }
+    fun wake(c:Canvas,body:HomeRealmBody,p:HomePose,t:Float,seed:Int,z:Float){
+        val x=body.tail.x
+        val y=body.tail.y
+        val k=p.flight
+        val size=p.w/320
+        val a=cos(p.yaw)
+        val wave=sm(210f,32f,max(0f,p.y-line))*(.25f+.6f*p.amp)
+        if(wave>.025f) for(i in 0..1){
+            val f=(t*.83f+i*.5f+.14f*seed)%1
+            ring(c,x-12*a*f,surface(h,t,x)+3,8+f*(26+24*size),wave*.54f*sin(3.14159f*f)*z,.09f)
+        }
+        ink.color=0xffcefffa.toInt()
+        repeat(if(k>.1f)16 else 6){j->
+            val f=(t*(.51f+k*.12f)+j*.347f)%1
+            val v=sin(j*4.77f+seed+t*.96f)
+            ink.alpha=(186*z*sin(3.14159f*f)).toInt()
+            c.drawCircle(x+a*f*(27+35*size+55*k)+v*f*16,y-f*(24+35*size)+v*f*(11+32*k),
+                (.55f+j%3*.39f)*(.45f+.54f*size+k*.4f),ink)
+        }
+        ink.style=Paint.Style.STROKE;ink.strokeWidth=.66f;ink.alpha=(255*z*(.06f+.17f*k)).toInt()
+        var at=0
+        for(j in -1..1 step 2){
+            var lastX=x
+            var lastY=y
+            for(i in 1..11) {
+                val u=i/11f
+                tailLines[at++]=lastX
+                tailLines[at++]=lastY
+                lastX=x+a*u*(29+58*k)*size
+                lastY=y+j*u*(9+17*k)+sin(u*3-p.phase*.7f)*u*5
+                tailLines[at++]=lastX
+                tailLines[at++]=lastY
+            }
+        }
+        c.drawLines(tailLines,ink)
+        ink.style=Paint.Style.FILL;ink.alpha=255
+    }
+    private fun weather(c:Canvas,lake:Lake,world:RealmWorld) {
+        val t=world.now
+        when(lake) {
+            Lake.Valley -> for(i in 0..3) bloom(c,100+82*i+19*sin(.21f*t+i),depth-33+3*sin(.6f*t+i),
+                87f+i*11,7f+i,.14f+.055f*sin(.65f*t+i))
+            Lake.Alpine -> for(i in 0..2) c.saved {
+                translate(259+37*i+19*cos(.37f*t+i),depth+65);rotate(28+3*sin(.42f*t+i))
+                bloom(c,0f,0f,4f+4*i,115f,.14f)
+            }
+            Lake.Reeds -> for(i in 0..57){
+                val f=.5f+.5f*sin(t*2.7f+47*i)
+                val x=63+42*sin(i*15.8f+sin(t*.72f+i)*.2f)
+                val y=depth-3-35f*(i%29)/29
+                ink.color=0xfffff4c7.toInt();ink.alpha=(227*f*f*f).toInt()
+                c.drawOval(x-1.2f-i%7*.62f,y-.62f,x+1.2f+i%7*.62f,y+.62f,ink)
+            }
+            Lake.Lotus -> for(i in 0..22) {
+                val f=(i*.2341f+t*.76f)%1
+                val x=14f+i*59%370
+                val y=depth-7-i*29%53
+                if(f<.31f){
+                    val py=y-(.31f-f)*566
+                    ink.color=0xffe1fcff.toInt();ink.alpha=(110*f/.31f).toInt();ink.strokeWidth=.78f
+                    c.drawLine(x+4,py-14,x,py,ink)
+                } else ring(c,x,y,1+33*(f-.31f),.63f*(1-sm(.35f,1f,f)),.115f)
+            }
+            Lake.Moon -> {
+                bloom(c,339f,depth*.282f,46f,46f,.27f)
+                for(i in 0..15) {
+                    val f=.5f+.5f*sin(1.07f*t+26.47f*i)
+                    bloom(c,i*107%393+12*sin(.62f*t+i),depth-9-i*24%77+6*cos(t*.7f+i),4.4f,4.4f,f*f*.61f,true)
+                }
+            }
+        }
+        ink.style=Paint.Style.STROKE;ink.strokeWidth=.96f
+        ink.color=if(cold)0xffb7dfff.toInt() else if(amber)0xffffdf82.toInt() else 0xffc3fffb.toInt()
+        counts.fill(0)
+        for(j in 0..21){
+            val x0=j*97%393+8*sin(t*.57f+j)
+            val fy=6+j%7*3.8f
+            val light=(.08f+sun(x0,depth+fy,t)*.38f)*(.54f+.46f*sin(j+t*2))
+            if(light<.012f) continue
+            val group=(sqrt(light)*9).toInt().coerceIn(0,5)
+            val points=lines[group]
+            var n=counts[group]
+            val step=1.8f+1.4f*sin(t*.62f+j)
+            var lastX=0f
+            var lastY=0f
+            for(i in -8..8 step 2){
+                val x=x0+i*step
+                val y=surface(h,t,x)+fy+sin(x*.064f+j+t)*1.7f
+                if(i!= -8) {
+                    points[n++]=lastX;points[n++]=lastY
+                    points[n++]=x;points[n++]=y
+                }
+                lastX=x;lastY=y
+            }
+            counts[group]=n
+        }
+        for(i in counts.indices) if(counts[i]!=0){
+            ink.alpha=(255*(i+.5f)*(i+.5f)/81).roundToInt()
+            c.drawLines(lines[i],0,counts[i],ink)
+        }
+        ink.style=Paint.Style.FILL
+        for(drop in world.touches){
+            val dt=t-drop.time
+            ring(c,drop.x,drop.y,7+77*dt,.69f*(1-sm(.03f,1.18f,dt)),.36f)
+            if(dt>.13f) ring(c,drop.x,drop.y,3+61*(dt-.13f),.47f*(1-sm(.12f,1.26f,dt)),.36f)
+            bloom(c,drop.x,drop.y,46f,22f,.25f*(1-sm(0f,.76f,dt)))
+        }
+        world.wave?.let {
+            val q=t-it.time
+            if(q>0 && q<1.68f){
+                ring(c,it.x,depth+3,13+124*q,.64f*(1-sm(.22f,1.68f,q)),.12f)
+                ring(c,it.x,depth+2,5+97*q,.47f*(1-sm(.12f,1.36f,q)),.083f)
+            }
+        }
+        ink.alpha=255
+    }
+    fun background(c:Canvas,art:RealmArt,world:RealmWorld) {
+        val lake=art.lake
+        val sky=art.sky
+        val water=art.water
+        val t=world.now
+        axis=lake.sunX
+        slope=lake.slope
         cold=lake==Lake.Moon
         amber=lake==Lake.Valley || lake==Lake.Reeds
         wave(t)
@@ -105,6 +255,7 @@ internal class RealmWater(val h:Float) {
             }
             bloom(c,if(lake==Lake.Reeds||lake==Lake.Lotus) 84f else 311f,depth+6,84f,43f,.35f,amber)
         }
+        weather(c,lake,world)
         ink.style=Paint.Style.STROKE
         ink.strokeWidth=4f;ink.color=0x64012838
         c.drawPath(edge,ink)
@@ -118,30 +269,27 @@ internal class RealmWater(val h:Float) {
 
     private data class Hit(val q:Float,val x:Float,val y:Float,val k:Float,val slot:Int)
     private val hits=arrayOfNulls<Hit>(4)
-    private val last=FloatArray(4){Float.NaN}
-    private var prepared:HomeRealmBody?=null
-    fun contacts(body:HomeRealmBody,t:Float) {
-        if(t>4.8f) return
-        val fresh=prepared!==body
-        if(fresh) { hits.fill(null);last.fill(Float.NaN);prepared=body }
-        for(i in hits.indices) {
-            if(hits[i]!=null) continue
-            fun point(time:Float)=body.anchor(RealmMotion.leap(h,time),i%2==1)
-            fun delta(time:Float):Float {
-                val p=point(time)
-                return p.y-surface(h,time,p.x)
+    private var prepared:Any?=null
+    private var fall:com.yujian.ai.ui.recognition.v3.RealmWave?=null
+    fun contacts(body:HomeRealmBody,t:Float,world:RealmWorld,run:Any) {
+        if(prepared!==run) {
+            prepared=run
+            val start=world.now-t
+            fall=null
+            hits.fill(null)
+            for(i in hits.indices) {
+                fun point(time:Float)=body.anchor(RealmMotion.leap(h,time),i%2==1)
+                val q=RealmMotion.crossing(i){ time ->
+                    val p=point(time)
+                    p.y-surface(h,start+time,p.x)
+                } ?: continue
+                val p=point(q)
+                hits[i]=Hit(q,p.x,p.y,when(i){0->.64f;1->.91f;2->1.06f;else->.62f},i)
+                if(i==2) fall=com.yujian.ai.ui.recognition.v3.RealmWave(start+q,p.x,line)
+                if(com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d("HomeR21","hit $i $q ${p.x} ${p.y}")
             }
-            var q=if(fresh) RealmMotion.crossing(i,::delta) else null
-            if(q==null && t in 1.45f..3.6f) {
-                val d=delta(t)*if(i<2) -1 else 1
-                if(last[i]<0 && d>=0) q=t
-                last[i]=d
-            }
-            if(q==null) continue
-            val p=point(q)
-            hits[i]=Hit(q,p.x,p.y,when(i){0->.64f;1->.91f;2->1.06f;else->.62f},i)
-            if(com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d("HomeR21","hit $i $q ${p.x} ${p.y}")
         }
+        fall?.let { if(world.now>=it.time) world.wave=it }
     }
     private fun bursts(c:Canvas,t:Float,front:Boolean) {
         for(hit in hits) {
@@ -188,7 +336,6 @@ internal class RealmWater(val h:Float) {
     }
     fun swim(c:Canvas,fish:HomeRealmBody,p:HomePose,alpha:Float,t:Float,launch:Boolean) {
         if(alpha<=0) return
-        wave(t)
         if(launch) {
             bursts(c,t,false)
             if(t in 1.62f..3.22f) {
@@ -204,11 +351,11 @@ internal class RealmWater(val h:Float) {
                 }
             }
         }
-        c.saved {
-            if(launch) clipPath(wet)
+        if(launch) c.saved {
+            clipPath(wet)
             translate(7f,13f)
             fish.draw(c,alpha*.18f,true)
-        }
+        } else shadow(c,p,alpha)
         fish.draw(c,alpha)
         if(launch){
             val air=sm(1.61f,1.99f,t)*(1-sm(2.72f,3.15f,t))

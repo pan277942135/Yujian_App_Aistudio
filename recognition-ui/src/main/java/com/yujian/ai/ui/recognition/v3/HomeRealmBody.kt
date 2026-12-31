@@ -11,15 +11,14 @@ class HomeRealmBody private constructor(
     val mouthX:Float,val mouthY:Float,val tailX:Float,val tailY:Float
 ) : AutoCloseable {
     companion object {
-        private const val N=56
-        private const val M=30
+        private const val FULL=56
         fun acquire(master:RealmMaster):HomeRealmBody? {
             return rig(master.spec,master.subjectMask(300f),master.proof ?: return null)
         }
 
         /** Share the archive verifier but skip the recognition-only backdrop, trim and shadow. */
         suspend fun restore(context:android.content.Context,owner:String,id:String,client:String?,url:String,
-                            digest:String):Pair<RealmSpec,HomeRealmBody>? {
+                            digest:String,small:Boolean=false):Pair<RealmSpec,HomeRealmBody>? {
             val archive=RealmMaster.archive(context)
             val entry=archive.resolve(owner,id,client,url) ?: return null
             val spec=entry.spec
@@ -39,10 +38,10 @@ class HomeRealmBody private constructor(
             val edit=archive.layer(entry,RealmArchive.DISPLAY_VERSION)?.let {
                 BitmapFactory.decodeByteArray(it,0,it.size)?.also { result -> seal.validate(result,spec,false) }
             }
-            return spec to (rig(spec,edit ?: raw,seal) ?: return null)
+            return spec to (rig(spec,edit ?: raw,seal,small) ?: return null)
         }
 
-        private fun rig(spec:RealmSpec,image:Bitmap,proof:RealmBase):HomeRealmBody? {
+        private fun rig(spec:RealmSpec,image:Bitmap,proof:RealmBase,small:Boolean=false):HomeRealmBody? {
             if(image.isRecycled || !image.hasAlpha() || image.width!=spec.cut.width.toInt() ||
                 image.height!=spec.cut.height.toInt()) return null
             val line=proof.line
@@ -93,7 +92,7 @@ class HomeRealmBody private constructor(
             }
             val forward=if(reverse) -1f else 1f
             val vertical=if(abs(line.y)>.83f) -sign(line.y) else if(line.x<0) -1f else 1f
-            val scale=min(1f,720f/w)
+            val scale=min(1f,(if(small)320f else 720f)/w)
             val texture=Bitmap.createBitmap(ceil(w*scale).toInt(),ceil(h*scale).toInt(),Bitmap.Config.ARGB_8888)
             val start=if(reverse) r else l
             val upper=if(vertical<0) bottom else top
@@ -103,6 +102,7 @@ class HomeRealmBody private constructor(
                 postScale(texture.width/w,texture.height/h)
             }
             Canvas(texture).drawBitmap(image,transform,Paint(Paint.FILTER_BITMAP_FLAG))
+            val N=if(small)28 else FULL
             val mid=FloatArray(N+1)
             val radius=FloatArray(N+1)
             val row=IntArray(texture.width*texture.height)
@@ -130,6 +130,17 @@ class HomeRealmBody private constructor(
         }
     }
 
+    // Each lease owns geometry and draw buffers. The VM holds the shared immutable texture
+    // until the last lease AND any queued hardware display lists have retired.
+    private val N=mid.lastIndex
+    private val M=if(N==FULL)30 else 14
+    fun companionLease():HomeRealmBody {
+        val stride=N/28
+        return HomeRealmBody(skin,FloatArray(29){mid[it*stride]},FloatArray(29){radius[it*stride]},
+            mouthX,mouthY,tailX,tailY)
+    }
+    val bounds=RectF()
+    val tail=PointF()
     private var active=true
     override fun close(){ active=false } // Allow recorded hardware draw lists to retire the bitmap.
     private val ratio=skin.height.toFloat()/skin.width
@@ -139,6 +150,7 @@ class HomeRealmBody private constructor(
     private val brush=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val shadow=PorterDuffColorFilter(0xff002930.toInt(),PorterDuff.Mode.SRC_IN)
     private val ends=FloatArray(4)
+    private var style=SwimStyle.Grass
     private var focus=0f
 
     private fun spine(p:HomePose) {
@@ -164,13 +176,24 @@ class HomeRealmBody private constructor(
         val u=i.toFloat()/N
         val q=(v-mid[i])/radius[i]
         val fin=sm(.13f,.28f,u)*sm(.49f,.3f,u)*sm(.1f,.65f,q)
-        val gill=sm(.07f,.18f,u)*sm(.36f,.22f,u)*(.5f+.5f*sin(p.t*5))
+        val cheek=sm(.07f,.18f,u)*sm(.36f,.22f,u)
+        val gill=cheek*p.breath*(.5f+.5f*sin(p.t*5))
         val rad=radius[i]*ratio*.53f*sqrt(max(0f,1-q*q))*sm(1f,.7f,u)
-        val z=side*(rad*(1+.09f*gill)+.047f*fin*p.amp*(.56f+.44f*sin(p.t*7-.75f*side)))*(1-focus)
+        var z=side*(rad*(1+.09f*gill)+.047f*fin*p.amp*(.56f+.44f*sin(p.t*(if(p.finBeat>0)4.6f else 7f)-.75f*side)))*(1-focus)
         val tip=sm(.58f,1f,abs(q))*sm(.23f,.45f,u)
-        val local=(v-.5f)*ratio+.018f*fin*p.amp*sin(p.phase*.6f-2*v)+
+        var local=(v-.5f)*ratio+.018f*fin*p.amp*sin(p.phase*.6f-2*v)+
             .012f*tip*p.amp*cos(p.phase-5.8f*u)+.07f*p.twist*sm(.72f,1f,u)+
             .03f*sm(.2f,0f,u)*max(q,0f)*p.bite
+        if(p.finBeat>0 && focus<1) {
+            val swing=sin(p.t*3.6f+style.seed)
+            local+=(.019f*cheek*swing+.041f*fin*(.42f+p.amp)*sin(p.phase*.79f+side*.73f))*(1-focus)
+            z+=(fin*.055f*cos(p.phase*.79f+.5f*side)+side*rad*.028f*p.breath*swing)*(1-focus)
+            if(u<.225f) {
+                val jaw=sm(.17f,0f,u)*sm(0f,.22f,q)
+                val gap=if(style==SwimStyle.Mandarin).047f else .015f
+                local+=gap*jaw*(-.92f+p.breath*(.13f+.1f*sin(4*p.t))+p.bite*1.1f)*(1-focus)
+            }
+        }
         val roll=spine[k+5]
         val rr=local*cos(roll)+z*sin(roll)
         val depth=spine[k+2]-spine[N*3+2]+spine[k+4]*(z*cos(roll)-local*sin(roll))
@@ -190,7 +213,9 @@ class HomeRealmBody private constructor(
         return PointF(p.x+ends[k]*cos(a)-ends[k+1]*sin(a),p.y+ends[k]*sin(a)+ends[k+1]*cos(a))
     }
     /** Evaluate once, draw multiple depth passes without re-solving the pose. */
-    fun pose(base:HomePose,photo:RectF?,progress:Float,shine:Float=-1f,keepVisible:Boolean=false) {
+    fun pose(base:HomePose,photo:RectF?,progress:Float,shine:Float=-1f,keepVisible:Boolean=false,
+             kind:SwimStyle=SwimStyle.Grass,sun:Float=0f,world:Float=base.t) {
+        style=kind
         focus=sm(.035f,.81f,progress)
         val turn=1-sm(0f,.47f,progress)
         val p=if(progress<=0) base else base.copy(yaw=base.yaw*turn,bend=base.bend*turn,
@@ -216,6 +241,10 @@ class HomeRealmBody private constructor(
         val cs=cos(angle)*scale; val sn=sin(angle)*scale
         var left=Float.MAX_VALUE
         var right=-left
+        var top=left
+        var bottom=right
+        val spot=.45f+.21f*sin(world*1.7f)
+        tail.set(x+cs*ends[2]-sn*ends[3],y+sn*ends[2]+cs*ends[3])
         for(i in 0..N) {
             val side=sm(-.32f,.32f,spine[i*6+4])*2-1
             val u=i.toFloat()/N
@@ -227,19 +256,26 @@ class HomeRealmBody private constructor(
                 val a=mesh[k];val b=mesh[k+1]
                 mesh[k]=x+cs*a-sn*b
                 mesh[k+1]=y+sn*a+cs*b
-                if(keepVisible && abs(v-mid[i])<=radius[i]+.02f) {
+                if(abs(v-mid[i])<=radius[i]+.02f) {
+                    top=min(top,mesh[k+1]);bottom=max(bottom,mesh[k+1])
                     left=min(left,mesh[k]);right=max(right,mesh[k])
                 }
                 val sparkle=max(0f,1-abs(sin(u*18+v*8-p.t*3)+cos(u*12-v*9+p.t*2)))
                 val glint=max(0f,1-abs(shine-u)*6)
-                val l=(1-.12f*p.wet-.1f*(v-mid[i])/radius[i]*p.wet+.2f*sparkle.pow(5)+glint*.3f).coerceIn(.54f,1f)
+                val crest=max(0f,1-abs(sin(13*u+3.2f*v+1.2f*sin(8*v+world)-world*1.93f+x*.007f)))
+                val lightBand=sun*(max(0f,1-abs(spot-u)*6)*.21f+.16f*crest*crest*crest)*sm(.82f,.18f,v)
+                val sparkle2=sparkle*sparkle
+                val l=(1-.12f*p.wet-.1f*(v-mid[i])/radius[i]*p.wet+.2f*sparkle2*sparkle2*sparkle+lightBand+glint*.3f).coerceIn(.54f,1f)
                 light[n]=Color.rgb((255*l).toInt(),min(255,(258*l).toInt()),min(255,(265*l).toInt()))
             }
         }
+        bounds.set(left,top,right,bottom)
         if(keepVisible && right>left) {
             // Correct only the projected silhouette at the edge, never the photographed anchors.
             val fit=min(1f,387/(right-left))
             val shift=(3-left*fit).coerceAtLeast(0f)+min(0f,390-right*fit)
+            bounds.set(left*fit+shift,top,right*fit+shift,bottom)
+            tail.x=tail.x*fit+shift
             if(shift!=0f || fit!=1f) for(n in mesh.indices step 2) mesh[n]=mesh[n]*fit+shift
         }
     }

@@ -40,7 +40,7 @@ internal class RealmCanvas(private val h:Float) {
     private val white=Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val rect=RectF()
     private val clip=Path()
-    private var last=-1f
+    val world=RealmWorld(h)
     private val dissolve=Paint().apply {
         xfermode=PorterDuffXfermode(PorterDuff.Mode.DST_IN)
     }
@@ -58,64 +58,79 @@ internal class RealmCanvas(private val h:Float) {
         rotation.postTranslate(196.5f,h/2)
         concat(rotation)
     }
-    private var offset=0f
-    fun draw(c:Canvas,plane:RealmPhotoPlane,time:Float,p:Float,other:RealmPhotoPlane?,
-             otherTime:Float,otherBack:Boolean,dir:Int,slide:Float,waterOffset:Float) {
-        offset=waterOffset
+    fun draw(c:Canvas,plane:RealmPhotoPlane,p:Float,other:RealmPhotoPlane?,
+             otherBack:Boolean,dir:Int,slide:Float) {
+        world.startFrame()
+        val time=world.age
+        val incoming=world.slideAge
         if(other==null || slide==0f){
-            single(c,plane,time,p)
+            single(c,plane,time,p,true)
             return
         }
         if(p>0 || otherBack) {
-            c.saved { translate(-dir*slide*393,0f);clipRect(0f,0f,393f,h);single(c,plane,time,p) }
-            c.saved { translate(dir*(1-slide)*393,0f);clipRect(0f,0f,393f,h);single(c,other,otherTime,if(otherBack)1f else 0f) }
+            c.saved { translate(-dir*slide*393,0f);clipRect(0f,0f,393f,h);single(c,plane,time,p,false) }
+            c.saved { translate(dir*(1-slide)*393,0f);clipRect(0f,0f,393f,h);single(c,other,incoming,if(otherBack)1f else 0f,false) }
             return
         }
-        water.background(c,plane.page,time+offset)
-        if(plane.page.lake!=other.page.lake) c.opacity(sm(.16f,.84f,slide),h){ water.background(c,other.page,time+offset) }
-        val a=sm(0f,.76f,slide)
-        val b=sm(.22f,1f,slide)
-        fun old()=fish(c,plane,time,0f,-dir*.59f*393*a,1-.34f*a,1-sm(.24f,.62f,slide))
-        fun next()=fish(c,other,otherTime,0f,dir*.54f*393*(1-b),.61f+.39f*b,sm(.32f,.79f,slide))
+        val from=world.held ?: plane.page.art ?: return
+        val to=other.page.art ?: return
+        water.background(c,from,world)
+        if(from.lake!=to.lake) c.opacity(sm(.16f,.84f,slide),h){ water.background(c,to,world) }
+        val dim=sin(PI.toFloat()*slide)
+        world.crowd(c,water,if(slide<.5f) plane.page else other.page,1-.9f*dim*dim*dim,false)
+        val a=sm(.06f,.91f,slide)
+        val b=sm(.04f,.91f,slide)
+        fun old()=fish(c,plane,time,0f,-dir*.44f*393*a,1-.28f*a,1-sm(.37f,.69f,slide),false)
+        fun next()=fish(c,other,incoming,0f,dir*.46f*393*(1-b),.64f+.36f*b,sm(.22f,.59f,slide),false)
         if(slide<.5f){ next();old() } else {old();next()}
     }
-    private fun single(c:Canvas,plane:RealmPhotoPlane,t:Float,p:Float) {
+    private fun single(c:Canvas,plane:RealmPhotoPlane,t:Float,p:Float,free:Boolean) {
         c.saved {
             perspective(p)
-            if(p<.46f) water.background(c,plane.page,t+offset)
-            else plane.paint(c,t,if(p==1f)1f else sm(.78f,.933f,p),water)
+            if(p<.46f) {
+                val art=if(free) world.held ?: plane.page.art else plane.page.art
+                if(art!=null) water.background(c,art,world)
+                world.crowd(c,water,plane.page,1-sm(0f,.4f,p),free && p==0f)
+            } else plane.paint(c,world.now,if(p==1f)1f else sm(.78f,.933f,p),water)
         }
-        if(p<.933f) fish(c,plane,t,p,0f,1f,1-sm(.78f,.933f,p))
+        if(p<.933f) fish(c,plane,t,p,0f,1f,1-sm(.78f,.933f,p),free && p==0f)
     }
-    private fun fish(c:Canvas,plane:RealmPhotoPlane,t:Float,p:Float,dx:Float,scale:Float,alpha:Float){
+    private fun fish(c:Canvas,plane:RealmPhotoPlane,t:Float,p:Float,dx:Float,scale:Float,alpha:Float,free:Boolean){
         val body=plane.page.body ?: return
-        val base=RealmMotion.patrol(h,t)
-        val pose=base.copy(x=base.x+dx,w=base.w*scale)
-        if(com.yujian.ai.BuildConfig.DEBUG && offset>0 && t<1.1f && t+offset>last && dx==0f && p==0f){
-            last=t+offset
-            android.util.Log.d("HomeR21","leap ${last*1000} ${pose.x} ${pose.y*850/h} ${pose.w} ${pose.angle} ${pose.yaw} ${pose.phase} $h joined")
+        if(alpha<.01f) return
+        val base=world.hero(plane.page,t)
+        val pose=if(scale==1f && dx==0f) base else base.copy(x=base.x+dx,w=base.w*scale,
+            y=base.y-(1-scale)*42,wet=base.wet+.2f*(1-scale))
+        val style=plane.page.style
+        body.pose(pose,plane.image,p,keepVisible=free,kind=style,sun=water.sun(pose.x,pose.y,world.now),world=world.now)
+        water.swim(c,body,pose,alpha,world.now,false)
+        if(free){
+            world.mark(plane.page.record.id,plane.page.version,pose,body,true)
+            water.wake(c,body,pose,world.now,style.seed,.83f)
         }
-        body.pose(pose,plane.image,p,keepVisible=dx==0f && p<.04f)
-        water.swim(c,body,pose,alpha,t+offset,false)
     }
 
-    fun enter(scope:DrawScope,flight:SavedPhotoFlight,entry:RealmEntry,page:RealmPage,t:Float,s:Float) {
+    fun enter(scope:DrawScope,flight:SavedPhotoFlight?,entry:RealmEntry?,plane:RealmPhotoPlane,t:Float,s:Float,run:Any) {
+        val page=plane.page
+        world.startFrame()
         val c=scope.drawContext.canvas.nativeCanvas
         val fish=page.body ?: return
         val line=round(.352f*h)
+        water.contacts(fish,t,world,run)
         val pan=h*.238f*(1-sm(.71f,1.39f,t))
         val zoom=1+pan/(h-line)
         c.saved {
             translate(0f,-pan)
             scale(zoom,zoom,196.5f,line)
-            water.background(c,page,t)
+            water.background(c,page.art ?: return@saved,world)
+            world.crowd(c,water,page,sm(.25f,1.04f,t),false)
         }
-        val source=flight.source
+        val source=flight?.source ?: plane.endpoint(s)
         val image=source.image
-        val layer=entry.layer
-        val back=flight.startOnBack
+        val layer=entry?.layer
+        val back=flight?.startOnBack==true
         val form=if(back) 1-sm(.54f,1.18f,t) else 1-sm(.08f,.53f,t)
-        if(!back && t<.98f && t>.08f){
+        if(!back && t<.98f && (t>.08f || flight==null)){
             val y=source.box.bottom/s
             val edge=y-(y+251)*sm(.25f,1.21f,t)
             c.saved {
@@ -125,7 +140,7 @@ internal class RealmCanvas(private val h:Float) {
                 val n=saveLayer(0f,0f,393f,h,null)
                 white.color=Color.WHITE
                 white.alpha=((1-sm(.3f,.98f,t))*255).toInt()
-                drawBitmap(flight.bitmap,null,rect,white)
+                drawBitmap(flight?.bitmap ?: page.image ?: return@saved,null,rect,white)
                 dissolve.shader=LinearGradient(0f,border-92,0f,border+70,Color.BLACK,Color.TRANSPARENT,Shader.TileMode.CLAMP)
                 drawRect(0f,0f,393f,h,dissolve)
                 restoreToCount(n)
@@ -136,7 +151,7 @@ internal class RealmCanvas(private val h:Float) {
             layer.alpha=form
             scope.drawLayer(layer)
         }
-        if(t<.45f) entry.button?.let { b ->
+        if(t<.45f) entry?.button?.let { b ->
             c.saved {
                 rect.set(b.left/s,b.top/s,b.right/s,b.bottom/s)
                 clip.rewind();clip.addRoundRect(rect,28f,28f,Path.Direction.CW)
@@ -161,14 +176,12 @@ internal class RealmCanvas(private val h:Float) {
         val pose=RealmMotion.leap(h,t)
         val alpha=if(back) 1-form else sm(.145f,.27f,t)
         if(alpha>0){
-            water.contacts(fish,t)
             rect.set(image.left/s,image.top/s,image.right/s,image.bottom/s)
             fish.pose(pose,rect,if(back)0f else 1-((t-.36f)/.93f).coerceIn(0f,1f),
-                if(back || t>.81f) -1f else sm(.18f,.81f,t),keepVisible=t>=4.7f)
+                if(back || t>.81f) -1f else sm(.18f,.81f,t),keepVisible=t>=4.7f,kind=page.style,world=world.now)
             water.swim(c,fish,pose,alpha,t,t in 1.29f..4.75f)
         }
-        if(com.yujian.ai.BuildConfig.DEBUG && t!=last) {
-            last=t
+        if(com.yujian.ai.BuildConfig.DEBUG) {
             android.util.Log.d("HomeR21","leap ${t*1000} ${pose.x} ${pose.y*850/h} ${pose.w} ${pose.angle} ${pose.yaw} ${pose.phase} $h $back")
         }
     }

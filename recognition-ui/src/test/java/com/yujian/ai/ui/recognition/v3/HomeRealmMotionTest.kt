@@ -37,4 +37,31 @@ class HomeRealmMotionTest {
         }
         assertEquals(2,turns)
     }
+    @Test fun entryContinuesAndAnglesTakeShortestArc(){
+        val p=RealmMotion.leap(850f,4.8f)
+        for(style in SwimStyle.entries){
+            assertEquals(p,RealmSchool.hero(850f,style,0f,1f,true))
+            val first=RealmSchool.hero(850f,style,.0167f,1f,true)
+            assertTrue(abs(p.w-first.w)<1f)
+            val turn=RealmSchool.blend(first.copy(yaw=3.1f),first.copy(yaw=-3.1f),.5f)
+            assertEquals(PI.toFloat(),turn.yaw,.001f)
+            val solo=RealmSchool.hero(850f,style,2f,0f)
+            val group=RealmSchool.hero(850f,style,2f,1f)
+            assertEquals(.793f,group.w/solo.w,.0001f)
+        }
+    }
+    @Test fun delayedEscapeAndReturnToMovingOrbit(){
+        for(slot in 0..3) {
+            val ev=RealmWave(2.8f,138f,299f)
+            fun sample(t:Float,w:RealmWave?)=RealmSchool.companion(850f,SwimStyle.Grass,slot,t,w)
+            assertEquals(sample(ev.time,null),sample(ev.time,ev))
+            assertEquals(0f,sample(2.82f,ev).flight,0f)
+            assertTrue(sample(3.4f,ev).flight>.1f)
+            val a=sample(7f,ev)
+            val b=sample(7f,null)
+            assertEquals(a.x,b.x,.001f)
+            assertEquals(a.y,b.y,.001f)
+            assertEquals(sin(a.phase),sin(b.phase),.0001f)
+        }
+    }
 }

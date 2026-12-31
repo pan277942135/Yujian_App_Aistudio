@@ -6,7 +6,8 @@ import kotlin.math.*
 data class HomePose(
     val x:Float, val y:Float, val w:Float, val angle:Float, val yaw:Float, val phase:Float,
     val t:Float, val bend:Float, val amp:Float, val bank:Float, val arch:Float, val wet:Float,
-    val kick:Float=0f, val twist:Float=0f, val bite:Float=0f
+    val kick:Float=0f, val twist:Float=0f, val bite:Float=0f,
+    val breath:Float=0f, val finBeat:Float=0f, val flight:Float=0f
 )
 
 object RealmMotion {

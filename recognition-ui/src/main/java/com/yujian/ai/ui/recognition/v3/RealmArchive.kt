@@ -255,6 +255,10 @@ class RealmArchive(private val root:File) {
         }
     }
 
+    /** Cheap negative filter. A positive result still needs full resolve and proof validation. */
+    fun hasCandidate(owner:String,record:String,client:String?):Boolean =
+        path(owner,record,false).isFile || (!client.isNullOrBlank() && path(owner,client,true).isFile)
+
     fun resolve(owner:String,record:String,client:String?,image:String):Entry? = synchronized(lock) {
         val file=path(owner,record,false)
         if (!client.isNullOrBlank() && tombstone(owner,client).exists()) return@synchronized null
