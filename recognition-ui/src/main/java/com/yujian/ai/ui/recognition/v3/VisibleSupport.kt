@@ -13,7 +13,7 @@ import kotlin.math.*
  * head can enter this decision. The axis is an unoriented line, never a heading. */
 internal data class VisibleSupport(
     val independent:Boolean, val reason:String, val axis:Offset, val interior:Rect?,
-    val first:Offset?=null, val last:Offset?=null,
+    val first:Offset?=null, val last:Offset?=null, val breadth:Float=0f,
 ) {
     companion object {
         fun inspect(raw:IntArray,w:Int,h:Int,excluded:BooleanArray,
@@ -102,7 +102,9 @@ internal data class VisibleSupport(
                 blocked>0 -> "EXCLUDED_PIXELS"
                 else -> "CLEAN_VISIBLE"
             }
-            return VisibleSupport(connected && blocked==0,reason,axis,rect,first,last)
+            // Mean occupied thickness along the actual spine, independent of transparent padding.
+            return VisibleSupport(connected && blocked==0,reason,axis,rect,first,last,
+                count / ((high-low+1f)*(high-low+1f)))
         }
     }
 }
@@ -113,7 +115,7 @@ internal class MotionInput private constructor(
     val owner:ScanOwner, val raw:Bitmap, val maskSha:String, val support:VisibleSupport,
     val foreign:Boolean, val archiveAllowed:Boolean, private val cleanContour:FloatArray?,
     val rawDirection:SwimEvidence.Decision?, val rawTurn:Float?,
-    val isolated:Bitmap, private val forbidden:BitSet,
+    val isolated:Bitmap, private val forbidden:BitSet, val travel:MotionHeading.Travel?,
 ) {
     /** A repair may fill a real gap but never a location removed for isolation. */
     fun permits(image:Bitmap,expired:()->Boolean={false}):Boolean {
@@ -286,6 +288,13 @@ internal class MotionInput private constructor(
             }
             V131.note(owner.attempt,"rawHeading" to direction?.reason,"rawDorsal" to dorsal?.trace,
                 "rawTurn" to turn)
+            if (BuildConfig.DEBUG) android.util.Log.d("Swim02",
+                "support=${support.reason} breadth=${support.breadth} axis=${support.axis} heading=${direction?.axis} " +
+                    "vote=${direction?.reason} detail=${direction?.detail} dorsal=${dorsal?.trace} turn=$turn removed=${forbidden.cardinality()}")
+            val travel=if (support.independent && direction!=null && direction.axis==null)
+                optionalVisual(owner.attempt,"motionOnly") { MotionHeading.travel(p,clean,support.axis,direction) }
+                else null
+            if (BuildConfig.DEBUG && travel!=null) android.util.Log.d("Swim02","motionOnly=$travel")
             val outline=if (support.independent || support.interior==null) null else optionalVisual(owner.attempt,"localLight") {
                 for (i in clean.indices) if (unsafe[i] || localFence[i]) clean[i]=0
                 FlowR2MainLight.boundaryOf(clean,w,h)
@@ -293,7 +302,7 @@ internal class MotionInput private constructor(
             if (BuildConfig.DEBUG) android.util.Log.d("Natural27",
                 "contactNs=${contacted-started} fenceNs=${inspected-contacted} " +
                 "isolationNs=${isolatedAt-inspected} supportNs=${System.nanoTime()-isolatedAt}")
-            return MotionInput(owner,raw,sha,support,foreign,decision.archiveAllowed,outline,direction,turn,isolated,forbidden)
+            return MotionInput(owner,raw,sha,support,foreign,decision.archiveAllowed,outline,direction,turn,isolated,forbidden,travel)
         }
 
         // A coherent strip entering M0 from matching exterior pixels, with a

@@ -174,8 +174,7 @@ object FishRealmRuntime {
         val ordinary = paired && !reduceMotion && (recovery?.enabled ?: com.yujian.ai.ui.recognition.v3.V131.enabled(attemptId))
         val duration = RealmPairs.duration(options.getOrNull(3)?.toIntOrNull(), paired, ordinary)
         val modern = ordinary && duration == 7800
-        val brookReady = paired && (request==RealmPairs.brook.scene.id || !modern && request=="auto") &&
-            loaderFor(context).load(RealmPairs.brook.scene) is FishRealmAssetResult.Ready
+        val brookReady = paired && request == RealmPairs.brook.scene.id
         val pool = if (paired) RealmPairs.eligible(modern, brookReady) else catalog.scenes
         val forcedId = if (paired) (request ?: "r262_valley").takeUnless { it == "auto" } else request
         val candidates = if (forcedId != null) {
@@ -189,7 +188,7 @@ object FishRealmRuntime {
             return@withLock null
         }
         // A broken first choice retries the remaining valid entries instead of dropping the reveal.
-        val ordered = (listOf(scene) + (if (modern && forcedId == null) pool else candidates).filter { it.key != scene.key })
+        val ordered = (listOf(scene) + candidates.filter { it.key != scene.key })
         val activeLoader = loaderFor(context)
         var back: FishRealmAssetResult.Ready? = null
         var ready: FishRealmAssetResult.Ready? = null
@@ -199,16 +198,15 @@ object FishRealmRuntime {
                 is FishRealmAssetResult.Ready -> {
                     if (paired) {
                         val second = RealmPairs.back(candidate)
-                        if (second==null) {
-                            if (modern) { ready=asset; break }
+                        val card = second?.let { activeLoader.load(it) }
+                        if (card !is FishRealmAssetResult.Ready || card.scene != second ||
+                            !card.shaVerified || !asset.shaVerified) {
+                            activeLoader.forget(candidate)
+                            lastReason = "BFACE_" + ((card as? FishRealmAssetResult.Unavailable)?.reason ?: "INVALID")
+                            Log.w(TAG, "Rejected pair ${candidate.key} $lastReason")
                             continue
                         }
-                        back = if (modern) asset.copy(scene = second)
-                        else FishRealmAssetLoader(context).load(second) as? FishRealmAssetResult.Ready
-                        if (back == null) {
-                            lastReason = "BFACE_INVALID"
-                            continue
-                        }
+                        back = card
                     }
                     ready = asset
                     break
@@ -243,7 +241,7 @@ object FishRealmRuntime {
             material = if (paired) options.getOrNull(1)?.takeIf { it == "B" || it == "C" } ?: "A" else "A",
             sourceWidth = resolved.sourceWidth,
             sourceHeight = resolved.sourceHeight,
-            poolVersion = if (modern) 3 else if (paired) 2 else catalog.poolVersion,
+            poolVersion = if (paired && resolved.scene.version == 1) 10 else if (modern) 3 else if (paired) 2 else catalog.poolVersion,
             seedUnit = seedUnit,
             lockedAtMs = nowMs,
             forced = forcedId != null,

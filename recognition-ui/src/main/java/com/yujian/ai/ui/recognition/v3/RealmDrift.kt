@@ -8,7 +8,7 @@ import androidx.compose.ui.geometry.Offset
 import kotlin.math.*
 
 /** Bounded strip deformation for a verified body when the perspective mesh is unavailable.
- * A line without heading bends both ends equally. No translation or guessed nose. */
+ * A line without heading bends both ends equally. The current has no anatomical direction. */
 internal class RealmDrift {
     private val vertices = FloatArray((N+1)*(N+1)*2)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -19,8 +19,10 @@ internal class RealmDrift {
         if (span < 2f) return
         val room = minOf(box.left, box.top, c.width-box.right, c.height-box.bottom)
         val amp = minOf(span*.023f, min(box.width(),box.height())*.09f)
-        val travel = if (base.head != null && base.turn == null && room > amp*2)
-            min(room-amp,span*.12f) * (1f-exp(-seconds*.65f)) else 0f
+        val reach=(room-amp).coerceIn(0f,span*.14f)
+        val flow = if (base.head == null) Offset(sin(seconds*.68f), .25f*sin(seconds*1.36f))
+            else u*(1f-exp(-seconds*.65f))
+        val shift=flow*reach
         var i=0
         for (y in 0..N) for (x in 0..N) {
             val px = box.left + box.width()*x/N
@@ -28,8 +30,8 @@ internal class RealmDrift {
             val position = ((px-box.centerX())*u.x+(py-box.centerY())*u.y)*2f/span
             val edge = minOf(px,py,c.width-px,c.height-py).coerceAtLeast(0f)
             val wave = bend(seconds,position,base.head!=null)*min(amp,edge)
-            vertices[i++] = px-u.y*wave+travel*u.x
-            vertices[i++] = py+u.x*wave+travel*u.y
+            vertices[i++] = px-u.y*wave+shift.x
+            vertices[i++] = py+u.x*wave+shift.y
         }
         c.drawBitmapMesh(image,N,N,vertices,0,null,0,paint)
     }

@@ -55,16 +55,23 @@ internal object RealmPairs {
         water("r262_moon", "月照石潭", "r24/moon.png",
             "37d8ea59f45767d6e9ea789b5cc2f66b91ddf23fb56c85c29849f9cf6b49e86d", 0xffcbdbff.toInt(), 0xff102b57.toInt()),
     )
-    val current = water.map { it.scene }
-    val readable = scenes + current.map { it to it.copy(id = it.id + "_b", anchorY = .19f) }
+    val current = scenes.map { it.first }
+    val readable = scenes + water.map { (scene) -> scene to scene.copy(id = scene.id + "_b", anchorY = .19f) }
     val brook = Water(FishRealmScene("r262_brook", 3, "山溪晴昼", "brook.webp",
         "c38fb96815e5b6e99f103d2bd8e370aa1695d675bf94a93e978510cc53a3ce3f", 941, 1672, 1, .5f, .5f,
         "upper_right", "light"), 0xfffff5ce.toInt(), 0xff00666c.toInt())
-    val playable = water + brook
+    private val playable = (water + brook + current.map { scene ->
+        water.single { it.scene.id == scene.id }.copy(scene = scene)
+    }).associateBy { it.scene.key }
+
+    fun lighting(id:String, revision:Int, sha:String) =
+        playable["$id@$revision"]?.takeIf { it.scene.sha256 == sha }
+
     val archived = readable + (brook.scene to brook.scene.copy(id = "r262_brook_b", anchorY = .19f))
 
+    @Suppress("UNUSED_PARAMETER")
     fun eligible(modern: Boolean, brookReady: Boolean) =
-        (if (modern) current else scenes.map { it.first }) +
+        current +
             if (brookReady) listOf(brook.scene) else emptyList()
 
     fun duration(explicit: Int?, paired: Boolean, ordinary: Boolean): Int {

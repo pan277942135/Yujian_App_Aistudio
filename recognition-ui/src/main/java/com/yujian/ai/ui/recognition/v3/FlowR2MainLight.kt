@@ -40,7 +40,7 @@ internal class FlowR2MainLight(
         detached && route=="IN_PLACE" -> CaptureMotion.IN_PLACE
         !detached -> CaptureMotion.PHOTO
         route==null -> CaptureMotion.STILL
-        route=="DRIFT" -> CaptureMotion.DRIFT
+        route=="DRIFT" || route=="CURRENT" -> CaptureMotion.DRIFT
         else -> CaptureMotion.SWIM
     }
 

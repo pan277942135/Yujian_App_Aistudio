@@ -137,7 +137,7 @@ internal class PondScene(val body:PondBody,val texture:Bitmap,val front:Bitmap,v
             val original=RealmPairs.archived.single { (a,b) ->
                 a.id==s.scene && a.version==s.revision && a.sha256==s.sceneSha && b.sha256==s.cardHash
             }
-            val water=RealmPairs.playable.single { it.scene.id==s.scene }
+            val water=requireNotNull(RealmPairs.lighting(s.scene,s.revision,s.sceneSha))
             val layer=requireNotNull(master.pondFinish?.takeIf { it.complete || (master.canArchive && it.animationReady) }) { "NO_SAFE_DISPLAY" }
             require(master.raw.width==s.cut.width.toInt() && master.raw.height==s.cut.height.toInt())
             val raw=master.workRaw
@@ -156,7 +156,7 @@ internal class PondScene(val body:PondBody,val texture:Bitmap,val front:Bitmap,v
                 Offset(fitted.center.x*sx,fitted.center.y*sy),
                 fitted.length*hypot(head.x*sx,head.y*sy),fitted.sign,fitted.rotation,
                 fitted.aspect,fitted.vertices,fitted.stations,fitted.indices)
-            val pair=RealmPairs.scenes.singleOrNull { it.first.id==s.scene } ?: original
+            val pair=original
             val loader=FishRealmAssetLoader(context)
             suspend fun decode(scene:FishRealmScene):Bitmap {
                 val a=loader.load(scene) as FishRealmAssetResult.Ready

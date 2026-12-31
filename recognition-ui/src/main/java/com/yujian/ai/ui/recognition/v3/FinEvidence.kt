@@ -16,9 +16,9 @@ internal object FinEvidence {
 
     // A dark disk, two bright radial samples, and a distinct surrounding coat.
     // An isolated highlight, an open stripe or a silhouette edge is insufficient.
-    internal fun iris(p: BodyProfile, raw: IntArray, photo: IntArray, reverse: Boolean): Int {
+    internal fun iris(p: BodyProfile, raw: IntArray, photo: IntArray, reverse: Boolean, dense: Boolean = false): Int {
         val scale=p.thickness
-        val step=max(1,scale/90)
+        val step=if (dense) 1 else max(1,scale/90)
         val small=max(3,scale/30)
         val large=max(small+1,scale/17)
         for (d in p.length/24..p.length/6 step step) {

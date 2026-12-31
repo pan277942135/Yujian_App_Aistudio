@@ -58,7 +58,7 @@ class RealmMaster private constructor(
         if (stageCandidate(ready,0L)) {
             foundation=ready
             V131.mark(spec.owner.attempt,"baseReady")
-            if(BuildConfig.DEBUG) Log.d("Natural27","motionBase=${path.route} direction=${axis?.reason} isolated=${input.isolated!==raw}")
+            if(BuildConfig.DEBUG) Log.d("Natural27","width=${spec.width} area=$visibleArea source=${spec.fish} turn=${base.turn} motionBase=${path.route} direction=${axis?.reason} isolated=${input.isolated!==raw}")
         }
     }
 
@@ -94,9 +94,7 @@ class RealmMaster private constructor(
             accepted
         }
     }
-    internal val water = RealmPairs.playable.singleOrNull {
-        it.scene.id==spec.scene && it.scene.version==spec.revision && it.scene.sha256==spec.sceneSha
-    }
+    internal val water = RealmPairs.lighting(spec.scene,spec.revision,spec.sceneSha)
     @Volatile private var scales: ScaleLight? = null
     private var anchorVertices: FloatArray? = null
     private var observedTail:Offset?=null
@@ -175,7 +173,7 @@ class RealmMaster private constructor(
     @Volatile private var motionRejected=false
     private var reduced=false
     private var lastSafePose:Swim.Frame?=null
-    private val recovery=PoseRecovery()
+    private val recovery=PoseRecovery(spec.width)
     internal var motionInput:MotionInput?=null
     internal val approved get() = options==null || !motionRejected && finish?.animationReady==true && swim!=null
     @Volatile internal var proof: RealmBase? = null
@@ -336,14 +334,10 @@ class RealmMaster private constructor(
         val checked=when {
             !previous.locked -> prepareSwim(layer,pad)
             previous.motionRejected || oldRoute==null -> null to previous.refusal
-            previous.recovery.inPlace || oldRoute=="IN_PLACE" -> stationary(layer,"RESIZE_HOLD")
-            oldRoute=="DRIFT" -> prepareDrift(layer,pad).takeIf { it.first!=null }
-                ?: stationary(layer,"RESIZE_BOUNDS")
-            oldRoute=="STRAIGHT" -> straight(layer)?.let { it to "STRAIGHT" }
-                ?: stationary(layer,"RESIZE_BOUNDS")
-            else -> prepareSwim(layer,pad).let { plan ->
-                if (plan.first?.route==oldRoute) plan else stationary(layer,"RESIZE_BOUNDS")
-            }
+            // Re-solve against the new viewport. FlowClock retains the current phase.
+            options!=null -> prepareSwim(layer,pad)
+            oldRoute=="DRIFT" -> prepareDrift(layer,pad)
+            else -> prepareSwim(layer,pad)
         }
         val axis=layer.direction?.axis
         val optics=if(changed && axis!=null && water!=null && !reduced)
@@ -371,34 +365,32 @@ class RealmMaster private constructor(
         return Swim.originalPose(spec.fish,spec.width,ceiling,handoffMs,axis,motionMargin(pad))
     }
 
-    private fun stationary(layer:UnderwaterFinish,cause:String):Pair<Swim?,String> {
-        val line=layer.support?.axis ?: return null to "NO_VISIBLE_AXIS"
-        val path=Swim.inPlace(spec.fish,spec.width,ceiling,handoffMs,line,visibleArea,layer.support)
-        V131.note(spec.owner.attempt,"holdCause" to cause,"holdPlanned" to (path!=null))
-        return path to if (path!=null) "IN_PLACE" else "NO_SAFE_HOLD"
+    private fun current(layer:UnderwaterFinish,cause:String):Pair<Swim?,String> {
+        val path=layer.support?.let { Swim.current(spec.fish,spec.width,ceiling,handoffMs,visibleArea,it) }
+        V131.note(spec.owner.attempt,"currentCause" to cause,"currentPlanned" to (path!=null))
+        return path to if (path!=null) "CURRENT" else "NO_SAFE_CURRENT"
     }
 
-    private fun straight(layer:UnderwaterFinish)=layer.direction?.axis?.let {
-        Swim.straight(spec.fish,spec.width,ceiling,handoffMs,it,visibleArea,layer.support)
-    }
+    private val travelHeading get() = visibleHeading ?: motionInput?.travel?.head
 
     private fun prepareSwim(layer: UnderwaterFinish, pad: Int): Pair<Swim?,String> {
         if (reduced) return null to "REDUCED_MOTION"
         val decision=layer.direction
-        val heading=decision?.axis
+        val retry=motionInput?.travel.takeIf { options!=null && decision?.axis==null }
+        val heading=decision?.axis ?: retry?.head
         if (options!=null) {
             if (layer.support?.independent!=true) return null to "UNVERIFIED_PIXELS"
-            if (heading==null) return stationary(layer,decision?.reason ?: "NO_DIRECTION")
-            val turn=layer.turn
+            if (heading==null) return current(layer,decision?.reason ?: "NO_DIRECTION")
+            val turn=layer.turn ?: retry?.turn
             val first=if (turn!=null) Swim.orient(spec.fish,spec.width,ceiling,route,handoffMs,heading,
                 0f,turn,visibleArea,layer.support) { factor,at,why ->
                 V131.note(spec.owner.attempt,"candidate$factor" to "$why@$at")
             } else null to "NO_DORSAL_VOTE"
             if (first.first!=null) return first
             V131.note(spec.owner.attempt,"turnReject" to first.second)
-            straight(layer)?.let { return it to "STRAIGHT" }
+            Swim.straight(spec.fish,spec.width,ceiling,handoffMs,heading,visibleArea,layer.support)?.let { return it to "STRAIGHT" }
             V131.note(spec.owner.attempt,"forwardReject" to "NO_SAFE_TRAVEL")
-            return stationary(layer,"NO_SAFE_TRAVEL")
+            return current(layer,"NO_SAFE_TRAVEL")
         }
         if (!layer.complete) return null to "BODY_UNSAFE"
         if (heading==null) return null to (decision?.reason ?: "NO_DIRECTION")
@@ -506,7 +498,7 @@ class RealmMaster private constructor(
             Log.d("Natural27","poseS=$time clock=${android.os.SystemClock.uptimeMillis()} route=${path.route} " +
                 "request=${fields(request)} sent=${fields(sentPose)} recovery=${recovery.mode} " +
                 "limited=${recovery.limited} firstReject=${recovery.firstReject} held=${recovery.longestHold} " +
-                "chord=${if (a!=null && b!=null) (a-b).getDistance() else null} register=$register endpointPx=$deviation ${path.clearance(vertices,time)}")
+                "chord=${if (a!=null && b!=null) (a-b).getDistance() else null} register=$register bend=${body?.let { path.measuredBend(sentPose,vertices,it) }} endpointPx=$deviation ${path.clearance(vertices,time)}")
         }
         if (BuildConfig.DEBUG && options!=null && pad==0f && register==0f &&
             time>=4720f && time<handoffMs && time!=lastMesh) {
@@ -567,7 +559,7 @@ class RealmMaster private constructor(
                 if (cruiseStart==null) cruiseStart=pose.center
                 val delta=pose.center-(lastCruise ?: pose.center)
                 lastCruise=pose.center
-                visibleHeading?.let { axis ->
+                travelHeading?.let { axis ->
                     cruiseForward+=delta.x*(axis.x*pose.c-axis.y*pose.s)+delta.y*(axis.x*pose.s+axis.y*pose.c)
                 }
                 val tip=path.tailResidual(pose)*pose.scale
@@ -603,7 +595,7 @@ class RealmMaster private constructor(
                 // Validate the body first. Each optional mesh can be omitted separately.
                 val body=bodyGrid ?: path.Grid(0f,0f).also { bodyGrid=it }
                 val selected=recovery.choose(time,android.os.SystemClock.uptimeMillis(),pose,
-                    lastSafePose,visibleHeading,path.holdBend) { proposed ->
+                    lastSafePose,travelHeading.takeUnless { path.route=="CURRENT" },path.holdBend) { proposed ->
                     body.write(proposed,vertices)
                     path.safeMesh(vertices,spec.width,ceiling,time)
                 }

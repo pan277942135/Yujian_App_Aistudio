@@ -33,21 +33,29 @@ sealed class FishRealmAssetResult {
  */
 class FishRealmAssetLoader(private val context: Context, private val targetWidth: Int = 1080) {
 
-    private val cache = HashMap<String, FishRealmAssetResult>()
+    private val cache = LinkedHashMap<FishRealmScene, FishRealmAssetResult>(4, .75f, true)
     private val lock = Any()
 
     suspend fun load(scene: FishRealmScene): FishRealmAssetResult {
-        synchronized(lock) { cache[scene.key]?.let { return it } }
+        synchronized(lock) { cache[scene]?.let { return it } }
         val result = withContext(Dispatchers.IO) { decode(scene) }
         synchronized(lock) {
-            val existing = cache[scene.key]
+            val existing = cache[scene]
             if (existing != null) return existing
-            cache[scene.key] = result
+            if (result is FishRealmAssetResult.Ready) {
+                cache[scene] = result
+                // An existing LockedScene owns its bitmaps independently of this lookup cache.
+                if (cache.size > 4) cache.remove(cache.keys.first())
+            }
             return result
         }
     }
 
-    fun cached(scene: FishRealmScene): FishRealmAssetResult? = synchronized(lock) { cache[scene.key] }
+    fun cached(scene: FishRealmScene): FishRealmAssetResult? = synchronized(lock) { cache[scene] }
+
+    internal fun forget(scene: FishRealmScene) {
+        synchronized(lock) { cache.remove(scene) }
+    }
 
     private fun decode(scene: FishRealmScene): FishRealmAssetResult {
         val startedNs = System.nanoTime()
@@ -60,8 +68,12 @@ class FishRealmAssetLoader(private val context: Context, private val targetWidth
             Log.w(TAG, "V32_SCENE_SHA_MISMATCH id=${scene.key} expected=${scene.sha256.take(12)} actual=${actualSha.take(12)}")
             return FishRealmAssetResult.Unavailable(scene, "SHA_MISMATCH")
         }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth != scene.width || bounds.outHeight != scene.height)
+            return FishRealmAssetResult.Unavailable(scene, "DIMENSIONS")
         var sample = 1
-        while (scene.width / (sample * 2) >= targetWidth) sample *= 2
+        while (!scene.file.startsWith("v10/") && scene.width / (sample * 2) >= targetWidth) sample *= 2
         val options = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
