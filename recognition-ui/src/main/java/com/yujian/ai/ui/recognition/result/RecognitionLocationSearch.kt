@@ -122,6 +122,22 @@ val LocalAddressLookup = androidx.compose.runtime.staticCompositionLocalOf<(Cont
     }
 }
 
+// On Android 12+ an approximate grant can receive a fresh system fusion fix
+// even when neither raw provider delivers to the app. Never use lastKnownLocation.
+internal fun fixProviders(api: Int, fine: Boolean) = buildList {
+    add(LocationManager.NETWORK_PROVIDER)
+    add(LocationManager.GPS_PROVIDER)
+    if (!fine && api >= 31) add("fused")
+}
+
+private inline fun fixTrace(started: Long, message: () -> String) {
+    if (com.yujian.ai.recognition.ui.BuildConfig.DEBUG &&
+        android.util.Log.isLoggable("Location07", android.util.Log.DEBUG)) {
+        val elapsed = (android.os.SystemClock.elapsedRealtimeNanos() - started) / 1_000_000L
+        android.util.Log.d("Location07", "request=$started elapsedMs=$elapsed ${message()}")
+    }
+}
+
 enum class FixStage {
     NO_PERMISSION, SERVICE_OFF, NO_PROVIDER, FIX_TIMEOUT, FIX_OK, REVERSE_EMPTY, REVERSE_TIMEOUT,
     AUTH_ERROR, NETWORK, CANCELLED
@@ -181,8 +197,11 @@ suspend fun resolveCurrentRecognitionPlace(context: Context, lookup: (Context, L
     val point = retry ?: run {
         if (!androidx.core.location.LocationManagerCompat.isLocationEnabled(manager))
             return LocationOutcome(FixStage.SERVICE_OFF)
-        val providers = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        val providers = fixProviders(android.os.Build.VERSION.SDK_INT, fine)
             .filter { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
+        fixTrace(started) { "fine=$fine enabled=$providers" }
         if (providers.isEmpty()) return LocationOutcome(FixStage.NO_PROVIDER)
         val fix = requestFreshFix(manager, providers, started)
             ?: return LocationOutcome(if (remaining() <= 4000) FixStage.FIX_TIMEOUT else FixStage.NO_PROVIDER)
@@ -218,9 +237,13 @@ private suspend fun requestFreshFix(
                 val receiver = object : LocationListener {
                     override fun onLocationChanged(location: Location) {
                         if (!continuation.isActive || location.provider !in active) return
-                        if (!com.yujian.ai.privacy.DeltaPlace.fresh(
-                                started, location.elapsedRealtimeNanos, android.os.SystemClock.elapsedRealtimeNanos()
-                            )) return
+                        val now = android.os.SystemClock.elapsedRealtimeNanos()
+                        val fresh = com.yujian.ai.privacy.DeltaPlace.fresh(started, location.elapsedRealtimeNanos, now)
+                        fixTrace(started) {
+                            "source=${location.provider} ageMs=${(now - location.elapsedRealtimeNanos) / 1_000_000L} " +
+                                "accuracyM=${location.accuracy.toInt()} fresh=$fresh"
+                        }
+                        if (!fresh) return
                         if (PlacePoint.valid(location.latitude, location.longitude, PointSource.DEVICE) != null)
                             continuation.resume(location)
                     }
@@ -236,6 +259,7 @@ private suspend fun requestFreshFix(
                 for (provider in providers) {
                     try {
                         manager.requestLocationUpdates(provider, 0L, 0f, receiver, Looper.getMainLooper())
+                        fixTrace(started) { "subscribed=$provider" }
                     } catch (_: SecurityException) {
                         active.remove(provider)
                     } catch (_: IllegalArgumentException) {
@@ -245,7 +269,10 @@ private suspend fun requestFreshFix(
                 if (active.isEmpty() && continuation.isActive) continuation.resume(null)
             }
         } finally {
-            listener?.let { runCatching { manager.removeUpdates(it) } }
+            listener?.let {
+                val removed = runCatching { manager.removeUpdates(it) }.isSuccess
+                fixTrace(started) { "unsubscribed=$removed" }
+            }
         }
     }
 }

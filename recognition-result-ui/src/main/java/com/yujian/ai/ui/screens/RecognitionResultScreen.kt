@@ -527,6 +527,8 @@ fun RecognitionResultScreen(
         locationError = null
         val start = revision
         locationJob = scope.launch {
+            val traceLocation = BuildConfig.DEBUG && android.util.Log.isLoggable("Location07", android.util.Log.DEBUG)
+            if (traceLocation) android.util.Log.d("Location07", "begin action=$action revision=$start")
             val outcome = resolveCurrentRecognitionPlace(context, addressLookup, places, retry)
             val place = outcome.place
             if (android.util.Log.isLoggable("Location07", android.util.Log.DEBUG))
@@ -554,6 +556,7 @@ fun RecognitionResultScreen(
             }
             retryPoint = null
             val clean = place.copy(name = com.yujian.ai.privacy.DeltaPlace.clean(place.name))
+            if (traceLocation) android.util.Log.d("Location07", "apply action=$action revision=$start")
             if (action == LocationIntent.RECENTER) {
                 previewFix = clean
                 return@launch

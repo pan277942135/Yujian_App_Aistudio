@@ -5,6 +5,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class Location07ReverseTest {
+    @Test fun coarseCanUseAnEnabledSystemFusionSourceWithoutChangingPreciseRequests() {
+        assertEquals(listOf("network", "gps"), fixProviders(30, false))
+        assertEquals(listOf("network", "gps"), fixProviders(36, true))
+        assertEquals(listOf("network", "gps", "fused"), fixProviders(31, false))
+    }
+
     private val point = PlacePoint(20.0, 100.0, PointSource.DEVICE, PlaceCrs.WGS84)
 
     @Test fun lateWrongOrEmptyNeverCompletesAnotherPoint() = runBlocking {
