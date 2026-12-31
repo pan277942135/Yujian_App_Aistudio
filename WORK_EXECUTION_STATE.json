@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "94133fb98f98657fc23205c520c376b54fb1734a",
-  "checkpoint_updated_at": "2026-12-31T10:28:45Z",
+  "source_sha": "379dc1753edf7a0b9378b4d66247e359ca075343",
+  "checkpoint_updated_at": "2026-12-31T10:34:24Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "94133fb98f98657fc23205c520c376b54fb1734a",
+    "exact_head": "379dc1753edf7a0b9378b4d66247e359ca075343",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,14 @@
     }
   ],
   "evidence": {
+    "REALM_SWIM_FIX_08_BASE": {
+      "revision": "379dc1753edf7a0b9378b4d66247e359ca075343",
+      "release": false,
+      "baseline_only": true,
+      "product_change": false,
+      "prior_main": "d9398135baf646daf29cb242bc84a17a4a76363c",
+      "scope": "Revalidate unchanged Android source after upstream docs only. No achievement work or acceptance."
+    },
     "HOME_REALM_R3": {
       "revision": "94133fb98f98657fc23205c520c376b54fb1734a",
       "release": false,
