@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "c0b0a09403da1e7e58193f7a3438b46a01695bfb",
-  "checkpoint_updated_at": "2026-12-31T13:58:02Z",
+  "source_sha": "fb7685d4e8afdc91df3f1df8674e4ac130949840",
+  "checkpoint_updated_at": "2026-12-31T14:03:17Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "c0b0a09403da1e7e58193f7a3438b46a01695bfb",
+    "exact_head": "fb7685d4e8afdc91df3f1df8674e4ac130949840",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,16 @@
     }
   ],
   "evidence": {
+    "MAIN_CLOSURE_09_R013": {
+      "revision": "fb7685d4e8afdc91df3f1df8674e4ac130949840",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_09/R013.md",
+      "tested_source": "4a9beb98fd06f2328b18d535da822165e01dc2ac",
+      "base": "cf3f9197f2c9b223d2dcf34f95a5c0201812e7d3",
+      "status": "preserve reverse-face failure and isolate the unsuccessful candidate",
+      "contract": "Yujian_Visual_QA@4c6cbd0509cf026faec4baa5d7c8793065a00dea/MAIN_CLOSURE_09",
+      "accepted": false
+    },
     "MAIN_CLOSURE_09_R011": {
       "revision": "c0b0a09403da1e7e58193f7a3438b46a01695bfb",
       "release": false,
