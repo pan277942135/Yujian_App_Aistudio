@@ -4,6 +4,7 @@ import com.yujian.ai.ui.screens.drawFlowR2Backdrop
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.scale
 import android.graphics.Typeface
+import com.yujian.ai.ui.designsystem.components.drawR212CrystalHighlights
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -140,7 +141,10 @@ internal fun FishScanRevealOverlay(
     }
     val painter = remember { CatchSpray.Renderer() }
     val optics = remember(original.stage.owner) { TailLight() }
-    val pieces = remember { ShutterCells() }
+    val shutter = remember(original.stage.owner) { Shutter06Draw() }
+    val lite = remember(appContext) {
+        appContext.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
+    }
     val inkSent = remember(drawReceiptKey, original) { java.util.concurrent.atomic.AtomicBoolean() }
     val finalSent = remember(drawReceiptKey, original, water, drawEpoch) { java.util.concurrent.atomic.AtomicBoolean() }
     val perimeter = light.perimeter
@@ -196,6 +200,9 @@ internal fun FishScanRevealOverlay(
         // Take both observations from this draw snapshot, including skipped ticks.
         val frame = liveFrame?.invoke() ?: frame
         val drawFrameSeq = liveSequence?.invoke() ?: drawFrameSeq
+        val local = frame.revealMs
+        val animated = Shutter06Motion.active(local, frame.sElapsedMs==null && waitElapsedMs!=null,
+            reduceMotion || celebrationTier==FishScanCelebrationTier.OFF, hidden.value)
         val restore = if ((frame.sElapsedMs ?: 0L)<=2300L) 0f else 1f
         val glow = waitRenderer.takeIf { restore < 1f }
         val _waterPlatesToken = platesVersion
@@ -463,9 +470,14 @@ internal fun FishScanRevealOverlay(
                 // Once gathering begins, the target may be *inside* an opaque fish.
                 // Keep that part of the light above the subject, drawing each star only once.
                 val behind=wave.takeIf { !reduceMotion && sEl<4170f }
+                fun subject() {
+                    if(animated && local!=null && !noContour && wave!=null && sEl in 2320f..3820f)
+                        shutter.festival.early(native,wave,plan,sEl,measuredDiam/160)
+                    master.revealSubject(native,plan,sEl,hMs,behind)
+                }
                 if (frame.wave<1f && wave?.hasField==true && master.derivedOnly) {
-                    wave.composite(native) { master.revealSubject(native,plan,sEl,hMs,behind) }
-                } else master.revealSubject(native,plan,sEl,hMs,behind)
+                    wave.composite(native) { subject() }
+                } else subject()
                 if(!reduceMotion && sEl>=4170f) wave?.glints(native,plan,sEl)
                 if (master.water==null && com.yujian.ai.recognition.ui.BuildConfig.R22_GLINT)
                     master.glint(drawContext.canvas.nativeCanvas,plan,sEl)
@@ -583,8 +595,8 @@ internal fun FishScanRevealOverlay(
         val inkDrawW=inkRect.width
         val inkDrawH=inkRect.height
 
-        // 8. P0-02/P0-05: Real shared crystal shutter (HOME_IDLE) + 264 shard arcs at opticalCenter C.
-        val now = if (glow != null && frame.sElapsedMs == null) light.origin else tick.value
+        // Keep the pending and photographic owners on the same optical clock.
+        val now = if (animated && (local==null || local<5750f)) tick.value else light.origin
         val shutterAge = light.age(now).toFloat()
         // V24-03 §5: sample ONLY the currently visible live scene behind the shutter (shared AquaGlass
         // backdrop before the K06 wave reaches the shutter, and locked fish realm once wave covers it).
@@ -613,59 +625,61 @@ internal fun FishScanRevealOverlay(
             waterOffsetX = 0f
             waterOffsetY = 0f
         }
-        val revealRipple = com.yujian.ai.ui.home.R24FineRipple.sample(
-            ms = shutterAge,
-            sMs = sEl,
-            kind = "capture",
-        )
-        val local = frame.revealMs
-        if (local != null) {
-            if (local < 4410f) drawCrystalShutter(
-                center = opticalCenter,
-                radius = shutterRadius * if (reduceMotion) 1f else FishLeapR1.shutterChargeScale(local),
-                phase = light.phase(now),
-                rScaledMs = 0f,
-                inkCenter = opticalCenter,
-                inkWidth = baseInkW,
-                inkHeight = baseInkH,
-                shutterImage = resolvedShutter,
-                shardSamples = emptyList(),
-                water = null,
-                scene = waterPlate,
-                sceneScaleX = waterScaleX,
-                sceneScaleY = waterScaleY,
-                sceneOffsetX = waterOffsetX,
-                sceneOffsetY = waterOffsetY,
-                hideGlass = hidden.value,
-                shine = R13.shine(local),
-                fineRipple = revealRipple.takeUnless { glow != null && frame.sElapsedMs == null },
-            )
-
-            if (glow == null && revealRipple.rings.isNotEmpty()) light.drawn(android.os.SystemClock.uptimeMillis())
-            if (inkAsset != null && inkAsset.text.isNotBlank()) {
-                val center = Offset(inkRect.center.x,inkRect.center.y)
-                if (!reduceMotion && !hidden.value && resolvedShutter != null) {
-                    if(!noContour) optics.draw(this,master,local,sEl,opticalCenter,shutterRadius,
-                        stage.fillsWindow,wave?.optics) { wave?.target(lightPlan,sEl) }
-                    if (com.yujian.ai.recognition.ui.BuildConfig.DEBUG && !noContour &&
+        if (animated) {
+            val f=local ?: -1f
+            val c=drawContext.canvas.nativeCanvas
+            val k=measuredDiam/160
+            val image=resolvedShutter?.asAndroidBitmap()?.takeUnless { it.isRecycled }
+            val wet=f<5750 && shutter.water.refract(c,opticalCenter,k,shutterAge,f,waterPlate,
+                waterScaleX,waterScaleY,waterOffsetX,waterOffsetY,!frame.sceneVisible)
+            val visible=1f-realmOut
+            // Only the water still exposed by the real page handoff may retain the afterglow.
+            val save=c.save()
+            if(realH>0) c.clipRect(clipLeft,clipTop,clipRight,clipBottom)
+            shutter.draw(c,stage.viewport,shutterAge,f,image,inkAsset.takeIf { local!=null },
+                inkRect,baseInkW,baseInkH,visible,lite)
+            c.restoreToCount(save)
+            if(image==null && f<4410) {
+                drawCrystalShutter(center=opticalCenter,radius=shutterRadius,phase=light.phase(now),
+                    rScaledMs=0f,inkCenter=opticalCenter,shutterImage=null,water=null)
+            } else if(shutter.crystalDrawn) {
+                light.drawn(now)
+                if(f<4340) drawR212CrystalHighlights(
+                    center=opticalCenter,boxDiameter=measuredDiam*Shutter06Motion.scale(shutterAge,f),
+                    timeSec=shutterAge*.001f,alpha=1-R13.ease(4250f,4340f,f),shine=1f)
+            }
+            if(local!=null && inkAsset!=null && inkAsset.text.isNotBlank()) {
+                if(!noContour && wave?.optics?.source==LightSource.TAIL) {
+                    optics.draw(this,master,local,sEl,opticalCenter,shutterRadius,
+                        stage.fillsWindow,wave.optics) { wave.target(lightPlan,sEl) }
+                    if (com.yujian.ai.recognition.ui.BuildConfig.DEBUG &&
                         local in 3448f..4090f && optics.lastRay!=null) {
                         V131.note(stage.owner.attempt,"launches" to optics.launches,
                             "lightOriginPx" to optics.lastRay?.origin,"lightGoalPx" to optics.lastRay?.goal,
                             "lightHeadPx" to optics.lastHead,"arrivalDrawS" to optics.arrivedAt)
                     }
-                    if (local in 4090f..<4410f && shutterRadius > 1f)
-                        draws?.record(17,sEl.toLong(),Rect(opticalCenter.x-shutterRadius,opticalCenter.y-shutterRadius,
-                            opticalCenter.x+shutterRadius,opticalCenter.y+shutterRadius))
-                    if (pieces.draw(drawContext.canvas.nativeCanvas,resolvedShutter.asAndroidBitmap(),local,
-                        opticalCenter,shutterRadius,center,inkDrawW,inkDrawH,inkAsset.strokes))
-                        draws?.record(18,sEl.toLong())
-                    FishLeapR1.draw(this,local,opticalCenter,shutterRadius,center,inkDrawW,inkDrawH,inkAsset.strokes) { gold,at,extent,alpha ->
-                        draws?.record(if (gold) 16 else 10,sEl.toLong(),
-                            Rect(at.x-extent,at.y-extent,at.x+extent,at.y+extent),alpha)
-                    }
                 }
+                if (shutter.crystalDrawn && f in 4090f..<4410f && shutterRadius>1f)
+                    draws?.record(17,sEl.toLong(),Rect(opticalCenter.x-shutterRadius,opticalCenter.y-shutterRadius,
+                        opticalCenter.x+shutterRadius,opticalCenter.y+shutterRadius))
+                if (shutter.bandDrawn && shutter.crystalDrawn && f>=4410) draws?.record(18,sEl.toLong())
+                fun mark(fish: Shutter06Koi, code: Int) {
+                    if(fish.visibility<=0) return
+                    val at=opticalCenter+fish.head*k
+                    draws?.record(code,sEl.toLong(),Rect(at.x-14*k,at.y-14*k,at.x+14*k,at.y+14*k),fish.visibility)
+                }
+                mark(shutter.left,10)
+                mark(shutter.right,16)
             }
+            if(com.yujian.ai.recognition.ui.BuildConfig.DEBUG)
+                shutter.observe(stage.owner.attempt.take(8),drawFrameSeq,if(local==null) -1f else sEl,
+                    f,shutterAge,stage.viewport,wet,visible)
+        } else if (local!=null) {
+            if(!hidden.value && local<4410) drawCrystalShutter(center=opticalCenter,radius=shutterRadius,
+                phase=0f,rScaledMs=0f,inkCenter=opticalCenter,shutterImage=resolvedShutter,water=null)
         } else {
+            val revealRipple=com.yujian.ai.ui.home.R24FineRipple.sample(ms=light.age(tick.value).toFloat(),
+                sMs=sEl,kind="capture")
             drawCrystalShutter(
                 center = opticalCenter,
                 radius = shutterRadius,
@@ -728,10 +742,27 @@ internal fun FishScanRevealOverlay(
             inkCoat.draw(drawContext.canvas.nativeCanvas,android.graphics.RectF(
                 center.x-inkDrawW/2,center.y-inkDrawH/2,center.x+inkDrawW/2,center.y+inkDrawH/2),
                 local ?: 0f,photoOnly,realmOut,waterGeometry != null && realH > 185f) {
-                drawInkName(
-                    inkAsset, center.x, center.y, inkDrawW, inkDrawH, frame.rScaledMs, 1f,
-                    haloAlpha = if(local!=null) photoInkRim(inkCoat.darkInk(photoOnly,realmOut),realH) else 4f * cardEase * (1f - cardEase) * R13.glow(sEl),
-                ).also { if(it) draws?.record(11,sEl.toLong(),inkRect) }
+                fun deposit(ms: Float, rim: Float) = drawInkName(
+                    inkAsset, center.x, center.y, inkDrawW, inkDrawH, ms, 1f, haloAlpha=rim)
+                val painted=if(local!=null && animated && local<5430f) {
+                    // Two disjoint rank masks. Never expose a full-name halo before the last stroke.
+                    val canvas=drawContext.canvas.nativeCanvas
+                    fun half(right: Boolean): Boolean {
+                        val saved=canvas.save()
+                        try {
+                            val split=center.x.roundToInt().toFloat()
+                            canvas.clipRect(if(right) split else inkRect.left, inkRect.top,
+                                if(right) inkRect.right else split,inkRect.bottom)
+                            val ms=shutter.inkTime(inkAsset,local,right)
+                            return ms>114f && deposit(ms,0f)
+                        } finally { canvas.restoreToCount(saved) }
+                    }
+                    val left=half(false)
+                    half(true) || left
+                } else deposit(frame.rScaledMs,if(local!=null) photoInkRim(inkCoat.darkInk(photoOnly,realmOut),realH)
+                    else 4f*cardEase*(1f-cardEase)*R13.glow(sEl))
+                if(painted) draws?.record(11,sEl.toLong(),inkRect)
+                painted
             } && frame.rScaledMs >= 360f && (local == null || local >= 5430f)
         if (completeInk) {
             draws?.record(12,sEl.toLong(),inkRect,1f)

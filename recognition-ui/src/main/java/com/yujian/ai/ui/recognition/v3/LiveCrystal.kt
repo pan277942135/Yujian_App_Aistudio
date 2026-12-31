@@ -21,6 +21,7 @@ import com.yujian.ai.recognition.ui.BuildConfig
 import java.util.UUID
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
@@ -312,10 +313,34 @@ fun GalleryCrystal(
 }
 
 @Composable
-internal fun PendingCrystal(timeline: CrystalTimeline, view: ScanViewport) {
-    // R255-04: use a full-viewport transparent Canvas centered at view.shutter so R24 fine
-    // ripples and crystal halo never clip against a square diameter box.
-    CrystalLayer(timeline, view.width, view.height, view.shutter.x, view.shutter.y, Modifier.fillMaxSize(), drawRipple = true)
+internal fun PendingCrystal(timeline: CrystalTimeline, view: ScanViewport, reduced: Boolean) {
+    val time=crystalTime(timeline)
+    val host=androidx.compose.ui.platform.LocalView.current
+    val context=LocalContext.current
+    val hidden=produceState(false,context) {
+        value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            FishScanDebugClock.waterIconHidden(context)
+        }
+    }
+    val surface=remember(timeline) { Shutter06Water() }
+    Canvas(Modifier.fillMaxSize()) {
+        if(hidden.value) return@Canvas
+        val now=time.value
+        val image=SharedShutterAsset.current()
+        if(image==null || reduced) {
+            drawCrystalShutter(center=view.shutter,radius=view.diameter/2,phase=timeline.phase(now),
+                rScaledMs=0f,inkCenter=view.shutter,shutterImage=image,water=null)
+        } else {
+            val c=drawContext.canvas.nativeCanvas
+            c.save()
+            c.translate(view.shutter.x,view.shutter.y)
+            c.scale(view.diameter/160,view.diameter/160)
+            surface.crystal(c,image.asAndroidBitmap(),timeline.age(now).toFloat(),-1f)
+            c.restore()
+        }
+        timeline.drawn(now)
+        timeline.submitted(host,photo=false)
+    }
 }
 
 @Composable

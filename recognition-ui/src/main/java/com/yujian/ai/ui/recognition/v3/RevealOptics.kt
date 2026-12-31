@@ -183,7 +183,7 @@ internal class TailLight {
 
     fun draw(scope:DrawScope,master:RealmMaster?,t:Float,elapsed:Float,
              center:Offset,radius:Float,full:Boolean,light:FlowR2MainLight?,target:()->Offset?) = with(scope) {
-        if (t <= 3375f || t >= 4090f) return@with
+        if (t < 3448f || t >= 4285f || (t>4090f && flight.launches==0)) return@with
         val k=size.width/694
         val goal=center-Offset(0f,.978f*radius)
         val ray=flight.sample(t,size.width,size.height,goal) {
@@ -193,8 +193,8 @@ internal class TailLight {
         } ?: return@with
         val origin=ray.origin
         val bend=ray.bend
-        val p = TailWater.progress(t)
-        val gain = RevealOptics.opacity(t)
+        val p = ((t-3448f)/642f).coerceIn(0f,1f)
+        val gain = TailWater.ease(3448f,3477f,t)*(1-TailWater.ease(4090f,4285f,t))
         val u=TailWater.travel(p)
         val head=RevealOptics.point(origin,goal,u,bend)
         if(com.yujian.ai.recognition.ui.BuildConfig.DEBUG && (t==3448f || t==3850f || t==4013f)) {

@@ -1511,7 +1511,7 @@ fun FishScanRevealScene(
             val directDraw = PageMatte.enabled
             val initialFrame = remember(scanKey) { FishScanFrame(FishScanStage.PHOTO_STABLE, 0f) }
             val handoff by remember(scanKey) { androidx.compose.runtime.derivedStateOf { frame.h440Ms } }
-            if (visible == null) PendingCrystal(timeline,view) else FishScanRevealOverlay(
+            if (visible == null) PendingCrystal(timeline,view,reduceMotion) else FishScanRevealOverlay(
                 photo = remember(selected.bitmap) { selected.bitmap.asImageBitmap() },
                 environment = environment,
                 assets = assets,
