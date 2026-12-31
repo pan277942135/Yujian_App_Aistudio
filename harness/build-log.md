@@ -1301,3 +1301,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-31 · MAIN_CLOSURE_09 R029
 
 [R029](reports/MAIN_CLOSURE_09/R029.md) — 首页离场保图、详情水面和回拖修复，31 项 JVM 与 2 项设备测试通过
+
+## 2026-12-31 · MAIN_CLOSURE_09 R030
+
+[R030](reports/MAIN_CLOSURE_09/R030.md) — 离线复核五段实屏和七份系统轨迹，确认渲染等待与缺帧范围

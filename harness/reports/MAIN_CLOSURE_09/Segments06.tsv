@@ -1,0 +1,16 @@
+sample	segment	frames	p50	p95	max	over50	over100	sameImage06	oldP95	oldLimit	observation
+R026/grass	wait	131	130.0	272.8	523.4	77	76	True	231.5	254.65	over
+R026/grass	break	36	112.2	171.9	174.8	19	18	True	143.2	157.52	over
+R026/grass	handoff	21	84.2	180.2	229.0	12	9	True	154.0	169.4	over
+R026/mandarin	wait	145	130.0	252.7	473.0	88	87	True	222.1	244.31	over
+R026/mandarin	break	36	96.8	150.8	150.8	22	17	True	142.5	156.75	within
+R026/mandarin	handoff	22	114.9	159.3	212.0	11	11	True	157.3	173.03	within
+R026/pair	wait	150	127.3	253.6	383.8	92	88	False			no pair
+R026/pair	break	36	81.9	158.4	169.2	21	16	False			no pair
+R026/pair	handoff	22	79.3	151.1	240.0	16	8	False			no pair
+R026/photo2	wait	146	120.6	246.3	379.7	84	83	False			no pair
+R026/photo2	break	36	87.7	159.6	168.8	23	16	False			no pair
+R026/photo2	handoff	22	82.1	157.7	191.1	11	10	False			no pair
+R026/moon/photo2	wait	134	124.4	236.9	367.7	78	77	False			no pair
+R026/moon/photo2	break	36	85.6	152.2	153.4	24	16	False			no pair
+R026/moon/photo2	handoff	24	87.5	177.8	190.7	13	7	False			no pair
