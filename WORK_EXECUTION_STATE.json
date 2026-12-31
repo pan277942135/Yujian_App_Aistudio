@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "4ee0c873e38c4841d3ff80360ff997fdb38b43ef",
-  "checkpoint_updated_at": "2026-12-31T07:52:01Z",
+  "source_sha": "e3e261f9a73630be062a21ad29e76e2e19765d86",
+  "checkpoint_updated_at": "2026-12-31T08:24:51Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "4ee0c873e38c4841d3ff80360ff997fdb38b43ef",
+    "exact_head": "e3e261f9a73630be062a21ad29e76e2e19765d86",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,39 @@
     }
   ],
   "evidence": {
+    "HOME_REALM_R21": {
+      "revision": "e3e261f9a73630be062a21ad29e76e2e19765d86",
+      "release": false,
+      "base": "6c826767cef61038e13bbe663bfe9e25243cb5fd",
+      "report": "harness/reports/HOME_REALM_R21/REPORT.md",
+      "rounds": {
+        "R1": {
+          "PASS": 0,
+          "FAIL": 5,
+          "BLOCKED": 12,
+          "NOT_RUN": 3
+        },
+        "R2": {
+          "PASS": 0,
+          "FAIL": 4,
+          "BLOCKED": 15,
+          "NOT_RUN": 1
+        },
+        "R3": {
+          "PASS": 0,
+          "FAIL": 4,
+          "BLOCKED": 16,
+          "NOT_RUN": 0
+        }
+      },
+      "remaining_rounds": 0,
+      "decision": "JOINT_DIAGNOSIS",
+      "patch_sha256": "96ac706209b3df0af699b7a466524d47d32d5a0c38bb5c631280957e96523862",
+      "local_apk_sha256": "95adf8f161066fbdfb2a96d3a1a3d0bbaa859117e50c8f2fa89f623cb5696080",
+      "result": "NOT_PASSED",
+      "inherited": "01–06 stops and previous budgets intact",
+      "ci": "exact push tracked independently"
+    },
     "SHUTTER_MOTION_FIX_06_CI": {
       "revision": "4ee0c873e38c4841d3ff80360ff997fdb38b43ef",
       "release": false,
