@@ -1831,12 +1831,20 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
         landing.complete()
         if (catchDetailTransition.landing === landing) catchDetailTransition.landing = null
     }
-    LaunchedEffect(currentRoute,flight,flightOwner) {
-        val trip = flight ?: return@LaunchedEffect
+    // Source readiness and navigation can finish between composition and effect launch.
+    // Never let the outgoing entry consume a newly dispatched flight.
+    val routeFlight = flight
+    val routeEntry = backStackEntry
+    val dispatched = routeFlight?.departing == true
+    LaunchedEffect(routeEntry, routeFlight, flightOwner, dispatched) {
+        val trip = routeFlight ?: return@LaunchedEffect
+        if (flight !== trip) return@LaunchedEffect
         val key = trip.key
-        if (key.owner == flightOwner && !trip.departing) return@LaunchedEffect
-        val destinationMatches = if (key.home) currentRoute == "home"
-            else backStackEntry?.arguments?.getString("catchId") == key.record
+        if (key.owner == flightOwner && (!dispatched || nav.currentBackStackEntry !== routeEntry)) {
+            return@LaunchedEffect
+        }
+        val destinationMatches = if (key.home) routeEntry?.destination?.route == "home"
+            else routeEntry?.arguments?.getString("catchId") == key.record
         val waitStart = SystemClock.uptimeMillis()
         trip.observe("route", "owner=${key.owner == flightOwner} destination=$destinationMatches home=${key.home}")
         val entry=trip.entry
