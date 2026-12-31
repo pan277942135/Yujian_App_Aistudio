@@ -24,6 +24,7 @@
         <!-- Compose observes the new configuration and measures the new viewport.
              Keep the active capture composition and its in-flight inference alive. -->
         <activity android:name=".MainActivity" android:exported="true"
+            android:enableOnBackInvokedCallback="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
