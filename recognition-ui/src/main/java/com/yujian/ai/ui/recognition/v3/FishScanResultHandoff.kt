@@ -119,9 +119,13 @@ object FishScanResultHandoff {
         token
     }
 
+    internal fun isCurrent(owner: ScanOwner, token: Any?): Boolean = synchronized(framesByAttempt) {
+        token != null && deliveries[owner]?.first === token
+    }
+
     internal fun offer(token: Any?, master: RealmMaster) = synchronized(framesByAttempt) {
         val owner = master.spec.owner
-        if (token != null && deliveries[owner]?.first === token && master.canArchive && master.proof != null) {
+        if (token != null && isCurrent(owner, token) && master.canArchive && master.proof != null) {
             deliveries[owner] = token to master
             publication.value = publication.value + 1
         }

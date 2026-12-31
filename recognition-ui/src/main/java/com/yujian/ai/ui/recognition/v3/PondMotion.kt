@@ -7,6 +7,11 @@ internal fun pondEase(a: Double, b: Double, t: Double): Double {
     return u*u*(3 - 2*u)
 }
 
+// Share one approach envelope between the rig, projection and lightweight layer.
+// Leave time for the B-face flip and first presented surface on a cold opening.
+internal const val POND_APPROACH_SECONDS = .91
+internal fun pondIntro(t: Double) = pondEase(.07, POND_APPROACH_SECONDS, t)
+
 private fun mix(a: Double, b: Double, f: Double) = a + (b - a)*f
 
 internal data class PondStart(val x: Double, val y: Double, val length: Double)
@@ -90,9 +95,9 @@ internal class PondSpine {
     }
 }
 
-internal class PondSwim {
+internal class PondSwim(private val aspect:Double=.35) {
     private var s = 0.0
-    private var x = 210.0
+    private var x = 290.0
     private var level = 0.0
     private var vy = 0.0
     private var yaw = 0.0
@@ -144,7 +149,7 @@ internal class PondSwim {
         yaw = desired+progress*(.094*sin(1.48*s)+.045*sin(.61*s))
         turn = smooth(turn,omega,10.0)
         bank = smooth(bank,.106*turn+.034*sin(phase-.9),6.0)
-        val v = (16+54*speed)*progress*(1+.065*cos(2*phase-.9))*(if (close && !flipping) .08 else 1.0)
+        val v = (15+36*speed)*progress*(1+.065*cos(2*phase-.9))*(if (close && !flipping) .08 else 1.0)
         x -= v*cos(yaw)*dt*pondEase(101.0,133.0,if (cos(yaw)>0) x else 420-x)
         val target = if (call) ((stim!!.y-168)/(103+440*d)).coerceIn(0.0,1.0)*2-1
             else .65*sin(.89*s-.46)+.29*sin(1.54*s+1)
@@ -157,10 +162,12 @@ internal class PondSwim {
 
     fun sample(t: Double, d: Double, start: PondStart, brook: Boolean, call: PondCall?): PondPose {
         while (s<t-.00001) advance(min(1.0/60,t-s),d,call)
-        val k = pondEase(.11,1.57,t)
+        val k = pondIntro(t)
         val sw = pondEase(.03,.57,t)
         val depth = z.coerceIn(0.0,1.0)
-        val w = (201-57*depth)*(1+.13*d)
+        // The rig length spans real foreground stations, not the transparent bitmap.
+        val near=if(aspect<.32) .414 else .378
+        val w=420*(near-(near-.308)*depth*pondEase(2.5,5.0,t))
         val y = 221+42*level+d*(211+152*level)+12*(.5-depth)
         return PondPose(mix(start.x,x,k),mix(start.y,y,k),mix(start.length,w,k),yaw*sw,depth,
             phase,turn,angle*k-.049*sin(PI*k),speed,bank*sw,

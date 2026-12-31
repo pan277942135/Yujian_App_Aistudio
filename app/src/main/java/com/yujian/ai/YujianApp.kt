@@ -3269,7 +3269,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                 }
                                                 if (!stillCurrent()) return@launch
                                                 if (bound == null) {
-                                                    Toast.makeText(activityContext,"鱼获已保存，鱼境待恢复，请在详情重试",Toast.LENGTH_LONG).show()
+                                                    Log.i("FishScan","R14_ARCHIVE_PENDING_AFTER_COMMIT")
                                                 } else {
                                                     if (master.spec.owner == identity) boundRealm = master
                                                     markSave("baseBound")

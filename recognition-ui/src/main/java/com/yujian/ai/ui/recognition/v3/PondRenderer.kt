@@ -58,7 +58,7 @@ internal class PondRenderer(private val scene:PondScene) {
     private val sparks=buffer(320*48)
     private val corners=floatArrayOf(-1f,-1f,1f,-1f,1f,1f,-1f,-1f,1f,1f,-1f,1f)
     private val spine=PondSpine()
-    private val swim=PondSwim()
+    private val swim=PondSwim(scene.body.aspect)
     private val effects=PondEffects()
     private var lastPose:PondPose?=null
     private var departure:PondPose?=null
@@ -137,7 +137,7 @@ internal class PondRenderer(private val scene:PondScene) {
         val t=f.t
         val d=f.d
         val fade=1-pondEase(0.0,900.0,f.home ?: 0.0)
-        val k=pondEase(.11,1.57,t)*fade
+        val k=pondIntro(t)*fade
         val wet=pondEase(0.0,.63,t)*fade
         val volume=pondEase(0.0,.65,t)*fade
         if(f.home!=null) effects.clear()

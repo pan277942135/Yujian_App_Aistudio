@@ -372,34 +372,6 @@ fun FishRecordDetailScreen(
                 }
                 val lifecycleOwner = LocalLifecycleOwner.current
                 var master by remember(identity05, attachmentRevision) { mutableStateOf<RealmMaster?>(null) }
-                var recovery by remember(ownerScope,record.id,record.clientRecordId,record.imageUrl) { mutableStateOf(0) }
-                var recovering by remember(ownerScope,record.id,record.clientRecordId,record.imageUrl) { mutableStateOf(false) }
-                LaunchedEffect(ownerScope,record.id,record.clientRecordId,record.imageUrl,recovery) {
-                    if (recovery == 0) return@LaunchedEffect
-                    recovering = true
-                    fun notice(message: String) =
-                        android.widget.Toast.makeText(context,message,android.widget.Toast.LENGTH_LONG).show()
-                    try {
-                        if (ownerScope.startsWith("guest:") && !record.clientRecordId.isNullOrBlank()) {
-                            notice("正在本机核验这条鱼获的原照")
-                            val screen = context.resources.displayMetrics
-                            val outcome = recoverLocalRealm(context,ownerScope,record,screen.widthPixels,screen.heightPixels)
-                            master = withContext(Dispatchers.IO) {
-                                RealmMaster.restore(context,ownerScope,record.id,record.clientRecordId,record.imageUrl)
-                            }
-                            notice(if (master == null && outcome.startsWith("已")) "存档暂不可用，已保留原照" else outcome)
-                        } else {
-                            master = withContext(Dispatchers.IO) {
-                                RealmMaster.restore(context,ownerScope,record.id,record.clientRecordId,record.imageUrl)
-                            }
-                            if (master == null) notice("缺少可验证的本机鱼境存档，已保留原照")
-                        }
-                    } catch (cancel: kotlinx.coroutines.CancellationException) {
-                        throw cancel
-                    } catch (_: Exception) {
-                        notice("无法核验原照或存档，请检查本机文件和存储空间后重试")
-                    } finally { recovering = false }
-                }
                 LaunchedEffect(ownerScope,record.id,record.clientRecordId,record.imageUrl,attachmentRevision) {
                     mark051("archive:start")
                     if (RealmMaster.enabled) master = withContext(Dispatchers.IO) {
@@ -662,6 +634,18 @@ fun FishRecordDetailScreen(
                 val activeTransition = transitionController?.hasActiveSessionFor(record.id) == true &&
                     transitionController.session?.fallbackFade == false &&
                     transitionController.phase != CatchDetailTransitionPhase.DETAIL_A
+                // Restore only this visible guest record, after normal archive and staged lookup.
+                LaunchedEffect(identity05,attachmentRevision,restored05,content051,activeTransition,bsideReady) {
+                    val digest=content051 ?: return@LaunchedEffect
+                    if (!restored05 || activeTransition || bsideReady || !bsideUrl.isNullOrBlank() ||
+                        !RealmMaster.enabled || !ownerScope.startsWith("guest:") ||
+                        record.clientRecordId.isNullOrBlank()) return@LaunchedEffect
+                    val screen=context.resources.displayMetrics
+                    val repaired=restoreVisibleGuest(context,ownerScope,record,digest,attachmentRevision,
+                        screen.widthPixels,screen.heightPixels)
+                    if(repaired!=null && master==null && repaired.spec.cardHash.isNotBlank())
+                        master=repaired
+                }
                 val tProgress = if (activeTransition) transitionController?.progress ?: 1f else 1f
                 val metaAlpha = if (activeTransition) CatchDetailTransitionTimings.metaReveal(tProgress) else 1f
                 val noteAlpha = if (activeTransition) CatchDetailTransitionTimings.noteReveal(tProgress) else 1f
@@ -1221,9 +1205,6 @@ fun FishRecordDetailScreen(
                                     onToggle = toggleFace.takeIf { heroVisible && bsideReady && !bsideUnavailable &&
                                         (master != null || !bsideUrl.isNullOrBlank()) },
                                     onFull = openViewer,
-                                    onRecover = if (ownerScope.startsWith("guest:") && !record.clientRecordId.isNullOrBlank() &&
-                                        RealmMaster.enabled && master == null && bsideUrl.isNullOrBlank() &&
-                                        !activeTransition && !recovering && !showingBside) ({ recovery++ }) else null,
                                 )
                             }
                         }
@@ -1369,7 +1350,6 @@ internal fun FishRecordDetailTopBar(
     recordId: String,
     editor: RecordEditor?,
     onEdit: () -> Unit,
-    onRecover: (() -> Unit)? = null,
 ) {
     var menu by remember(recordId) { mutableStateOf(false) }
     val bar = if (editor == null) Modifier.semantics { paneTitle = "鱼获详情" } else Modifier
@@ -1423,8 +1403,6 @@ internal fun FishRecordDetailTopBar(
                     }
                     androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
                         shape = RoundedCornerShape(15.dp), modifier = Modifier.width(136.dp).detailBounds("menu")) {
-                        if (onRecover != null) androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("在本机恢复鱼境") }, onClick = { menu = false; onRecover() })
                         if (!showInlineToggle && onToggle != null) androidx.compose.material3.DropdownMenuItem(
                             text = { Text(if (backFace) "原照" else "鱼境") }, onClick = { menu = false; onToggle() })
                         androidx.compose.material3.DropdownMenuItem(

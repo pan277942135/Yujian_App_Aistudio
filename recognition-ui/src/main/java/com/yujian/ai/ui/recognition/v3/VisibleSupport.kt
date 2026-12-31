@@ -116,6 +116,7 @@ internal class MotionInput private constructor(
     val foreign:Boolean, val archiveAllowed:Boolean, private val cleanContour:FloatArray?,
     val rawDirection:SwimEvidence.Decision?, val rawTurn:Float?,
     val isolated:Bitmap, private val forbidden:BitSet, val travel:MotionHeading.Travel?,
+    val pose:PhotoPose,
 ) {
     /** A repair may fill a real gap but never a location removed for isolation. */
     fun permits(image:Bitmap,expired:()->Boolean={false}):Boolean {
@@ -207,6 +208,10 @@ internal class MotionInput private constructor(
             val competitors=if (!decision.owner.blocked) emptyList() else boxes.filter {
                 it.confidence>=.35f && it.box.normalized()!=a
             }.map { it.box.normalized() }
+            val competition=InstanceOwnership.inspect(photo,a,competitors,expired)
+            if(expired()) return null
+            var disputed=0
+            var disallowed=0
             var foreign=false
             val padX=grid.xPitch/photo.width
             val padY=grid.yPitch/photo.height
@@ -220,8 +225,14 @@ internal class MotionInput private constructor(
                 mismatch[i]=pixels[i] ushr 24==255 && BodyRepair.distance(pixels[i],source[i])>3
                 if (mismatch[i]) localFence[i]=true
                 if (competitors.isNotEmpty() && competitors.any { u+padX>=it.x1 && u-padX<=it.x2 && v+padY>=it.y1 && v-padY<=it.y2 }) {
-                    unsafe[i]=true
-                    foreign=true
+                    disputed++
+                    // Only consider pixels supplied by the selected native mask. Existing
+                    // contact, filament and photo-mismatch exclusions always win.
+                    if (competition?.owner(u,v)!=1 || u !in a.x1..a.x2 || v !in a.y1..a.y2) {
+                        unsafe[i]=true
+                        foreign=true
+                        disallowed++
+                    }
                 }
             }
             if (mismatch.any { it }) {
@@ -302,7 +313,18 @@ internal class MotionInput private constructor(
             if (BuildConfig.DEBUG) android.util.Log.d("Natural27",
                 "contactNs=${contacted-started} fenceNs=${inspected-contacted} " +
                 "isolationNs=${isolatedAt-inspected} supportNs=${System.nanoTime()-isolatedAt}")
-            return MotionInput(owner,raw,sha,support,foreign,decision.archiveAllowed,outline,direction,turn,isolated,forbidden,travel)
+            val vote=if(support.independent && !expired())
+                PhotoPose.sample(clean,w,h,expired) else InstancePose.Vote("NO_SUPPORT")
+            val pose=PhotoPose.fuse(direction,turn,travel,vote,dorsal?.conflict==true ||
+                (trunk!=null && dorsal?.turn!=null && turn==null))
+            if(BuildConfig.DEBUG) android.util.Log.d("Realm08",
+                "review=$disputed reject=$disallowed maskRemoved=${forbidden.cardinality()} raw=${direction?.axis} " +
+                    "retry=$travel r1=$vote final=$pose")
+            if(expired()) {
+                if(isolated!==raw) isolated.recycle()
+                return null
+            }
+            return MotionInput(owner,raw,sha,support,foreign,decision.archiveAllowed,outline,direction,turn,isolated,forbidden,travel,pose)
         }
 
         // A coherent strip entering M0 from matching exterior pixels, with a

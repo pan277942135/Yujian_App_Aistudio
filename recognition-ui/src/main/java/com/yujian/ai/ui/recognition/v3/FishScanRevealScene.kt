@@ -376,6 +376,9 @@ fun FishScanRevealScene(
         val attemptScope=this
         launch(Dispatchers.Default) { watch.observe(renderHost) }
         var sceneReadyAtMs = -1L
+        // Discard the prior incarnation before issuing this reveal's delivery token.
+        // A frame can still be published independently of the sealed realm.
+        FishScanResultHandoff.clearAttempt(attemptKey)
         val assetTicket = scanKey?.let(FishScanResultHandoff::register)
         val sceneJob = launch {
             val locked = optionalVisual(attemptKey,"sceneLoad") {
@@ -415,8 +418,6 @@ fun FishScanRevealScene(
             optionalVisual(attemptKey,"relief") { WaterRelief.warm() }
             if (!V131.enabled(attemptKey)) optionalVisual(attemptKey,"spray") { CatchSpray.load(appContext) }
         }
-        // Clear only the previous current frame pointer; keep per-attempt frames alive for in-flight saves.
-        FishScanResultHandoff.clearAttempt(attemptKey)
 
         // T0: the next frame is the first frame where the selected photo is actually submitted.
         var fallback: ProductionRecognitionResult? = null

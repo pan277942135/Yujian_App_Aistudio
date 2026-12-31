@@ -15,23 +15,46 @@ internal class RealmDrift {
 
     fun draw(c: Canvas, image: Bitmap, box: RectF, base: RealmBase, seconds: Float) {
         val u = base.head ?: base.line
-        val span = abs(u.x)*box.width()+abs(u.y)*box.height()
-        if (span < 2f) return
-        val room = minOf(box.left, box.top, c.width-box.right, c.height-box.bottom)
-        val amp = minOf(span*.023f, min(box.width(),box.height())*.09f)
-        val reach=(room-amp).coerceIn(0f,span*.14f)
-        val flow = if (base.head == null) Offset(sin(seconds*.68f), .25f*sin(seconds*1.36f))
-            else u*(1f-exp(-seconds*.65f))
-        val shift=flow*reach
+        val clip=c.clipBounds
+        val width=clip.width().toFloat()
+        val height=clip.height().toFloat()
+        val span=base.visibleSpan*max(box.width(),box.height())
+        if(span<2 || min(width,height)<4) return
+        val intro=pondIntro(seconds.toDouble()).toFloat()
+        val angle=base.turn ?: 0f
+        val dirX=u.x*cos(angle)-u.y*sin(angle)
+        val dirY=u.x*sin(angle)+u.y*cos(angle)
+        val t=max(0f,seconds-POND_APPROACH_SECONDS.toFloat())
+        val known=base.head!=null
+        // Start on the long reach. Keep the first four seconds ahead of the
+        // measured nose, then turn along the oval without reflecting pixels.
+        val phase=(t-2f)*.38f
+        val across=if(known) .17f*sin(phase) else .134f*sin(.54f*t)
+        val depth=if(known) -.07f*cos(phase) else .043f*sin(.81f*t)
+        val heading=if(known) atan2(.07f*sin(phase),.17f*cos(phase)) else 0f
+        val theta=angle*intro+heading*pondEase(0.0,.65,t.toDouble()).toFloat()
+        val target=if(min(box.width(),box.height())/span<.32f) .412f else .376f
+        val goal=min(width*target/span,min(width,height)*.53f/hypot(box.width(),box.height()))
+        val scale=1f+(goal-1f)*intro
+        val margin=.545f*hypot(box.width(),box.height())*goal
+        val band=min(width,max(0f,(height*.5f-margin)/.24f))
+        val cx=box.centerX()+intro*(clip.exactCenterX()-box.centerX()+
+            (if(known) dirX*across-dirY*depth else across)*width)
+        val cy=box.centerY()+intro*(clip.top+height*.46f-box.centerY()+
+            (if(known) dirY*across+dirX*depth else depth)*band)
+        val co=cos(theta)
+        val si=sin(theta)
+        val amp=min(span*.031f,min(box.width(),box.height())*.11f)
         var i=0
         for (y in 0..N) for (x in 0..N) {
-            val px = box.left + box.width()*x/N
-            val py = box.top + box.height()*y/N
-            val position = ((px-box.centerX())*u.x+(py-box.centerY())*u.y)*2f/span
-            val edge = minOf(px,py,c.width-px,c.height-py).coerceAtLeast(0f)
-            val wave = bend(seconds,position,base.head!=null)*min(amp,edge)
-            vertices[i++] = px-u.y*wave+shift.x
-            vertices[i++] = py+u.x*wave+shift.y
+            val px=box.width()*(x.toFloat()/N-.5f)
+            val py=box.height()*(y.toFloat()/N-.5f)
+            val position=((px*u.x+py*u.y)*2f/span).coerceIn(-1f,1f)
+            val wave=bend(seconds,position,known)*amp*intro
+            val dx=px-u.y*wave
+            val dy=py+u.x*wave
+            vertices[i++]=cx+scale*(dx*co-dy*si)
+            vertices[i++]=cy+scale*(dx*si+dy*co)
         }
         c.drawBitmapMesh(image,N,N,vertices,0,null,0,paint)
     }

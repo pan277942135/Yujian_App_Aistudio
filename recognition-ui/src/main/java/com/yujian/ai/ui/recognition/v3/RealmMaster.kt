@@ -45,8 +45,8 @@ class RealmMaster private constructor(
     internal fun prepareBase() {
         val input=motionInput ?: return
         if (options==null || !input.support.independent || !input.matches(spec.owner,raw,spec.maskSha)) return
-        val axis=input.rawDirection?.takeUnless { it.conflict }
-        val base=UnderwaterFinish(input.isolated,shade,null,false,null,axis,input.rawTurn,
+        val axis=input.pose.direction
+        val base=UnderwaterFinish(input.isolated,shade,null,false,null,axis,input.pose.turn,
             workRaw,input.support,input.isolated===raw)
         foundation = Prepared(base,null,null,"STATIC",null,null)
         val (path,why)=prepareSwim(base,0)
@@ -371,17 +371,16 @@ class RealmMaster private constructor(
         return path to if (path!=null) "CURRENT" else "NO_SAFE_CURRENT"
     }
 
-    private val travelHeading get() = visibleHeading ?: motionInput?.travel?.head
+    private val travelHeading get() = visibleHeading ?: motionInput?.pose?.head
 
     private fun prepareSwim(layer: UnderwaterFinish, pad: Int): Pair<Swim?,String> {
         if (reduced) return null to "REDUCED_MOTION"
         val decision=layer.direction
-        val retry=motionInput?.travel.takeIf { options!=null && decision?.axis==null }
-        val heading=decision?.axis ?: retry?.head
+        val heading=decision?.axis
         if (options!=null) {
             if (layer.support?.independent!=true) return null to "UNVERIFIED_PIXELS"
             if (heading==null) return current(layer,decision?.reason ?: "NO_DIRECTION")
-            val turn=layer.turn ?: retry?.turn
+            val turn=layer.turn
             val first=if (turn!=null) Swim.orient(spec.fish,spec.width,ceiling,route,handoffMs,heading,
                 0f,turn,visibleArea,layer.support) { factor,at,why ->
                 V131.note(spec.owner.attempt,"candidate$factor" to "$why@$at")

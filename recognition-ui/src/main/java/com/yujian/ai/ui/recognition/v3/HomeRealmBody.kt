@@ -91,7 +91,10 @@ class HomeRealmBody private constructor(
                 }
             }
             val forward=if(reverse) -1f else 1f
-            val vertical=if(abs(line.y)>.83f) -sign(line.y) else if(line.x<0) -1f else 1f
+            // Project the stored dorsal basis into this crop, independently of cruise yaw.
+            val vertical=proof.turn?.let { angle ->
+                sign(line.x*cos(angle)-line.y*sin(angle)).takeIf { it!=0f }
+            } ?: if(abs(line.y)>.83f) -sign(line.y) else if(line.x<0) -1f else 1f
             val scale=min(1f,(if(small)320f else 720f)/w)
             val texture=Bitmap.createBitmap(ceil(w*scale).toInt(),ceil(h*scale).toInt(),Bitmap.Config.ARGB_8888)
             val start=if(reverse) r else l

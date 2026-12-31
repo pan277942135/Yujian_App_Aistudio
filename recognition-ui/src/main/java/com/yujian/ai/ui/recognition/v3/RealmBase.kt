@@ -16,6 +16,24 @@ internal class RealmBase(
     val line: Offset, val head: Offset?, val turn: Float?, val reason: String,
     private val excluded: BitSet, private val pixels: ByteArray,
 ) {
+    var visibleSpan=1f
+        private set
+
+    private fun measure(image:Bitmap):RealmBase {
+        val axis=head ?: line
+        val grid=FishWorkGrid.choose(image.width,image.height,0f,true) ?: return this
+        val pixels=grid.sample(image)
+        var lo=Float.POSITIVE_INFINITY
+        var hi=-lo
+        for(i in pixels.indices) if(pixels[i] ushr 24>=130) {
+            val x=grid.sourceX(i%grid.width)*axis.x+grid.sourceY(i/grid.width)*axis.y
+            lo=minOf(x,lo)
+            hi=maxOf(x,hi)
+        }
+        if(hi>lo) visibleSpan=(hi-lo)/maxOf(image.width,image.height)
+        return this
+    }
+
     init {
         require(line.unitLength() && (head == null || head.unitLength()))
         require(turn == null || head != null && turn.isFinite())
@@ -26,7 +44,10 @@ internal class RealmBase(
         require(!bitmap.isRecycled && bitmap.width.toFloat() == spec.cut.width &&
             bitmap.height.toFloat() == spec.cut.height && bitmap.hasAlpha())
         val now = inspect(bitmap, excluded)
-        if (original) require(MessageDigest.isEqual(pixels, now)) { "BASE_PIXELS" }
+        if (original) {
+            require(MessageDigest.isEqual(pixels, now)) { "BASE_PIXELS" }
+            measure(bitmap)
+        }
     }
 
     fun layer(image: Bitmap, spec: RealmSpec, enhanced: Boolean): UnderwaterFinish {
@@ -77,10 +98,11 @@ internal class RealmBase(
             require(spec.cardHash.isNotEmpty() && image.width.toFloat() == spec.cut.width &&
                 image.height.toFloat() == spec.cut.height && image.hasAlpha())
             val mask = input.fence()
-            val heading = input.rawDirection?.takeUnless { it.conflict }
-            val axis = heading?.axis
-            return RealmBase(input.support.axis, axis, input.rawTurn?.takeIf { axis != null },
-                heading?.reason ?: "NO_HEADING", mask, inspect(image, mask))
+            // Keep v1 pixels and fence validation. The versioned presentation vote is
+            // covered by the same archive digest, but never changes rawDirection.
+            val pose=input.pose
+            return RealmBase(input.support.axis,pose.head,pose.turn,
+                pose.reason,mask,inspect(image,mask)).measure(image)
         }
 
         private fun inspect(image: Bitmap, excluded: BitSet): ByteArray =

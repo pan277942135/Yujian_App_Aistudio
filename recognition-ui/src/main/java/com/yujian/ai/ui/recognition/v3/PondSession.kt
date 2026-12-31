@@ -180,12 +180,12 @@ fun rememberPond(master:RealmMaster?,identity:Any?,reduced:Boolean):PondSession 
                 else -> e.javaClass.simpleName
             }
             V131.note(master.spec.owner.attempt,"pondPreparation" to reason)
-            Log.i("PondR2","Static fallback $reason")
+            Log.i("PondR2","Lightweight fallback $reason")
         }
         ensureActive()
         if (master.proof != null) Log.i("Realm29", "pond=" + when {
             session.prepared != null -> "TURN"
-            master.proof?.head == null -> "IN_PLACE"
+            master.proof?.head == null -> "CURRENT"
             else -> "LIGHT_MESH"
         })
         session.request.complete()
@@ -228,15 +228,22 @@ fun PondLayer(session:PondSession,stable:Boolean,front:Boolean,enabled:Boolean,h
             session.scene = session.prepared
         }
     }
-    if (back && !session.active && master?.proof!=null && enabled) {
+    if (back && !session.presenting && master?.proof!=null && enabled) {
         val owner = LocalLifecycleOwner.current
         LaunchedEffect(session,owner) {
-            owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                val first = withFrameNanos { it }
-                try {
-                    while (isActive) withFrameNanos { master.fallbackSeconds.floatValue=(it-first)/1e9f }
-                } finally { master.fallbackSeconds.floatValue=0f }
-            }
+            val time=session.time
+            try {
+                owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    try {
+                        while(isActive) withFrameNanos {
+                            if(!session.presenting) {
+                                time.frame(it)
+                                master.fallbackSeconds.floatValue=((time.ms-890)/1000).toFloat()
+                            }
+                        }
+                    } finally { time.pause() }
+                }
+            } finally { master.fallbackSeconds.floatValue=0f }
         }
     }
     val scene=session.scene ?: return
@@ -292,6 +299,7 @@ private fun PondSurface(session:PondSession,scene:PondScene,hero:Rect,root:Rect,
         val reverse=session.reverse
         session.prepared=null
         session.finish()
+        if(reverse==null) session.requested=true
         reverse?.invoke()
     }
     if(!hardware) {
