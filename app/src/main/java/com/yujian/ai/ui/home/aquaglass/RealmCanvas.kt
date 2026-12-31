@@ -158,19 +158,6 @@ internal class RealmCanvas(private val h:Float) {
             layer.alpha=form
             scope.drawLayer(layer)
         }
-        // Only restore the missing title pixels inside the image handoff. The
-        // rest of the title already fades with the form, outside this clip.
-        if (takeImage && form > 0f && layer != null) entry?.title?.let { ink ->
-            val origin = ink.origin ?: return@let
-            c.saved {
-                scale(1 / s, 1 / s)
-                clipRect(source.box.left, source.box.top, source.box.right, source.box.bottom)
-                translate(origin.x, origin.y)
-                val n = saveLayerAlpha(null, (255 * form).roundToInt())
-                scope.drawLayer(ink.layer)
-                restoreToCount(n)
-            }
-        }
         if(t<.45f) entry?.button?.let { b ->
             c.saved {
                 rect.set(b.left/s,b.top/s,b.right/s,b.bottom/s)

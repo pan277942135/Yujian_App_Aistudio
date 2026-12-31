@@ -11,10 +11,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.focus.*
@@ -28,23 +24,6 @@ import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlin.math.*
-
-// Owned by the save flight, not the outgoing destination. Record only the ink,
-// underline and pen, never the fish or the full-width water backdrop.
-class ResultDepartureInk(val layer: GraphicsLayer) {
-    var origin: Offset? = null
-        internal set
-}
-
-val LocalDepartureInk = compositionLocalOf<ResultDepartureInk?> { null }
-
-private fun Modifier.freezeInk(ink: ResultDepartureInk?): Modifier {
-    if (ink == null) return this
-    return onGloballyPositioned { ink.origin = it.positionInRoot() }.drawWithContent {
-        ink.layer.record { this@drawWithContent.drawContent() }
-        drawLayer(ink.layer)
-    }
-}
 
 private val deep = Color(0xff063e45)
 private val rule = deep.copy(.20f)
@@ -73,7 +52,6 @@ fun ImmersiveHeading(window: ImmersiveWindow, species: String, modifier: Modifie
             }
         }
         Row(Modifier.offset(u*20,u*(a.title-a.size/2).toFloat()).height(size)
-            .freezeInk(if (result04 && name != null) LocalDepartureInk.current else null)
             .then(if (change != null) Modifier.clickable(onClickLabel = "修改鱼种", onClick = change) else Modifier),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(span).fillMaxHeight().drawBehind {
