@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "1d39baab9d0548f6b8c9e1f5295554e059bdd019",
-  "checkpoint_updated_at": "2026-12-31T05:43:01Z",
+  "source_sha": "2188322de3dc02cd1af4a383551756e403a6a98c",
+  "checkpoint_updated_at": "2026-12-31T07:13:00Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "1d39baab9d0548f6b8c9e1f5295554e059bdd019",
+    "exact_head": "2188322de3dc02cd1af4a383551756e403a6a98c",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,39 @@
     }
   ],
   "evidence": {
+    "DETAIL_IMMERSIVE_FIX_05.1": {
+      "revision": "2188322de3dc02cd1af4a383551756e403a6a98c",
+      "release": false,
+      "base": "0e187f9825df438dc5013e772156ac55cba623a4",
+      "report": "harness/reports/DETAIL_IMMERSIVE_FIX_05.1/REPORT.md",
+      "rounds": {
+        "R1": {
+          "PASS": 6,
+          "FAIL": 8,
+          "BLOCKED": 14,
+          "NOT_RUN": 0
+        },
+        "R2": {
+          "PASS": 5,
+          "FAIL": 2,
+          "BLOCKED": 17,
+          "NOT_RUN": 4
+        }
+      },
+      "remaining_rounds": 0,
+      "protected": 62,
+      "patch_sha256": "24ca3a974dff34ec1b0ef9c79027b72abd8c5e3fb167ad3e410e31cbfd9fc45b",
+      "local_apk_sha256": "be9702b00243500de1343d1ea751fb69d8f2fa7304eb81f5cdf9a858ddfe0e55",
+      "result": "NOT_PASSED",
+      "inherited": "01–05 retained with outstanding gaps",
+      "ci": "exact checkpoint push tracked separately",
+      "decision": "JOINT_DIAGNOSIS",
+      "stopped": [
+        "D05-DIRECT",
+        "D05-PREP"
+      ],
+      "R2": "independent checks only, no change to stopped ledger"
+    },
     "DETAIL_IMMERSIVE_FIX_05": {
       "revision": "1d39baab9d0548f6b8c9e1f5295554e059bdd019",
       "release": false,
