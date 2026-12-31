@@ -11,8 +11,8 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "b16b39f1b8221180555d18f7ce8366fbdbb4202a",
-  "checkpoint_updated_at": "2026-12-31T13:04:56Z",
+  "source_sha": "f96ae7652236c98cd3506eebd0df126c623fda8f",
+  "checkpoint_updated_at": "2026-12-31T13:20:50Z",
   "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
   "dependencies": [],
   "blockers": [
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "b16b39f1b8221180555d18f7ce8366fbdbb4202a",
+    "exact_head": "f96ae7652236c98cd3506eebd0df126c623fda8f",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,16 @@
     }
   ],
   "evidence": {
+    "MAIN_CLOSURE_09_R001": {
+      "revision": "f96ae7652236c98cd3506eebd0df126c623fda8f",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_09/R001.md",
+      "tested_source": "b16b39f1b8221180555d18f7ce8366fbdbb4202a",
+      "base": "8dd04d65ef5530c1e5286c51e46e29acde3ab9b4",
+      "status": "A0 A1 local APK verified, trusted delivery blocked by seven missing inputs",
+      "contract": "Yujian_Visual_QA@4c6cbd0509cf026faec4baa5d7c8793065a00dea/MAIN_CLOSURE_09",
+      "accepted": false
+    },
     "REALM_SWIM_FIX_08.1": {
       "revision": "b16b39f1b8221180555d18f7ce8366fbdbb4202a",
       "release": false,
