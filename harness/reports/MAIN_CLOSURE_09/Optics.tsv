@@ -1,0 +1,6 @@
+source	sample	key	route	detector_ms	classifier_ms	touch_ms	duration_ms	wait_n	wait_p95	wait_max	breathing_pct	shell_count	frames	drawn_max	transfer	stale	tracker
+R003	grass	A	SWIM/TAIL	395	792	8615	7800	144	242.2	359.9	7.8	324	339	[86, 76, 30]	1	0	REVIEW cyan missing frames
+R003	mandarin	A	SWIM/BBOX	724	236	8004	7800	145	242.7	400.9	7.8	325	340	[86, 75, 30]	1	0	REVIEW cyan insufficient coverage
+R008	mandarin	C	SWIM/BBOX	595	553	9870	7800	162	300.3	422.7	7.8	341	356	[86, 75, 30]	1	0	REVIEW cyan insufficient coverage
+R011	grass	A	SWIM/TAIL	532	665	7338	7800	132	249.4	459.8	7.8	311	326	[86, 76, 30]	1	0	REVIEW cyan missing frames
+R013	photo2	C	SWIM/TAIL	582	528	7776	7800	139	231.7	383.6	7.8	320	335	[86, 76, 30]	1	0	REVIEW cyan insufficient coverage
