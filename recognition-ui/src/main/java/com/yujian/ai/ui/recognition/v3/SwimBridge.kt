@@ -94,7 +94,10 @@ internal class SwimSheet(private val rig:SwimRig) {
         color=0xffc8fffa.toInt()
         style=Paint.Style.STROKE
     }
+    var lastDrawn:PondFrame?=null
+        private set
     fun draw(canvas:Canvas,f:PondFrame) {
+        lastDrawn=f
         canvas.drawVertices(Canvas.VertexMode.TRIANGLES,xy.size,xy,0,uv,0,null,0,
             body.indices,0,96*48*6,paint)
         // The same hit times and centers as the GL drop pass, also when GL never starts.
@@ -110,9 +113,27 @@ internal class SwimSheet(private val rig:SwimRig) {
     }
 }
 
-internal fun firstLatchMatches(current:PondFrame,buffer:PondFrame):Boolean {
+// Estimate the display horizon in *active pose time*. Never add wall time from a
+// paused window. Only the hidden first buffer may target a future patrol sample.
+internal class FirstDisplay {
+    private var latency=0.0
+    fun observe(seconds:Double) {
+        if(seconds>0.0) latency=seconds.coerceAtMost(.378)
+    }
+    fun lead(f:PondFrame):Double {
+        if(f.t<POND_APPROACH_SECONDS || f.home!=null || f.call!=null ||
+            (f.d!=0.0 && f.d!=1.0) || latency<=.126) return 0.0
+        return latency
+    }
+}
+
+internal fun firstLatchMatches(current:PondFrame,buffer:PondFrame,lastDrawn:PondFrame?=null):Boolean {
+    if(lastDrawn!=null && lastDrawn.key==buffer.key && lastDrawn.viewport==buffer.viewport &&
+        lastDrawn.t>buffer.t) return false
+    if(current.key!=buffer.key || current.viewport!=buffer.viewport ||
+        current.call!=buffer.call || current.t<buffer.t) return false
     if(current.home!=buffer.home || current.id<buffer.id) return false
-    if(current.id==buffer.id) return true
+    if(current.id==buffer.id) return current.t==buffer.t && current.d==buffer.d
     return buffer.t>=POND_APPROACH_SECONDS && current.t-buffer.t in 0.0..0.126 &&
         abs(current.d-buffer.d)<.002
 }
@@ -123,6 +144,11 @@ internal object SwimTrace {
     fun event(f:PondFrame,epoch:Long,event:String,stamp:Long=0L) {
         if(!BuildConfig.DEBUG) return
         android.util.Log.d("Swim081","$event ${f.key} ${f.viewport} $epoch ${f.id} $stamp ${System.nanoTime()}")
+    }
+    fun handoff(f:PondFrame,now:PondFrame?,epoch:Long,reason:String) {
+        if(!BuildConfig.DEBUG) return
+        android.util.Log.d("Swim081","$reason ${f.key} ${f.viewport} $epoch ${f.id} "+
+            "${f.sampledAt} ${f.t} ${now?.t} ${now?.id} ${System.nanoTime()}")
     }
     fun pose(page:SwimPage,f:PondFrame,b:PondBody,q:SwimProjection?) {
         if(!BuildConfig.DEBUG) return

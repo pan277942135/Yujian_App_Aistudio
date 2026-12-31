@@ -5,6 +5,32 @@ import org.junit.Test
 import kotlin.math.*
 
 class Swim081Test {
+    @Test fun earlyTextureCrossesOnceWithoutReplayingThePreviousSheet() {
+        val pose=PondPose(1.0,1.0,1.0,.0,.0,.0,.0,.0,.0,.0,.0,.0)
+        val a=PondFrame(PondStart(.0,.0,1.0),5L,12L,3,pose,1.0,1.0,.0,null,.0,
+            null,420f,760f,720,1303)
+        val estimate=FirstDisplay()
+        assertEquals(.0,estimate.lead(a),.0)
+        estimate.observe(.24267)
+        val target=a.copy(t=a.t+estimate.lead(a))
+        assertEquals(1.24267,target.t,.000001)
+        assertFalse(firstLatchMatches(a,target))
+        val previous=a.copy(id=13,t=1.126)
+        val now=a.copy(id=14,t=1.252)
+        assertTrue(firstLatchMatches(now,target,previous))
+        assertFalse(firstLatchMatches(now,target,now))
+        assertFalse(firstLatchMatches(now.copy(t=target.t+.127),target))
+        assertFalse(firstLatchMatches(now.copy(viewport=4),target))
+        assertFalse(firstLatchMatches(now.copy(key=6),target))
+        assertFalse(firstLatchMatches(now.copy(home=.0),target))
+        assertFalse(firstLatchMatches(now.copy(d=.003),target))
+        assertFalse(firstLatchMatches(now.copy(call=PondCall(1.1,.0,.0)),target))
+        for(f in listOf(a.copy(t=.8),a.copy(d=.4),a.copy(home=.0),
+            a.copy(call=PondCall(.5,.0,.0)))) assertEquals(.0,estimate.lead(f),.0)
+        estimate.observe(.083)
+        assertEquals(.0,estimate.lead(a),.0)
+    }
+
     @Test fun aConfirmedProfileSurvivesAmbiguousMasks() {
         assertFalse(swimSlender("mandarin_fish",true))
         assertTrue(swimSlender("grass_carp",false))

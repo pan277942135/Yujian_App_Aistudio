@@ -8,9 +8,12 @@ import android.os.HandlerThread
 import android.view.TextureView
 
 internal class PondView(context:Context,private val scene:PondScene,
+                        private val current:()->PondFrame?,
                         private val ready:(PondView,PondFrame,Long)->Unit,
                         private val failed:(PondView)->Unit):
     TextureView(context), TextureView.SurfaceTextureListener {
+    private val displayTime=FirstDisplay()
+    private var observedTicket=0L
     private var pump:Pump?=null
     private var waiting:PondFrame?=null
     private var ticket=0L
@@ -29,6 +32,17 @@ internal class PondView(context:Context,private val scene:PondScene,
         val f=waiting ?: return
         val stamp=p.surface.timestamp
         if(stamp!=ticket) return
+        val now=current()
+        if(acceptedAt==null && now!=null && now.key==f.key && now.viewport==f.viewport) {
+            if(observedTicket!=ticket) {
+                observedTicket=ticket
+                displayTime.observe(now.t-f.sampledAt)
+                SwimTrace.handoff(f,now,p.epoch,"arrival")
+            }
+            // An early buffer stays invisible. Keep animating the sheet until the
+            // same driver crosses this sample. Never wait through a reversal.
+            if(f.t>now.t && now.home==null && now.call==f.call && now.d==f.d) return
+        }
         updateObserved=false
         waiting=null
         SwimTrace.event(f,p.epoch,"texture",stamp)
@@ -46,7 +60,7 @@ internal class PondView(context:Context,private val scene:PondScene,
         surfaceTextureListener=this
     }
     // Never replace an unacknowledged texture. EGL preparation runs before the first request.
-    fun offer(frame:PondFrame,light:SwimProjection?) {
+    fun offer(frame:PondFrame,light:SwimProjection?,forecast:(Double)->Pair<PondFrame,SwimProjection>) {
         val p=pump ?: return
         if(expired) return
         if(waiting!=null || !p.initialized) {
@@ -60,11 +74,14 @@ internal class PondView(context:Context,private val scene:PondScene,
         }
         started=frame.t
         updateObserved=false
-        waiting=frame
+        val lead=if(light!=null) displayTime.lead(frame) else 0.0
+        val prediction=if(lead>0.0) forecast(lead) else null
+        val target=prediction?.first ?: frame
+        waiting=target
         ticket=System.nanoTime()
-        projection=light
-        SwimTrace.event(frame,p.epoch,"submit",ticket)
-        p.offer(frame,ticket,acceptedAt?.let { pondEase(0.0,.42,frame.t-it) } ?: 0.0)
+        projection=prediction?.second ?: light
+        SwimTrace.event(target,p.epoch,"submit",ticket)
+        p.offer(target,ticket,acceptedAt?.let { pondEase(0.0,.42,frame.t-it) } ?: 0.0)
     }
     override fun onSurfaceTextureAvailable(surface:SurfaceTexture,w:Int,h:Int) {
         updateObserved=false

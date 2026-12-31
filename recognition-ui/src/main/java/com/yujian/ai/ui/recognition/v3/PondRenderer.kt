@@ -10,6 +10,7 @@ internal data class PondFrame(
     val start:PondStart, val key:Long, val id:Long, val viewport:Int, val pose:PondPose, val blend:Double,
     val t:Double, val d:Double, val home:Double?, val flash:Double,
     val call:PondCall?, val height:Float, val limit:Float, val widthPx:Int, val heightPx:Int,
+    val sampledAt:Double=t,
 )
 
 private fun buffer(count:Int)=ByteBuffer.allocateDirect(count*4).order(ByteOrder.nativeOrder()).asFloatBuffer()

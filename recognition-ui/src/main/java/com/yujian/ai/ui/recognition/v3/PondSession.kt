@@ -310,6 +310,7 @@ private fun PondSurface(session:PondSession,hero:Rect,root:Rect,enabled:Boolean,
         }?.toRealmPlan(master.spec) ?: master.spec.immersed(w,hero.height),w)
     }
     val driver=remember { SwimDriver(session.page,master.spec.scene) }
+    val previewSpine=remember { PondSpine() }
     val drawing=remember { mutableStateOf<PondFrame?>(null) }
     val visibleLayer by remember(revision,rig) { derivedStateOf { rig!=null && drawing.value?.viewport==revision } }
     SideEffect {
@@ -347,8 +348,15 @@ private fun PondSurface(session:PondSession,hero:Rect,root:Rect,enabled:Boolean,
                             h.roundToInt(),session.call,session.reach)
                         val projection=sheet.update(frame)
                         drawing.value=frame
+                        // Re-evaluate an already latched early ticket before drawing a newer sheet.
+                        if(!ready) view?.latch()
                         SwimTrace.pose(session.page,frame,rig.body,projection)
-                        view?.offer(frame,if(ready) null else projection)
+                        view?.offer(frame,if(ready) null else projection) { lead ->
+                            val target=driver.next(key,revision,rig,start,time,viewport,frame.widthPx,
+                                frame.heightPx,frame.call,session.reach,lead)
+                            previewSpine.update(target.pose,target.blend)
+                            target to SwimProjection.capture(previewSpine,target,rig.body)
+                        }
                     }
                     hint=pondHint(time.ms,session.call!=null,session.expanded,session.closing)
                     if(time.returnMs==900.0 && session.closing) {
@@ -364,10 +372,17 @@ private fun PondSurface(session:PondSession,hero:Rect,root:Rect,enabled:Boolean,
     val bounds=position.requiredSize(with(density){w.toDp()},with(density){h.toDp()})
     if(scene!=null && hardware) key(revision) {
         AndroidView(factory={ ctx ->
-            PondView(ctx,scene,{ src,f,epoch ->
+            PondView(ctx,scene,{ drawing.value },{ src,f,epoch ->
                 val now=drawing.value
-                if(src===view && f.key==key && f.viewport==now?.viewport &&
-                    (ready || firstLatchMatches(now,f)) && session.requested) {
+                val valid=src===view && f.key==key && f.viewport==now?.viewport && session.requested
+                val matches=now!=null && firstLatchMatches(now,f,sheet?.lastDrawn)
+                if(!ready) SwimTrace.handoff(f,now,epoch,when {
+                    !valid || now==null -> "invalid_owner"
+                    now.home!=f.home || now.call!=f.call || abs(now.d-f.d)>=.002 -> "route_changed"
+                    matches -> "matched"
+                    else -> "outside_window"
+                })
+                if(valid && (ready || matches)) {
                     src.accepted(f)
                     ready=true
                     SwimTrace.event(f,epoch,"accepted")
