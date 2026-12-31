@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.yujian.ai.ui.recognition.v3.*
+import com.yujian.ai.ui.recognition.v3.RealmMotion
 import com.yujian.ai.ui.recognition.v3.RealmMotion.sm
 import kotlin.math.*
 
