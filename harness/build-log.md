@@ -1217,3 +1217,7 @@ QA R1 only, 2026-12-28 owner decision. Basic software admission for Main. Owner 
 ## 2026-12-29 · FLOW_R2 VISUAL V01 · CI 候选
 
 源码 `d80e2e1228d651faa54aad36db851bdf452fff00`，基线 `042f94f4cb2038864d13362de939ab161d8c3d05`。按用户在 V01 交接后追加的 Main 推送及触发 APK CI 指令，提交 DEV5 第三轮与视觉增量，共 32 个文件。JVM 1639 项通过，Lint Debug 0 错误、102 警告，Release Kotlin 编译、Debug 及 AndroidTest 组装通过。状态 NOT_READY。未完成 Main 专项接线、59 项设备验证及真实服务回读。原 5 项 P0 与 1 项 P1 仍待复验，未更改累计台账或使用新轮次。保留前序待验项。
+
+## 2026-12-31 · MAIN_CLOSURE_09 R001
+
+[R001](reports/MAIN_CLOSURE_09/R001.md) — A0 A1 local APK verified, trusted delivery blocked by seven missing inputs
