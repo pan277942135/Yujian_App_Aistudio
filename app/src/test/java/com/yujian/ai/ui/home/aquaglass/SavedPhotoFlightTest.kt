@@ -5,6 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SavedPhotoFlightTest {
+    @Test fun poppedMemoryPageNeedsRetainedPixelsOtherwiseUseTheMeasuredPhoto() {
+        assertFalse(SaveMotion.canHoldSource(0f, true, true, false))
+        assertTrue(SaveMotion.canHoldSource(0f, true, true, true))
+        assertTrue(SaveMotion.canHoldSource(0f, true, false, false))
+        assertFalse(SaveMotion.canHoldSource(0f, false, true, true))
+        assertFalse(SaveMotion.canHoldSource(.01f, true, true, true))
+    }
+
     @Test fun directDetailKeepsTheFeatherWhenItsOwnWaterIsVisible() {
         val viewport = androidx.compose.ui.geometry.Size(720f, 1600f)
         val box = Rect(0f, 0f, 720f, 959f)

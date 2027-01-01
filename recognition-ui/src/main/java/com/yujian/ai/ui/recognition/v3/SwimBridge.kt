@@ -164,6 +164,22 @@ class PondDeparture internal constructor(
     internal val head: Offset, internal val tail: Offset, internal val center: Offset,
     internal val phase: Float, internal val width: Int,
 ) {
+    data class HoldRegion(val x:Float,val y:Float,val radius:Float)
+
+    fun holdRegion(left:Float,top:Float):HoldRegion {
+        val midpoint=(head+tail)*.5f
+        val reach=max((head-midpoint).getDistance(),(center-midpoint).getDistance())
+        return HoldRegion(left+midpoint.x,top+midpoint.y,max(1f,reach*1.84f))
+    }
+
+    // Station 43 is the real trunk, not the midpoint of a straightened fish.
+    // Fit a quadratic through the three submitted joints, in viewport pixels.
+    internal fun station(u: Float): Offset {
+        val trunk = 43f / 96f
+        val sag = center - (head + (tail-head)*trunk)
+        return head + (tail-head)*u + sag*(u*(1f-u)/(trunk*(1f-trunk)))
+    }
+
     fun join(target: HomePose, left: Float, top: Float, scale: Float): HomePose {
         val dx = (tail.x - head.x) / scale
         val dy = (tail.y - head.y) / scale

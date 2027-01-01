@@ -165,6 +165,10 @@ data class SaveDestinationKey(val token:String,val owner:String,val record:Strin
 }
 
 internal object SaveMotion {
+    // A navigation layer may still be attached while its children are already gone.
+    fun canHoldSource(progress: Float, recorded: Boolean, fromMemory: Boolean, retained: Boolean) =
+        progress == 0f && recorded && (!fromMemory || retained)
+
     const val NORMAL_DURATION_MS = 320f
     const val GUEST_FIRST_CATCH_HOME_DURATION_MS = 490f
 
@@ -264,6 +268,9 @@ class SavedPhotoFlight(
     internal var entry: RealmEntry? = null
     var source: PhotoEndpoint = source
         private set
+
+    internal var fromMemory = false
+    internal var memoryFrame: ImageBitmap? = null
 
     internal fun recordSource() {
         if (!departing) {
@@ -419,7 +426,11 @@ fun Modifier.freezeDeparture(flight: SavedPhotoFlight?, layer: GraphicsLayer): M
 @Composable
 fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
     val entry=flight.entry
-    DisposableEffect(flight) { onDispose { entry?.stop(); flight.cancelVisual() } }
+    DisposableEffect(flight) { onDispose {
+        flight.memoryFrame = null
+        entry?.stop()
+        flight.cancelVisual()
+    } }
     if(entry!=null && !entry.stopped) {
         RealmDeparture(flight,entry,layer)
         return
@@ -430,10 +441,16 @@ fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
         val source = flight.source
         val target = flight.target ?: source
         if (p >= 1f && flight.targetDrawn.isCompleted) return@Canvas
-        if (p == 0f && flight.sourceReady.isCompleted) {
+        val held = flight.memoryFrame?.takeIf {
+            it.width == size.width.roundToInt() && it.height == size.height.roundToInt()
+        }
+        // On a failed readback, let the normal photo path below paint the source.
+        if (SaveMotion.canHoldSource(p, flight.sourceReady.isCompleted, flight.fromMemory, held != null)) {
             // Retain the complete composited source for the first frame, including its matte.
-            layer.alpha = 1f
-            drawLayer(layer)
+            if (held != null) drawImage(held) else {
+                layer.alpha = 1f
+                drawLayer(layer)
+            }
             if (flight.target != null && size.width > 0f && size.height > 0f) flight.paintedOverlay(0f)
             return@Canvas
         }
@@ -455,8 +472,10 @@ fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
             )
             val shape = Path().apply { addRoundRect(RoundRect(box, CornerRadius(source.top))) }
             drawContext.canvas.withSaveLayer(Rect(Offset.Zero, size), Paint()) {
-                layer.alpha = alpha
-                drawLayer(layer)
+                if (held != null) drawImage(held, alpha = alpha) else {
+                    layer.alpha = alpha
+                    drawLayer(layer)
+                }
                 drawPath(shape, mask, blendMode = BlendMode.DstOut)
             }
         }

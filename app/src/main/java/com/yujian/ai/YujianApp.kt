@@ -2396,9 +2396,22 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                         val measured = detailBox
                         if (direct != null && measured != null && !direct.bitmap.isRecycled && flight == null) {
                             val back = SavedPhotoFlight(direct.key.copy(token=UUID.randomUUID().toString(),home=true),measured,direct.bitmap,false)
+                            back.fromMemory = true
                             flight = back
                             scope.launch {
-                                withTimeoutOrNull(600) { back.sourceReady.await() }
+                                // The popped NavHost can discard children of a recorded layer.
+                                // Retain pixels before disposal, only for this record and trip.
+                                back.memoryFrame = withTimeoutOrNull(600) {
+                                    back.sourceReady.await()
+                                    if (flight !== back) return@withTimeoutOrNull null
+                                    try {
+                                        frozenLayer.toImageBitmap()
+                                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                                        throw cancel
+                                    } catch (_: Exception) {
+                                        null
+                                    }
+                                }
                                 if (flight === back) {
                                     back.departing = true
                                     nav.popBackStack()

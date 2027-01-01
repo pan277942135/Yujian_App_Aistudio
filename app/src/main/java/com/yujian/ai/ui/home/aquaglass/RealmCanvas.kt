@@ -199,18 +199,48 @@ internal class RealmCanvas(private val h:Float) {
         }
         if(layer!=null && form>0f) c.saved {
             scale(1/s,1/s)
-            if(takeImage) {
-                @Suppress("DEPRECATION")
-                clipRect(source.box.left,source.box.top,source.box.right,source.box.bottom,Region.Op.DIFFERENCE)
+            // A hard cut through the water sheet leaves a straight edge under the
+            // heading. Keep the old scene outside the subject until it has dissolved.
+            val edge = source.box.bottom
+            val blend = 76f*s
+            val fade = if (back) sm(.04f,.36f,t) else 0f
+            if (fade > 0f) {
+                // The form owns only the area below the hero after the handover.
+                // Isolate DST_IN from the live water behind it.
+                val lower = saveLayer(0f,edge,393f*s,h*s,null)
+                clipRect(0f,edge,393f*s,h*s)
+                layer.alpha=form
+                scope.drawLayer(layer)
+                dissolve.shader=LinearGradient(0f,edge,0f,edge+blend,
+                    Color.argb(((1-fade)*255).toInt(),0,0,0),Color.BLACK,Shader.TileMode.CLAMP)
+                drawRect(0f,edge,393f*s,edge+blend,dissolve)
+                restoreToCount(lower)
+            } else {
+                layer.alpha=form
+                scope.drawLayer(layer)
             }
-            layer.alpha=form
-            scope.drawLayer(layer)
-            if (back && !takeImage && flight != null) entry?.hero?.draw(this, flight)
+            if (back && !takeImage && flight != null) {
+                val frame = entry?.hero
+                val pose = entry?.departure
+                if (fade>0f && pose!=null && frame!=null) {
+                    val box=source.box
+                    val upper=saveLayer(box.left,box.top,box.right,box.bottom,null)
+                    frame.draw(this,flight)
+                    // Fade only the surrounding sky/water. The fish stays opaque right
+                    // up to the first frame owned by the incoming mesh.
+                    val focus=pose.holdRegion(box.left,box.top)
+                    dissolve.shader=RadialGradient(focus.x,focus.y,focus.radius,
+                        intArrayOf(Color.BLACK,Color.BLACK,Color.argb(((1-fade)*255).toInt(),0,0,0)),
+                        floatArrayOf(0f,.72f,1f),Shader.TileMode.CLAMP)
+                    drawRect(box.left,box.top,box.right,box.bottom,dissolve)
+                    restoreToCount(upper)
+                } else frame?.draw(this,flight)
+            }
         }
         if (takeImage) entry?.hero = null
         // Preserve just the actual reverse-face heading above the cut. The lower
         // half is already present in the fading form. Never replay the source fish.
-        if(takeImage && form>0f && entry!=null && layer!=null && entry.record.id==page.record.id &&
+        if(back && t>.04f && form>0f && entry!=null && layer!=null && entry.record.id==page.record.id &&
             flight?.key?.record==page.record.id) {
             entry.heading?.let { ink ->
                 val position=ink.origin ?: return@let
@@ -218,7 +248,7 @@ internal class RealmCanvas(private val h:Float) {
                     scale(1/s,1/s)
                     clipRect(source.box.left,source.box.top,source.box.right,source.box.bottom)
                     translate(position.x,position.y)
-                    ink.layer.alpha=form
+                    ink.layer.alpha=form*sm(.04f,.36f,t)
                     scope.drawLayer(ink.layer)
                 }
             }
@@ -252,7 +282,8 @@ internal class RealmCanvas(private val h:Float) {
         if(alpha>0){
             rect.set(image.left/s,image.top/s,image.right/s,image.bottom/s)
             fish.pose(pose,if (back) null else rect,if (back) 0f else RealmMotion.photoFocus(t),
-                if(back || t>.81f) -1f else sm(.18f,.81f,t),keepVisible=t>=4.7f,kind=page.style,world=world.now)
+                if(back || t>.81f) -1f else sm(.18f,.81f,t),keepVisible=t>=4.7f,kind=page.style,world=world.now,
+                departure=origin,leftPx=source.box.left,topPx=source.box.top,unitPx=s)
             water.swim(c,fish,pose,alpha,t,t in 1.29f..4.75f)
         }
         if(com.yujian.ai.BuildConfig.DEBUG) {

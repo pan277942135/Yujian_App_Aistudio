@@ -6,6 +6,18 @@ import org.junit.Test
 import kotlin.math.*
 
 class Swim081Test {
+    @Test fun submittedTrunkIsPreservedEvenWhenItBendsOutsideTheChord() {
+        for (sign in listOf(-1,1)) {
+            val head=Offset(360f+sign*137f,309f)
+            val tail=Offset(360f-sign*137f,351f)
+            val mid=Offset(360f+sign*26f,301f)
+            val submitted=PondDeparture(head,tail,mid,1f,720)
+            assertEquals(head,submitted.station(0f))
+            assertEquals(tail,submitted.station(1f))
+            assertTrue((submitted.station(43f/96f)-mid).getDistance()<.001f)
+        }
+    }
+
     @Test fun disputedHeadingDriftsWithTheAxisWithoutAHorizontalTow() {
         for (i in 0..15) {
             val angle = i * PI/8

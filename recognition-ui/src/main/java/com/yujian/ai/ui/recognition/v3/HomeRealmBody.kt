@@ -265,7 +265,8 @@ class HomeRealmBody private constructor(
     }
     /** Evaluate once, draw multiple depth passes without re-solving the pose. */
     fun pose(base:HomePose,photo:RectF?,progress:Float,shine:Float=-1f,keepVisible:Boolean=false,
-             kind:SwimStyle=SwimStyle.Grass,sun:Float=0f,world:Float=base.t) {
+             kind:SwimStyle=SwimStyle.Grass,sun:Float=0f,world:Float=base.t,
+             departure:PondDeparture?=null, leftPx:Float=0f, topPx:Float=0f, unitPx:Float=1f) {
         style=kind
         focus=sm(.035f,.81f,progress)
         val turn=1-sm(0f,.47f,progress)
@@ -300,11 +301,21 @@ class HomeRealmBody private constructor(
             rowFin[j]=sin(p.phase*.6f-2*v)
         }
         val spot=.45f+.21f*sin(world*1.7f)
+        val hold = if (departure == null) 0f else 1f-sm(.36f,.94f,p.t+4.8f)
         tail.set(x+cs*ends[2]-sn*ends[3],y+sn*ends[2]+cs*ends[3])
         for(i in 0..N) {
             val side=sm(-.32f,.32f,spine[i*6+4])*2-1
             val u=i.toFloat()/N
             column.solve(p,u,side,style,focus)
+            var shiftX=0f
+            var shiftY=0f
+            if (hold>0f && departure!=null) {
+                val goal=departure.station(u)
+                project(i,mid[i],p,side,ends,0,sin(p.phase*.6f-2*mid[i]))
+                shiftX=hold*((goal.x+leftPx)/unitPx-(x+cs*ends[0]-sn*ends[1]))
+                shiftY=hold*((goal.y+topPx)/unitPx-(y+sn*ends[0]+cs*ends[1]))
+                if(i==N) tail.set(x+cs*ends[0]-sn*ends[1]+shiftX,y+sn*ends[0]+cs*ends[1]+shiftY)
+            }
             val glint=max(0f,1-abs(shine-u)*6)
             val beam=max(0f,1-abs(spot-u)*6)*.21f
             for(j in 0..M) {
@@ -313,8 +324,8 @@ class HomeRealmBody private constructor(
                 val k=n*2
                 project(i,v,p,side,mesh,k,rowFin[j])
                 val a=mesh[k];val b=mesh[k+1]
-                mesh[k]=x+cs*a-sn*b
-                mesh[k+1]=y+sn*a+cs*b
+                mesh[k]=x+cs*a-sn*b+shiftX
+                mesh[k+1]=y+sn*a+cs*b+shiftY
                 if(abs(v-mid[i])<=radius[i]+.02f) {
                     top=min(top,mesh[k+1]);bottom=max(bottom,mesh[k+1])
                     left=min(left,mesh[k]);right=max(right,mesh[k])

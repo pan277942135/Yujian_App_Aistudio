@@ -57,6 +57,9 @@ internal class PondView(context:Context,private val scene:PondScene,
     init {
         isOpaque=false
         isClickable=false
+        // The texture owns pixels only. Actions and labels belong to Compose siblings.
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        isFocusable = false
         surfaceTextureListener=this
     }
     // Never replace an unacknowledged texture. EGL preparation runs before the first request.

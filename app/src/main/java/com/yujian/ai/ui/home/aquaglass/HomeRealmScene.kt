@@ -359,7 +359,17 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                 group -> pending=hit.id to hit.version
             }
         }
-        val planes=pages.mapValues { (_,a)->key(a,h){ remember(a,h){ a?.let{ RealmPhotoPlane(it,h) } } } }
+        val planes=pages.mapValues { (_,a) ->
+            if (a?.image == null) null else {
+                val r = a.record
+                key(owner, r.id, r.clientRecordId, r.imageUrl, h) {
+                    // An attachment revision upgrades B only. Preserve the first A
+                    // rectangle for this photo, without retaining its old draw lease.
+                    val frozen = remember { android.graphics.RectF(RealmPhotoPlane(a,h).image) }
+                    remember(a) { RealmPhotoPlane(a,h).apply { image.set(frozen) } }
+                }
+            }
+        }
         val plane=planes[index]
         val ack=remember(page,entry){ CompletableDeferred<Unit>() }
         val endpoint=remember(plane,s){ plane?.endpoint(s) }
@@ -676,8 +686,8 @@ private fun FullPhoto(preview:android.graphics.Bitmap,url:String?,token:String,c
 private fun RealmPicker(owner:String,records:List<RemoteCatch>,resolve:(String?)->String?,token:String,
                         close:()->Unit,pick:(String)->Unit) {
     val context=LocalContext.current
-    val rows=remember { mutableStateListOf<RemoteCatch>() }
-    var loaded by remember { mutableStateOf(false) }
+    val rows=remember(owner,records,token) { mutableStateListOf<RemoteCatch>() }
+    var loaded by remember(owner,records,token) { mutableStateOf(false) }
     LaunchedEffect(owner,records,token) {
         loaded=false
         rows.clear()
@@ -699,14 +709,30 @@ private fun RealmPicker(owner:String,records:List<RemoteCatch>,resolve:(String?)
         }
         loaded=true
     }
-    ModalBottomSheet(onDismissRequest=close,containerColor=Color(0xf207444b)){
+    // Size the first sheet anchor from the verified rows. Letting the dialog
+    // settle on an empty list can strand the last row behind gesture navigation.
+    if (!loaded) {
+        BackHandler(onBack = close)
+        Box(
+            Modifier.fillMaxSize().background(Color(0x66000000))
+                .clickable(onClickLabel = "取消", onClick = close),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
+        }
+        return
+    }
+    ModalBottomSheet(
+        onDismissRequest=close,containerColor=Color(0xf207444b),
+        sheetState=androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded=true),
+    ){
         LazyColumn(
             modifier=Modifier.fillMaxWidth().heightIn(max=420.dp).navigationBarsPadding(),
             contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp),
         ) {
             item {
                 Box(Modifier.fillMaxWidth().padding(bottom=12.dp)) {
-                    Label(if(loaded && rows.isEmpty()) "暂无可游鱼获" else "我的鱼境",23,true)
+                    Label(if(rows.isEmpty()) "暂无可游鱼获" else "我的鱼境",23,true)
                 }
             }
             items(rows,key={it.id}) { r->
