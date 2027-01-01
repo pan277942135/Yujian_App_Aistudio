@@ -11,9 +11,9 @@
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "29168963f30c7e83af66c03e4a2c2f5c918e4023",
-  "checkpoint_updated_at": "2027-01-01T04:05:03Z",
-  "next_action": "Preserve existing stops. R037 reproduce fish asset eligibility on F1/F2, verify capture, return and recovery. No release.",
+  "source_sha": "f7c5b2af5b9b63892558a49b5354bc9d75ab4985",
+  "checkpoint_updated_at": "2027-01-01T04:47:36Z",
+  "next_action": "Preserve existing stops. R038 优先修复实测保存突放、混合卡片错帧与结果两套样式，处理弱头向横漂，保留已验证鱼体。补齐未覆盖反例、真机及 F5，不扩功能。",
   "dependencies": [],
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "29168963f30c7e83af66c03e4a2c2f5c918e4023",
+    "exact_head": "f7c5b2af5b9b63892558a49b5354bc9d75ab4985",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,19 @@
     }
   ],
   "evidence": {
+    "AISTUDIO_MAIN_CLOSURE_10_R037_checkpoint": {
+      "revision": "f7c5b2af5b9b63892558a49b5354bc9d75ab4985",
+      "release": false,
+      "report": "harness/reports/AISTUDIO_MAIN_CLOSURE_10/R037.md",
+      "tested_source": "dcf57ef1e26cc96823846d3f39961cc457842795",
+      "base": "29168963f30c7e83af66c03e4a2c2f5c918e4023",
+      "status": "修复 CI 准入来源、超时交接与同版鱼体选择",
+      "failure": "R036 的状态引用失配已复现。真实揭晓在旧路径期限之后卡住，修改后 64.073 秒、62.965 秒两次跨期限交接成功。保存突放、结果样式分叉仍失败。",
+      "next_action": "R038 优先修复实测保存突放、混合卡片错帧与结果两套样式，处理弱头向横漂，保留已验证鱼体。补齐未覆盖反例、真机及 F5，不扩功能。",
+      "accepted": false,
+      "apk_sha256": "d588d3464bf43da3fa56f8fc24b99cdc32fb75b972fdc9fb675103357d59ea22",
+      "contract": "Yujian_Visual_QA@bad733044d8862abc79ae898149fa8d1c25fda6e/AISTUDIO_MAIN_CLOSURE_10_1"
+    },
     "AISTUDIO_MAIN_CLOSURE_10_R037_G0": {
       "revision": "29168963f30c7e83af66c03e4a2c2f5c918e4023",
       "release": false,
