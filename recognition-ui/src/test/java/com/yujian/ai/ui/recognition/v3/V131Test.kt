@@ -121,7 +121,13 @@ class V131Test {
         try {
             assertNull(take())
             val before=handoff.publicationEpoch
-            handoff.publish(frame)
+            val owner = ScanOwner("session", attempt, "image", "sha", 3L)
+            val stale = handoff.register(owner)
+            val current = handoff.register(owner)
+            handoff.publish(frame, owner, stale, null)
+            assertEquals(before, handoff.publicationEpoch)
+            assertNull(take())
+            handoff.publish(frame, owner, current, null)
             assertTrue(handoff.publicationEpoch>before)
             assertNull(take("wrong"))
             assertSame(frame,take())
