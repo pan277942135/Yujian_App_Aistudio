@@ -95,4 +95,19 @@ class InstancePoseTest {
             }
         }
     }
+
+    @Test fun dorsalRebinKeepsHeadOnlySafeWhenSkinAndBackDisagree() {
+        val headOnly=InstancePose.Vote("R1",0.0,-1.0,side=0,skin=0,fan=-1)
+        assertTrue(headOnly.known)
+        assertNull(headOnly.turn)
+        val fused=PhotoPose.fuse(null,null,null,headOnly,false)
+        assertNotNull(fused.head)
+        assertNull(fused.turn)
+        val rebinned=InstancePose.Vote("REBIN_DORSAL",0.0,-1.0,side=1,skin=-1,fan=-1)
+        val resolved=PhotoPose.fuse(null,null,null,rebinned,false)
+        assertNotNull(resolved.head)
+        assertEquals(PI/2,requireNotNull(resolved.turn).toDouble(),1e-4)
+        val backConflict=InstancePose.Vote("BACK_CONFLICT",0.0,-1.0,side=0,skin=1,fan=-1)
+        assertNull(PhotoPose.fuse(null,null,null,backConflict,false).turn)
+    }
 }

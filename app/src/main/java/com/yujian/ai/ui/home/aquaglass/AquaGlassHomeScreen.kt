@@ -136,14 +136,14 @@ internal fun AquaGlassHomeContent(
     androidx.compose.runtime.LaunchedEffect(saving, ownerScope) {
         saving?.observe("home", "owner=${saving.key.owner == ownerScope} scoped=${':' in ownerScope}")
     }
-    val created=saving?.takeIf { it.key.owner==ownerScope }?.entry?.record
+    val created=saving?.takeIf { it.key.owner==ownerScope }?.let { it.entry?.record ?: it.record }
     val stream=remember(created,recentCatches) {
         if(created!=null && recentCatches.none { it.id==created.id }) listOf(created)+recentCatches else recentCatches
     }
     if(stream.isNotEmpty()) {
         val anchor=transitionController?.homeAnchor
         val coverage=resolveAchievementCoverage(isLoggedIn,isResolving,stream.size,statistics)
-        val focus=remember(ownerScope,stream,coverage,initialSelectedCatchId,anchor?.request) {
+        val focus=remember(ownerScope,stream,coverage,initialSelectedCatchId,anchor?.request,anchor?.pendingId,saving?.key?.token) {
             created?.id ?: initialSelectedCatchId ?: anchor?.resolve(stream.map { it.id },coverage==AchievementCoverage.FULL_VERIFIED)
         }
         val records=remember(stream,coverage,statistics,focus) {

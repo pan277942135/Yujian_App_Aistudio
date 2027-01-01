@@ -1375,7 +1375,12 @@ fun FishScanRevealScene(
             if (handoffAssets != null || noContour) {
                 val detached=(wave?.onPhoto==false || wave?.master?.proof!=null) && wave?.master?.canArchive==true &&
                     (realm?.back!=null || !V131.enabled(attemptKey))
-                if (detached) wave?.master?.enterResult()
+                if (detached) {
+                    wave?.master?.enterResult()
+                    wave?.master?.takeIf { it.proof!=null && it.canArchive }?.let {
+                        FishScanResultHandoff.offer(assetTicket,it)
+                    }
+                }
                 val fish=wave?.master?.raw?.asImageBitmap()?.takeIf { detached }
                 if (BuildConfig.DEBUG) Log.d("B1", "standalone=${wave?.onPhoto==false} archive=${wave?.master?.canArchive} reviewed=${wave?.master?.motionInput?.archiveAllowed} scene=${realm?.back!=null}")
                 val finalPlan = latestTargetPlan ?: PhotoDisplayPlanner.solve(

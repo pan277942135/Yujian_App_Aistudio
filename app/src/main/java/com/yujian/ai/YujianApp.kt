@@ -3118,7 +3118,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                             },
                             onBack = { startCapture(preserveSession = true) },
                             onRetry = { replaceCapture() },
-                            saving = catchSaving,
+                            saving = catchSaving || navigatingFromResult,
                             saveError = catchSaveError,
                         saveUnknown = uncertainRecord != null,
                             saveRequiresLogin = catchSaveRequiresLogin,
@@ -3524,6 +3524,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                             resolvedPlan?.let { PhotoEndpoint.fromPlan(bounds, bounds.width * 24 / 364, it) }
                                                         }
                                                     },
+                                                    record = createdRecord,
                                                 ).also {
                                                     it.mark("PHOTO_COMMIT_CONFIRMED", committedAt)
                                                     if (home) {
@@ -3533,6 +3534,8 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                     }
                                                 }
                                             }
+                                            catchDetailTransition.homeAnchor.save(saveAttemptId, createdRecord.id)
+                                            pendingSavedAttemptId = saveAttemptId
                                             flight = trip
                                             if (trip != null) {
                                                 trip.observe("awaitSource", "already=${trip.sourceReady.isCompleted}")
@@ -3562,7 +3565,10 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                     }
                                                 }
                                                 if(entry!=null && (!trip.sourceReady.isCompleted || entry.prepared?.playable!=true ||
-                                                        isReduceMotion || faceState.busy)) entry.stop()
+                                                        isReduceMotion || faceState.busy)) {
+                                                    entry.stop()
+                                                    trip.entry = null
+                                                }
                                                 trip.observe("afterSource", "got=${trip.sourceReady.isCompleted}")
                                                 if (!stillCurrent() || flight !== trip) {
                                                     trip.cancelVisual()
@@ -3571,8 +3577,6 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                 }
                                                 trip.departing = true
                                             }
-                                            catchDetailTransition.homeAnchor.save(saveAttemptId, createdRecord.id)
-                                            pendingSavedAttemptId = saveAttemptId
                                             if (destination == RecognitionSaveDestination.MEMORY) {
                                                 nav.navigate(savedDetailRoute(Uri.encode(createdRecord.id))) {
                                                     popUpTo("home") { inclusive = false }

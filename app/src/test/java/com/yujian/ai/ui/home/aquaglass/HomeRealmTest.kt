@@ -56,4 +56,113 @@ class HomeRealmTest {
         assertNotEquals(first,identity("one",r,"photo",null,2))
         assertNotEquals(first,identity("one",r.copy(clientRecordId="new"),"photo",null,1))
     }
+
+    @Test fun consecutiveSecondSaveOverridesStaleRestoredCard(){
+        // T1-2: B-side save F2 with same minute must override stale restored F1 and open fish realm.
+        val afterB=resolvePendingHomeSelection(
+            ids=listOf("F2","F1"),
+            savedId="F1",
+            savedPreferBack=true,
+            appliedSaveToken="save-1",
+            appliedReturnToken=null,
+            tripToken="save-2",
+            tripRecordId="F2",
+            tripHasPlayableEntry=true,
+            anchorRequest="save-2",
+            anchorPendingId="F2",
+            returningToken=null,
+            returningRecordId=null,
+            focusId="F2",
+        )
+        assertEquals("F2",afterB.id)
+        assertFalse(afterB.preferBack)
+        assertEquals("save-2",afterB.consumedSaveToken)
+
+        // T2-2: A-side save F4 with older capturedAt must override stale restored F3 and show A-side.
+        val afterA=resolvePendingHomeSelection(
+            ids=listOf("F3","F4"),
+            savedId="F3",
+            savedPreferBack=false,
+            appliedSaveToken="save-3",
+            appliedReturnToken=null,
+            tripToken="save-4",
+            tripRecordId="F4",
+            tripHasPlayableEntry=false,
+            anchorRequest="save-4",
+            anchorPendingId="F4",
+            returningToken=null,
+            returningRecordId=null,
+            focusId="F4",
+        )
+        assertEquals("F4",afterA.id)
+        assertTrue(afterA.preferBack)
+        assertEquals("save-4",afterA.consumedSaveToken)
+
+        // Once consumed, manual swipe to F1 must not snap back to F2.
+        val afterSwipe=resolvePendingHomeSelection(
+            ids=listOf("F2","F1"),
+            savedId="F1",
+            savedPreferBack=false,
+            appliedSaveToken="save-2",
+            appliedReturnToken=null,
+            tripToken="save-2",
+            tripRecordId="F2",
+            tripHasPlayableEntry=true,
+            anchorRequest="save-2",
+            anchorPendingId="F2",
+            returningToken=null,
+            returningRecordId=null,
+            focusId="F2",
+        )
+        assertEquals("F1",afterSwipe.id)
+        assertEquals("save-2",afterSwipe.consumedSaveToken)
+    }
+
+    @Test fun pendingSaveWaitsForRecordListAndDetailReturnSelectsASide(){
+        val waiting=resolvePendingHomeSelection(
+            ids=listOf("F1"),
+            savedId="F1",
+            savedPreferBack=false,
+            appliedSaveToken="save-1",
+            appliedReturnToken=null,
+            tripToken="save-2",
+            tripRecordId="F2",
+            tripHasPlayableEntry=true,
+            anchorRequest="save-2",
+            anchorPendingId="F2",
+            returningToken=null,
+            returningRecordId=null,
+            focusId="F1",
+        )
+        assertEquals("F1",waiting.id)
+        assertEquals("save-1",waiting.consumedSaveToken)
+
+        val returned=resolvePendingHomeSelection(
+            ids=listOf("F2","F1"),
+            savedId="F2",
+            savedPreferBack=false,
+            appliedSaveToken="save-2",
+            appliedReturnToken=null,
+            tripToken="save-2",
+            tripRecordId="F2",
+            tripHasPlayableEntry=true,
+            anchorRequest="save-2",
+            anchorPendingId="F2",
+            returningToken="ret-1",
+            returningRecordId="F1",
+            focusId="F2",
+        )
+        assertEquals("F1",returned.id)
+        assertTrue(returned.preferBack)
+        assertEquals("ret-1",returned.consumedReturnToken)
+
+        val anchor=HomeAnchor()
+        assertNull(anchor.pendingId)
+        anchor.save("tok","F2")
+        assertEquals("F2",anchor.pendingId)
+        assertEquals("F2",anchor.resolve(listOf("F2","F1"),true))
+        assertEquals("F2",anchor.pendingId)
+        assertTrue(anchor.publish(anchor.begin(),listOf("F2","F1"),"F2",false))
+        assertNull(anchor.pendingId)
+    }
 }

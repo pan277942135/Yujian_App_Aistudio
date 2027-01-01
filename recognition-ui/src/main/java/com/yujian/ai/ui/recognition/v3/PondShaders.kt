@@ -56,7 +56,7 @@ attribute vec4 shape;attribute vec3 bone;attribute vec3 angles;
      if(pass.x>1.5) {
        xy.y=pass.y-(xy.y-stroke.w)*.245;
        xy.x+=3.4*sin(t*3.+floor(xy.y*.65)*1.6);
-     } else if(pass.x>.5) xy+=vec2(6.,16.+16.*k);
+     } else if(pass.x>.5) xy+=vec2(4.,10.+10.*k);
      gl_Position=vec4(xy.x/210.-1.,1.-2.*xy.y/screen.z,-dep,1.);
      N=normalize(up*q+right*(sign(r)*sqrt(max(0.,1.-q*q)))+axial*(smoothstep(.54,.9,u)*.36-.85*(1.-smoothstep(.01,.14,u))));
      pos=vec3(xy,dep);
@@ -77,7 +77,7 @@ precision mediump float; uniform vec4 screen; uniform vec2 pass;uniform sampler2
      if(pass.x>.5) {
        float alpha=c.a*k;
        if(pass.x>1.5)alpha*=.22*(1.-.62*clock.y)*(.68+.32*sin(3.1*pos.y));
-       else {alpha*=.28-.16*clock.y;c.rgb=aqua*.41;}
+       else {alpha*=.19-.11*clock.y;c.rgb=aqua*.52;}
        gl_FragColor=vec4(c.rgb*alpha,alpha);
        return;
      }

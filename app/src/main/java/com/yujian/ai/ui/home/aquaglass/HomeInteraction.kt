@@ -10,6 +10,7 @@ internal class HomeAnchor {
     private var settled: String? = null
     private var neighbours = emptyList<String>()
     private var pending: String? = null
+    val pendingId: String? get() = pending
     var request by mutableStateOf<String?>(null)
         private set
     private var generation = 0L

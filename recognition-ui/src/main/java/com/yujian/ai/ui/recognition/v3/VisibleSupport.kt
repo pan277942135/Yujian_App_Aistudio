@@ -261,15 +261,37 @@ internal class MotionInput private constructor(
             }
             // The original remains available to the result/archive owner.
             val isolated=when {
-                forbidden.isEmpty -> raw
-                !grid.scaled -> Bitmap.createBitmap(clean,w,h,Bitmap.Config.ARGB_8888)
+                forbidden.isEmpty -> {
+                    var dirty=false
+                    val row=IntArray(raw.width)
+                    for(y in 0 until raw.height) {
+                        if(y%32==0 && expired()) return null
+                        raw.getPixels(row,0,row.size,0,y,row.size,1)
+                        for(color in row) if(color!=0 && color ushr 24==0) { dirty=true; break }
+                        if(dirty) break
+                    }
+                    if(!dirty) raw else {
+                        val out=Bitmap.createBitmap(raw.width,raw.height,Bitmap.Config.ARGB_8888)
+                        for(y in 0 until raw.height) {
+                            if(y%32==0 && expired()) { out.recycle(); return null }
+                            raw.getPixels(row,0,row.size,0,y,row.size,1)
+                            for(x in row.indices) if(row[x] ushr 24==0) row[x]=0
+                            out.setPixels(row,0,row.size,0,y,row.size,1)
+                        }
+                        out
+                    }
+                }
+                !grid.scaled -> {
+                    for(i in clean.indices) if(clean[i] ushr 24==0) clean[i]=0
+                    Bitmap.createBitmap(clean,w,h,Bitmap.Config.ARGB_8888)
+                }
                 else -> {
                     val out=Bitmap.createBitmap(raw.width,raw.height,Bitmap.Config.ARGB_8888)
                     val row=IntArray(raw.width)
                     for(y in 0 until raw.height) {
                         if(y%32==0 && expired()) { out.recycle(); return null }
                         raw.getPixels(row,0,row.size,0,y,row.size,1)
-                        for(x in row.indices) if(forbidden[y*row.size+x]) row[x]=0
+                        for(x in row.indices) if(forbidden[y*row.size+x] || row[x] ushr 24==0) row[x]=0
                         out.setPixels(row,0,row.size,0,y,row.size,1)
                     }
                     out

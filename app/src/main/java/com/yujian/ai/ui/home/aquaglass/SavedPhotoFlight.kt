@@ -259,6 +259,7 @@ class SavedPhotoFlight(
     val transaction: FlowR2VisualSave? = null,
     val onVisual: ((FlowR2VisualFlightEvent) -> Unit)? = null,
     private val sourceAtDraw: (() -> PhotoEndpoint?)? = null,
+    val record: com.yujian.ai.catches.RemoteCatch? = null,
 ) {
     internal var entry: RealmEntry? = null
     var source: PhotoEndpoint = source
@@ -401,9 +402,10 @@ val LocalSaveFlight = staticCompositionLocalOf<SavedPhotoFlight?> { null }
 
 fun Modifier.freezeDeparture(flight: SavedPhotoFlight?, layer: GraphicsLayer): Modifier {
     if (flight == null) return this
-    if (flight.departing && flight.entry!=null) return this
+    if (flight.departing && flight.entry != null && flight.entry?.stopped != true) return this
     if (flight.departing) return graphicsLayer {
-        alpha = SaveMotion.pageOpacity(flight.progress.value, flight.key.home)
+        alpha = if (!flight.sourceReady.isCompleted && flight.progress.value == 0f) 1f
+        else SaveMotion.pageOpacity(flight.progress.value, flight.key.home)
     }
     return drawWithContent {
         layer.alpha = 1f
@@ -418,7 +420,7 @@ fun Modifier.freezeDeparture(flight: SavedPhotoFlight?, layer: GraphicsLayer): M
 fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
     val entry=flight.entry
     DisposableEffect(flight) { onDispose { entry?.stop(); flight.cancelVisual() } }
-    if(entry!=null) {
+    if(entry!=null && !entry.stopped) {
         RealmDeparture(flight,entry,layer)
         return
     }

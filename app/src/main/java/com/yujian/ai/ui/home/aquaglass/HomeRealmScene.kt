@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -39,6 +40,65 @@ import kotlin.math.*
 @OptIn(ExperimentalCoroutinesApi::class)
 private val decoder=Dispatchers.IO.limitedParallelism(2)
 
+internal data class PendingHomeSelection(
+    val id: String?,
+    val preferBack: Boolean,
+    val consumedSaveToken: String?,
+    val consumedReturnToken: String?,
+)
+
+/**
+ * Pure selection resolver invoked synchronously on composition so NavHost backstack restoration
+ * (which restores rememberSaveable state while ignoring changed inputs) cannot stick on an older
+ * catch after a consecutive save or detail return.
+ */
+internal fun resolvePendingHomeSelection(
+    ids: List<String>,
+    savedId: String?,
+    savedPreferBack: Boolean,
+    appliedSaveToken: String?,
+    appliedReturnToken: String?,
+    tripToken: String?,
+    tripRecordId: String?,
+    tripHasPlayableEntry: Boolean,
+    anchorRequest: String?,
+    anchorPendingId: String?,
+    returningToken: String?,
+    returningRecordId: String?,
+    focusId: String?,
+): PendingHomeSelection {
+    if (tripToken != null && tripRecordId != null && tripToken != appliedSaveToken && tripRecordId in ids) {
+        return PendingHomeSelection(
+            id = tripRecordId,
+            preferBack = !tripHasPlayableEntry,
+            consumedSaveToken = tripToken,
+            consumedReturnToken = appliedReturnToken,
+        )
+    }
+    if (anchorRequest != null && anchorPendingId != null && anchorRequest != appliedSaveToken && anchorPendingId in ids) {
+        return PendingHomeSelection(
+            id = anchorPendingId,
+            preferBack = savedPreferBack,
+            consumedSaveToken = anchorRequest,
+            consumedReturnToken = appliedReturnToken,
+        )
+    }
+    if (returningToken != null && returningRecordId != null && returningToken != appliedReturnToken && returningRecordId in ids) {
+        return PendingHomeSelection(
+            id = returningRecordId,
+            preferBack = true,
+            consumedSaveToken = appliedSaveToken,
+            consumedReturnToken = returningToken,
+        )
+    }
+    return PendingHomeSelection(
+        id = savedId ?: focusId,
+        preferBack = savedPreferBack,
+        consumedSaveToken = appliedSaveToken,
+        consumedReturnToken = appliedReturnToken,
+    )
+}
+
 @Composable
 private fun visiblePage(owner:String,r:RemoteCatch,url:String?,token:String,trip:SavedPhotoFlight?,retry:Int,
                         controller:CatchDetailTransitionController?):RealmPage? {
@@ -47,8 +107,8 @@ private fun visiblePage(owner:String,r:RemoteCatch,url:String?,token:String,trip
         RealmArchive.attachmentRevision(owner,r.id,r.clientRecordId)
     }.collectAsState()
     val arrival=trip?.takeIf { it.key.owner==owner && it.key.record==r.id && it.key.version==r.imageUrl }
-    var page by remember(revision,retry) { mutableStateOf(arrival?.entry?.prepared) }
-    LaunchedEffect(revision,retry,arrival?.key) {
+    var page by remember(owner,r.id,r.imageUrl,revision,retry) { mutableStateOf(arrival?.entry?.prepared) }
+    LaunchedEffect(owner,r.id,r.imageUrl,revision,retry,arrival?.key) {
         // A late flight must paint its own committed pixels. Keep the old frame on screen
         // while decoding and retain the accepted page when the ticket is withdrawn.
         if(page==null || arrival!=null && page?.image!==arrival.bitmap) {
@@ -68,7 +128,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     identify:()->Unit,species:()->Unit,catches:()->Unit,days:()->Unit,modifier:Modifier,
     avatar:@Composable ()->Unit,notice:@Composable ()->Unit) {
     val trip=LocalSaveFlight.current?.takeIf { it.key.owner==owner && it.key.home }
-    val entry=trip?.entry
+    val entry=trip?.entry?.takeUnless { it.stopped }
     val ids=remember(records){records.map { it.id }}
     val context=LocalContext.current
     var group by rememberSaveable(owner){ mutableStateOf(true) }
@@ -76,9 +136,36 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     val session=remember(owner,records,token){ Any() }
     val anchor=controller?.homeAnchor
     val returning=controller?.session?.takeIf { controller.phase==CatchDetailTransitionPhase.RETURN }
-    var id by rememberSaveable(owner,anchor?.request){ mutableStateOf(trip?.key?.record ?: returning?.recordId ?: focusId) }
+    var id by rememberSaveable(owner){ mutableStateOf(trip?.key?.record ?: returning?.recordId ?: focusId) }
+    var appliedSaveToken by rememberSaveable(owner){ mutableStateOf<String?>(null) }
+    var appliedReturnToken by rememberSaveable(owner){ mutableStateOf<String?>(null) }
     var previous by remember(owner){ mutableIntStateOf(0) }
-    val index=RealmPaging.index(ids,id,previous)
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    var preferBack by rememberSaveable(owner){ mutableStateOf(returning!=null || trip!=null && entry==null) }
+    val resolved=resolvePendingHomeSelection(
+        ids=ids,
+        savedId=id,
+        savedPreferBack=preferBack,
+        appliedSaveToken=appliedSaveToken,
+        appliedReturnToken=appliedReturnToken,
+        tripToken=trip?.key?.token,
+        tripRecordId=trip?.key?.record,
+        tripHasPlayableEntry=entry!=null,
+        anchorRequest=anchor?.request,
+        anchorPendingId=anchor?.pendingId,
+        returningToken=returning?.token,
+        returningRecordId=returning?.recordId,
+        focusId=focusId,
+    )
+    SideEffect {
+        if(id!=resolved.id && resolved.id!=null) id=resolved.id
+        if(preferBack!=resolved.preferBack) preferBack=resolved.preferBack
+        if(appliedSaveToken!=resolved.consumedSaveToken) appliedSaveToken=resolved.consumedSaveToken
+        if(appliedReturnToken!=resolved.consumedReturnToken) appliedReturnToken=resolved.consumedReturnToken
+    }
+    val effectiveId=resolved.id
+    val effectivePreferBack=resolved.preferBack
+    val index=RealmPaging.index(ids,effectiveId,previous)
     val record=records[index]
     val count=ids.size
     val current=record.id
@@ -86,8 +173,6 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     var review by remember(session,current){ mutableStateOf<Any?>(null) }
     var replayTime by remember(review){ mutableFloatStateOf(0f) }
     var replayStart by remember(review){ mutableLongStateOf(0L) }
-    val lifecycle=LocalLifecycleOwner.current.lifecycle
-    var preferBack by rememberSaveable(owner,anchor?.request){ mutableStateOf(returning!=null || trip!=null && entry==null) }
     var forced by remember(session,current,record.imageUrl){ mutableStateOf(false) }
     var mode by remember(session,current){ mutableStateOf(RealmMode.Idle) }
     var dx by remember(session,current){ mutableFloatStateOf(0f) }
@@ -108,11 +193,11 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     }
     val page=pages[index]
     val companions=rememberSchool(context,owner,records,page.takeUnless { receiving },pages,resolve,token)
-    val back=preferBack || forced || page?.playable==false
+    val back=effectivePreferBack || forced || page?.playable==false
     val arriving=entry!=null && !entry.stopped && entry.record.id==current &&
         entry.record.imageUrl==record.imageUrl && entry.record.clientRecordId==record.clientRecordId
     val interactive=LocalResultLanding.current.interactive && !arriving && review==null
-    val ticket=remember(current,ids,anchor?.request){anchor?.begin()}
+    val ticket=remember(current,ids,anchor?.request,trip?.key?.token){anchor?.begin()}
     LaunchedEffect(current,ticket,page) {
         previous=index
         if(page?.playable==false) forced=true
@@ -305,7 +390,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         fun chrome()=sm(3.57f,4.34f,launchTime())
         fun info()=if(loading) 0f else sm(3.92f,4.7f,launchTime())
         val visible=if(abs(dx)>196.5f && other!=null) other.page else page
-        val showBack=if(visible!==page) preferBack || visible?.playable!=true else p>=.46f
+        val showBack=if(visible!==page) effectivePreferBack || visible?.playable!=true else p>=.46f
         val show=if(visible===page) record else visible?.record ?: record
         val shownLake=if(visible===page) world.held?.lake ?: visible?.lake else visible?.lake
         val darkInk=!showBack && shownLake==Lake.Valley
@@ -357,7 +442,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                     }
                 } else {
                     val t=world.age
-                    engine.draw(c,plane,p,other,preferBack || other?.page?.playable!=true,dir,abs(dx)/393)
+                    engine.draw(c,plane,p,other,effectivePreferBack || other?.page?.playable!=true,dir,abs(dx)/393)
                     if(com.yujian.ai.BuildConfig.DEBUG && mode==RealmMode.Flip)
                         Log.d("HomeR21","flip $p $t")
                     if(mode==RealmMode.Idle) {
@@ -371,8 +456,12 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                 }
             }
         }
+        val fallbackPhoto=trip?.takeIf { it.key.record==current && it.key.version==record.imageUrl && !it.bitmap.isRecycled }?.bitmap
+        if(loading && fallbackPhoto!=null) {
+            Image(fallbackPhoto.asImageBitmap(),null,Modifier.fillMaxSize().graphicsLayer { alpha=0.88f },contentScale=ContentScale.Crop)
+        }
         if(page!=null && page.image==null) TextButton(onClick={retry++},Modifier.align(Alignment.Center)) {Text("暂无照片 · 重试",color=Color.White)}
-        if(loading) CircularProgressIndicator(Modifier.align(Alignment.Center).size(26.dp),color=Color.White,strokeWidth=2.dp)
+        if(loading && fallbackPhoto==null) CircularProgressIndicator(Modifier.align(Alignment.Center).size(26.dp),color=Color.White,strokeWidth=2.dp)
         val enabled=interactive && mode==RealmMode.Idle
         val slideAlpha=1-.85f*(1-abs(1-abs(dx)/196.5f))
         val flipAlpha=1-sm(.14f,.45f,p)+sm(.48f,.84f,p)
@@ -530,7 +619,8 @@ private fun RealmPicker(owner:String,records:List<RemoteCatch>,resolve:(String?)
     val context=LocalContext.current
     val rows=remember { mutableStateListOf<RemoteCatch>() }
     var loaded by remember { mutableStateOf(false) }
-    LaunchedEffect(records) {
+    LaunchedEffect(owner,records,token) {
+        loaded=false
         rows.clear()
         for(r in records) {
             val url=resolve(r.imageUrl)
@@ -551,10 +641,21 @@ private fun RealmPicker(owner:String,records:List<RemoteCatch>,resolve:(String?)
         loaded=true
     }
     ModalBottomSheet(onDismissRequest=close,containerColor=Color(0xf207444b)){
-        LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(.6f)) {
-            item { Label(if(loaded && rows.isEmpty()) "暂无可游鱼获" else "我的鱼境",23,true) }
+        LazyColumn(
+            modifier=Modifier.fillMaxWidth().heightIn(max=420.dp).navigationBarsPadding(),
+            contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp),
+        ) {
+            item {
+                Box(Modifier.fillMaxWidth().padding(bottom=12.dp)) {
+                    Label(if(loaded && rows.isEmpty()) "暂无可游鱼获" else "我的鱼境",23,true)
+                }
+            }
             items(rows,key={it.id}) { r->
-                Row(Modifier.fillMaxWidth().clickable{ pick(r.id) }.padding(18.dp)){
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min=52.dp).clip(RoundedCornerShape(12.dp))
+                        .clickable{ pick(r.id) }.padding(horizontal=12.dp,vertical=12.dp),
+                    verticalAlignment=Alignment.CenterVertically,
+                ){
                     Label(r.speciesName+"    "+formatHomeCardTimestamp(r.capturedAt,r.createdAt),16)
                 }
             }

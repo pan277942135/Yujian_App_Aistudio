@@ -190,6 +190,7 @@ class RealmMaster private constructor(
         proof = optionalVisual(spec.owner.attempt,"baseSeal") {
             try { RealmBase.seal(input,spec) }
             catch (e: IllegalArgumentException) {
+                V131.note(spec.owner.attempt,"sealReject" to (e.message ?: e.javaClass.simpleName))
                 if (BuildConfig.DEBUG) Log.w("Realm29","seal rejected ${e.message}")
                 null
             }
@@ -378,16 +379,25 @@ class RealmMaster private constructor(
         val heading=decision?.axis
         if (options!=null) {
             if (layer.support?.independent!=true) return null to "UNVERIFIED_PIXELS"
-            if (heading==null) return current(layer,decision?.reason ?: "NO_DIRECTION")
+            if (heading==null) {
+                V131.note(spec.owner.attempt,"poseHeading" to "NONE","poseReason" to (decision?.reason ?: "NO_DIRECTION"),
+                    "poseTurn" to (layer.turn?.toString() ?: "NULL"))
+                return current(layer,decision?.reason ?: "NO_DIRECTION")
+            }
             val turn=layer.turn
             val first=if (turn!=null) Swim.orient(spec.fish,spec.width,ceiling,route,handoffMs,heading,
                 0f,turn,visibleArea,layer.support) { factor,at,why ->
                 V131.note(spec.owner.attempt,"candidate$factor" to "$why@$at")
             } else null to "NO_DORSAL_VOTE"
             if (first.first!=null) return first
-            V131.note(spec.owner.attempt,"turnReject" to first.second)
-            Swim.straight(spec.fish,spec.width,ceiling,handoffMs,heading,visibleArea,layer.support)?.let { return it to "STRAIGHT" }
-            V131.note(spec.owner.attempt,"forwardReject" to "NO_SAFE_TRAVEL")
+            V131.note(spec.owner.attempt,"poseHeading" to "${heading.x},${heading.y}",
+                "poseReason" to (decision.reason),"poseTurn" to (turn?.toString() ?: "NULL"),
+                "turnReject" to first.second)
+            Swim.straight(spec.fish,spec.width,ceiling,handoffMs,heading,visibleArea,layer.support)?.let {
+                V131.note(spec.owner.attempt,"poseRoute" to "STRAIGHT")
+                return it to "STRAIGHT"
+            }
+            V131.note(spec.owner.attempt,"forwardReject" to "NO_SAFE_TRAVEL","poseRoute" to "CURRENT")
             return current(layer,"NO_SAFE_TRAVEL")
         }
         if (!layer.complete) return null to "BODY_UNSAFE"

@@ -185,6 +185,17 @@ internal object InstancePose {
             return Vote(if(iris*skin<0) "BACK_CONFLICT" else "R1",c*h,s*h,-h*up,e,t,skin,fan)
         }
         val first=assess(80)
+        if(first.reason=="R1" && first.known && first.side==0) {
+            val votes=listOf(60,96,112).map(::assess)
+            if(votes.any{it.conflict || it.reason=="CANCEL"}) return first
+            val sameHead=votes.filter { it.known && it.hx*first.hx+it.hy*first.hy>.9 }
+            val full=sameHead.filter { it.side!=0 && it.skin!=0 }
+            return if(sameHead.size>=2 && full.size>=2 &&
+                full.all { it.side==full.first().side } &&
+                sameHead.all { it.side==0 || it.side==full.first().side })
+                full.first().copy(reason="REBIN_DORSAL")
+            else first
+        }
         if(first.reason!="TIE" && first.reason!="EYE_ONLY") return first
         val votes=listOf(60,96,112).map(::assess)
         if(votes.any{it.conflict || it.reason=="CANCEL"}) return first
