@@ -6,14 +6,14 @@
   "branch": "main",
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "base_branch": "main",
-  "base_sha": "9aa7715d362cbc6b226737165c4c18bc01361104",
+  "base_sha": "315c55904bd6c4277aa503781afad31a4c2b4b42",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "692e065eb4199c7bc9abb933f48efdf020ed2bf9",
-  "checkpoint_updated_at": "2027-01-01T05:22:39Z",
-  "next_action": "Preserve existing stops. 优先修复记忆区快退的源画面保全，实测首帧与快速回退。在 R039 固定同一照片可见期的原照矩形，修正选择器初始高度及 B 面水线和接管边界，复核相同实屏反例和双 CI。保留 F4 自动识别失败，不改分类器或置信阈值。F5 原件、CMS-AL20、最终受信安装及外部依赖另列。",
+  "source_sha": "35860f3c402c0bb4a6e909ad718d3ec9660f5e63",
+  "checkpoint_updated_at": "2027-01-01T05:56:44Z",
+  "next_action": "Preserve existing stops. 保留三轮诊断，优先联合复核草鱼入场约 1.033 秒的侧转投影及鳜鱼标题裁切。下一假设为脊柱转向角穿越侧转点时深度不足，避免继续微调宽度。F4 需授权原件和真值；需 F5 原件和 CMS-AL20 再按同一受信包完成未签收项。",
   "dependencies": [],
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "692e065eb4199c7bc9abb933f48efdf020ed2bf9",
+    "exact_head": "35860f3c402c0bb4a6e909ad718d3ec9660f5e63",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,19 @@
     }
   ],
   "evidence": {
+    "AISTUDIO_MAIN_CLOSURE_10_R039_checkpoint": {
+      "revision": "35860f3c402c0bb4a6e909ad718d3ec9660f5e63",
+      "release": false,
+      "report": "harness/reports/AISTUDIO_MAIN_CLOSURE_10/R039.md",
+      "tested_source": "5a0c39f1cb26063551fae155f819e29265380d9c",
+      "base": "315c55904bd6c4277aa503781afad31a4c2b4b42",
+      "status": "保留记忆区退场实帧、稳定附件到达时的取景和名单，并修补鱼境衔接",
+      "failure": "记忆区空底、恢复后二次变框和抽屉压栏在模拟器未复现。B 保存转向压窄与短暂标题裁切仍在。低置信草地照仍需手选，读屏语义与完整真机验收缺证。",
+      "next_action": "保留三轮诊断，优先联合复核草鱼入场约 1.033 秒的侧转投影及鳜鱼标题裁切。下一假设为脊柱转向角穿越侧转点时深度不足，避免继续微调宽度。F4 需授权原件和真值；需 F5 原件和 CMS-AL20 再按同一受信包完成未签收项。",
+      "accepted": false,
+      "apk_sha256": "ae33c8a2ef787b78c5a8929569294b80625b853d6b9a282c1200591b47a9676f",
+      "contract": "Yujian_Visual_QA@bad733044d8862abc79ae898149fa8d1c25fda6e/AISTUDIO_MAIN_CLOSURE_10_1"
+    },
     "AISTUDIO_MAIN_CLOSURE_10_R038_checkpoint": {
       "revision": "692e065eb4199c7bc9abb933f48efdf020ed2bf9",
       "release": false,
