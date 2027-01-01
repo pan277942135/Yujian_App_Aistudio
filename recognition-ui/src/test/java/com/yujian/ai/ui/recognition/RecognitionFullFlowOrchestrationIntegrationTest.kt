@@ -1047,6 +1047,34 @@ class RecognitionFullFlowOrchestrationIntegrationTest {
     }
 
     @Test
+    fun sealedV3SurvivesLegacyDeadlineWithoutCreatingAPath() {
+        for (elapsed in listOf(59_999L, 60_000L, 69_713L)) {
+            val h = TestHarness()
+            h.startSessionAndCommitPhotoFirstFrame()
+            val result = h.productionResult(confidence = .94f)
+            h.store.recordClassifierResult(h.key, result, inferenceAsset = null, highConfidenceResult = true)
+            val evidence = com.yujian.ai.ui.recognition.reveal.RecognitionV3RevealEvidence(
+                h.photoSha, "a".repeat(64), "b".repeat(64), 4, 25,
+                .1f, .2f, .9f, .8f, .91f, 412L, "grass_carp", "草鱼", .94f,
+                h.nowMs, h.photoId, h.key.recognitionAttemptId, h.key.recognitionSessionId,
+            )
+            assertFalse(h.store.recordV3RevealEvidence(h.key, evidence.copy(attemptId = "stale")))
+            assertFalse(h.store.recordV3RevealEvidence(h.key, evidence.copy(photoSha256 = "other")))
+            assertFalse(h.store.recordV3RevealEvidence(h.key, evidence.copy(speciesKey = "other")))
+            assertFalse(h.store.recordV3RevealEvidence(h.key, evidence.copy(contourPoints = 0)))
+            assertTrue(h.store.recordV3RevealEvidence(h.key, evidence))
+            val time = requireNotNull(h.store.snapshot).attemptStartedUptimeMs + elapsed
+            if (elapsed == 60_000L) assertFalse(h.store.expirePendingPathBinding(h.key, time))
+            assertNull(h.store.recordClassifierResult(h.key, result, null, highConfidenceResult = false))
+            val handoff = h.store.completeAttempt(h.key, result, true, null, time)
+            assertEquals("V3 after ${elapsed}ms", RecognitionRevealDecisionState.STATIC_RESULT, handoff?.revealDecision)
+            assertNull(handoff?.fishPathSnapshot)
+            assertTrue(h.store.requestResultNavigation(h.key, time + 1))
+            assertFalse(h.store.requestResultNavigation(h.key, time + 2))
+        }
+    }
+
+    @Test
     fun noContourStillNeedsThisPhotoAndHighConfidenceBeforeNavigation() {
         for (high in listOf(false,true)) {
             val h = TestHarness()

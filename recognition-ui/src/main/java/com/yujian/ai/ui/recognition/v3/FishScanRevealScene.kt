@@ -1415,7 +1415,7 @@ fun FishScanRevealScene(
                         soft = handoffAssets?.flatBackground,
                         realm = (realm?.back?.image ?: realm?.image)?.takeIf { detached },
                         master = wave?.master?.takeIf { detached },
-                        verifiedMaskSha = subject?.maskSha256?.takeIf { detached },
+                        verifiedMaskSha = evidence?.maskSha256,
                         captureTime = captureTime,
                         imageId = selected.imageId,
                         speciesName = prediction.top1.speciesName,
@@ -1441,6 +1441,11 @@ fun FishScanRevealScene(
                         visual=visual?.copy(overlayOwnsInk=false),
                         water=latestWater,
                     ),
+                    scanKey, assetTicket,
+                    sceneLocked?.scene?.let { scene ->
+                        if (scanKey == null || evidence == null) null else FishScanResultHandoff.Selection(
+                            scanKey, evidence.maskSha256, scene.id, scene.version, scene.sha256)
+                    },
                 )
                 scanKey?.let { bridge?.arm(it) }
                 publishedAt = SystemClock.uptimeMillis()

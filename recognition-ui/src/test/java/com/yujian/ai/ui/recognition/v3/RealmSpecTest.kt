@@ -23,6 +23,26 @@ class RealmSpecTest {
     private val spec=RealmSpec(identity,"e".repeat(64),"shallows",1,"b".repeat(64),420f,935f,
         Rect(30f,20f,870f,1890f),Rect(0f,0f,420f,560f),840,1120,Rect(30f,410f,730f,776f),
         shape,Offset(120f,300f),1)
+    @Test fun currentSelectionPrefersLatestSealedBodyAndRejectsMixedReceipts() {
+        val key = FishScanResultHandoff.Selection(identity, spec.maskSha, spec.scene, spec.revision, spec.sceneSha)
+        data class Asset(val spec: RealmSpec, val usable: Boolean)
+        val early = Asset(spec, true)
+        val late = Asset(spec.copy(material = "B"), true)
+        fun choose(a: Asset?, b: Asset?) = key.choose(a, b, Asset::spec, Asset::usable)
+        assertSame(late, choose(early.copy(usable = false), late))
+        assertSame(late, choose(early, late))
+        assertSame(early, choose(early, late.copy(usable = false)))
+        assertNull(choose(null, late.copy(usable = false)))
+        val foreign = listOf(identity.copy(session = "other"), identity.copy(attempt = "old"),
+            identity.copy(image = "other"), identity.copy(sha = "0".repeat(64)), identity.copy(version = 3))
+        for (other in foreign.map { spec.copy(owner = it) } + listOf(spec.copy(maskSha = "0".repeat(64)),
+            spec.copy(revision = 7), spec.copy(scene = "old"), spec.copy(sceneSha = "0".repeat(64)))) {
+            val wrong = Asset(other, true)
+            assertSame(early, choose(early, wrong))
+            assertNull(choose(wrong, null))
+        }
+    }
+
     private fun close(a:Float,b:Float)=assertEquals(a,b,.00025f)
 
     @Test fun lightSamplingUsesTwoNineByNineGridsAndTieGoesLeft() {

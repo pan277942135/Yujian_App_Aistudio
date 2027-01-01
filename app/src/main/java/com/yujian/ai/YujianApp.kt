@@ -3275,13 +3275,11 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                         if (!stillCurrent()) return@launch
                                         val identity = ScanOwner(resultSnapshot.key.recognitionSessionId,saveAttemptId,
                                             selected.imageId,selected.photoSha256,selected.photoIdentity?.photoContentVersion ?: 0L)
-                                        val delivered = FishScanResultHandoff.asset(identity)
-                                        val master = frameForAttempt?.master ?: delivered
+                                        val master = FishScanResultHandoff.asset(identity)
                                         suspend fun prepareB() = withContext(Dispatchers.IO) {
                                             if (master == null) return@withContext false
                                             runCatching {
-                                                require((master.spec.maskSha == frameForAttempt?.verifiedMaskSha || master === delivered) &&
-                                                    master.spec.owner == identity)
+                                                require(master.spec.owner == identity)
                                                 master.stage(activityContext,saveOwnerScope,draft.clientRecordId,identity,sourceFile)
                                             }.onFailure { Log.w("FishScan","R14_PREPARE_FAILED",it) }.isSuccess
                                         }

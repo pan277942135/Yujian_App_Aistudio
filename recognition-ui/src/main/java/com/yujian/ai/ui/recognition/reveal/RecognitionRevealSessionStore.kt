@@ -625,6 +625,7 @@ class RecognitionRevealSessionStore : ViewModel() {
     @Synchronized
     fun expirePendingPathBinding(key: RecognitionRevealKey, nowUptimeMs: Long): Boolean {
         val current = snapshot?.takeIf { it.matches(key) } ?: return false
+        if (current.acceptsV3()) return false
         val elapsed = nowUptimeMs - current.attemptStartedUptimeMs
         if (elapsed < RecognitionAttemptDeadline.DEFAULT_TIMEOUT_MS || current.fishPathSnapshot != null) return false
         if (current.pStarPathTerminalUnavailable) return true
@@ -851,7 +852,7 @@ class RecognitionRevealSessionStore : ViewModel() {
         val image = current.image ?: return null
         if (!current.matches(key) || image.imageId.isBlank() || image.photoSha256.isBlank()) return null
         if (!classifierReceiptIdentityMatches(key, image, result)) return null
-        if (current.handoff != null || current.photoReveal != null) {
+        if (current.handoff != null || current.photoReveal != null || current.acceptsV3()) {
             if (current.prediction?.top1?.speciesKey != result.prediction?.top1?.speciesKey ||
                 current.highConfidenceResult != highConfidenceResult ||
                 !sameClassifierReceiptPair(current.prediction, result.prediction)
@@ -984,19 +985,21 @@ class RecognitionRevealSessionStore : ViewModel() {
         return true
     }
 
+    // A V3 receipt authorizes this exact subject only. Legacy path expiry or a late
+    // geometry update cannot put an already presented result back into path waiting.
+    private fun RecognitionRevealSessionSnapshot.acceptsV3(evidence: RecognitionV3RevealEvidence? = v3RevealEvidence): Boolean =
+        evidence != null && photoReveal == null && evidence.isValid() &&
+            evidence.sessionId == recognitionSessionId && evidence.attemptId == recognitionAttemptId &&
+            evidence.imageId == image?.imageId && evidence.photoSha256 == image?.photoSha256 &&
+            evidence.speciesKey == prediction?.top1?.speciesKey
+
+    @Synchronized
     fun recordV3RevealEvidence(
         key: RecognitionRevealKey,
         evidence: RecognitionV3RevealEvidence,
     ): Boolean {
         val current = snapshot?.takeIf { it.matches(key) } ?: return false
-        val image = current.image ?: return false
-        val prediction = current.prediction ?: return false
-        if (current.photoReveal != null || !evidence.isValid()) return false
-        if (evidence.sessionId != key.recognitionSessionId ||
-            evidence.attemptId != key.recognitionAttemptId || evidence.imageId != image.imageId
-        ) return false
-        if (evidence.photoSha256 != image.photoSha256) return false
-        if (evidence.speciesKey != prediction.top1.speciesKey) return false
+        if (!current.acceptsV3(evidence)) return false
         snapshot = current.copy(
             revealDecision = RecognitionRevealDecisionState.STATIC_RESULT,
             v3RevealEvidence = evidence,
@@ -1138,7 +1141,7 @@ class RecognitionRevealSessionStore : ViewModel() {
             return null
         }
         val snapshotId = candidate.commitCandidateSnapshotId ?: "yj_snapshot_${java.util.UUID.randomUUID()}"
-        val handoff = RecognitionRevealHandoffFactory.create(
+        val proposed = RecognitionRevealHandoffFactory.create(
             recognitionSessionId = key.recognitionSessionId,
             recognitionAttemptId = key.recognitionAttemptId,
             image = image,
@@ -1154,6 +1157,12 @@ class RecognitionRevealSessionStore : ViewModel() {
             frozenRevealDecision = decision,
             recognitionSnapshotId = snapshotId,
         )
+        // The V3 reveal already ran. Do not ask the legacy TITLE_FADE_ONLY path
+        // to freeze an ORB_ONLY outcome (which requires a terminal legacy mask).
+        val handoff = if (current.acceptsV3() && decision == RecognitionRevealDecisionState.STATIC_RESULT) {
+            proposed.copy(eligibility = RecognitionRevealEligibility.STATIC_RESULT,
+                fishPathSnapshot = null, orbOnlyReturnPathSnapshot = null)
+        } else proposed
         if (handoff.eligibility == RecognitionRevealEligibility.FULL_REVEAL && handoff.fishPathSnapshot == null) {
             snapshot = candidate.copy(resultHandoffState = candidate.resultHandoffState.copy(
                 transactionStatus = RecognitionHandoffTransactionStatus.HANDOFF_REJECTED,
@@ -2036,7 +2045,7 @@ class RecognitionRevealSessionStore : ViewModel() {
     private fun decisionFor(
         current: RecognitionRevealSessionSnapshot,
     ): RecognitionRevealDecisionState {
-        if (current.photoReveal != null) return RecognitionRevealDecisionState.STATIC_RESULT
+        if (current.photoReveal != null || current.acceptsV3()) return RecognitionRevealDecisionState.STATIC_RESULT
         val result = current.productionResult
         val image = current.image
         val classifier = when {

@@ -63,10 +63,18 @@ object FishScanResultHandoff {
     private val publication = androidx.compose.runtime.mutableStateOf(0L)
     val publicationEpoch: Long get() = publication.value
 
-    fun publish(frame: Frame) {
-        this.frame = frame
-        frame.attemptId?.takeIf { it.isNotBlank() }?.let { id ->
-            synchronized(framesByAttempt) {
+    internal fun publish(frame: Frame, owner: ScanOwner?, token: Any?, selection: Selection?) {
+        synchronized(framesByAttempt) {
+            if (owner != null) {
+                if (!isCurrent(owner, token) || owner.attempt != frame.attemptId ||
+                    owner.session != frame.session || owner.image != frame.imageId ||
+                    owner.sha != frame.photoSha || owner.version != frame.version) return
+                deliveries.getValue(owner).selection = selection?.takeIf {
+                    it.owner == owner && it.mask == frame.verifiedMaskSha
+                }
+            }
+            this.frame = frame
+            frame.attemptId?.takeIf { it.isNotBlank() }?.let { id ->
                 framesByAttempt[id] = frame
                 publication.value = publication.value + 1L
                 while (framesByAttempt.size > MAX_ATTEMPT_FRAMES) {
@@ -110,29 +118,51 @@ object FishScanResultHandoff {
     }
 
     // Independent delivery. A claim remains an actual canvas receipt, never an asset notification.
-    private val deliveries = linkedMapOf<ScanOwner, Pair<Any, RealmMaster?>>()
+    internal data class Selection(
+        val owner: ScanOwner, val mask: String, val scene: String, val revision: Int, val sceneSha: String,
+    ) {
+        fun accepts(spec: RealmSpec) = owner == spec.owner && mask == spec.maskSha &&
+            scene == spec.scene && revision == spec.revision && sceneSha == spec.sceneSha
+
+        fun <T : Any> choose(early: T?, latest: T?, spec: (T) -> RealmSpec, valid: (T) -> Boolean): T? {
+            fun usable(value: T) = accepts(spec(value)) && valid(value)
+            return latest?.takeIf(::usable) ?: early?.takeIf(::usable)
+        }
+    }
+
+    private class Delivery(val token: Any) {
+        var selection: Selection? = null
+        var latest: RealmMaster? = null
+    }
+    private val deliveries = linkedMapOf<ScanOwner, Delivery>()
 
     internal fun register(owner: ScanOwner): Any = synchronized(framesByAttempt) {
         val token = Any()
-        deliveries[owner] = token to deliveries[owner]?.second
+        deliveries[owner] = Delivery(token)
         while (deliveries.size > 3) deliveries.remove(deliveries.keys.first())
         token
     }
 
     internal fun isCurrent(owner: ScanOwner, token: Any?): Boolean = synchronized(framesByAttempt) {
-        token != null && deliveries[owner]?.first === token
+        token != null && deliveries[owner]?.token === token
     }
 
     internal fun offer(token: Any?, master: RealmMaster) = synchronized(framesByAttempt) {
-        val owner = master.spec.owner
-        if (token != null && isCurrent(owner, token) && master.canArchive && master.proof != null) {
-            deliveries[owner] = token to master
-            publication.value = publication.value + 1
-        }
+        val slot = deliveries[master.spec.owner] ?: return@synchronized
+        if (slot.token !== token || slot.selection?.accepts(master.spec) == false ||
+            !master.canArchive || master.proof == null || slot.latest === master) return@synchronized
+        slot.latest = master
+        publication.value = publication.value + 1
     }
 
+    /** Bind at reveal, even when its canvas could not detach yet. A late seal may complete it. */
     fun asset(owner: ScanOwner): RealmMaster? = synchronized(framesByAttempt) {
-        deliveries[owner]?.second?.takeIf { it.spec.owner == owner && it.canArchive }
+        val slot = deliveries[owner] ?: return@synchronized null
+        val selection = slot.selection ?: return@synchronized null
+        val early = framesByAttempt[owner.attempt]?.master
+        selection.choose(early, slot.latest, { it.spec }) {
+            !it.raw.isRecycled && it.canArchive && (!it.derivedOnly || it.proof != null)
+        }
     }
 
     fun clearAttempt(attemptId: String) {

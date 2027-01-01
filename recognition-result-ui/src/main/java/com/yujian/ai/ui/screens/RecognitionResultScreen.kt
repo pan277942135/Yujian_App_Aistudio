@@ -430,7 +430,7 @@ fun RecognitionResultScreen(
         attempt.recognitionSessionId, attempt.recognitionAttemptId, image.imageId, image.photoSha256,
         image.photoIdentity?.photoContentVersion ?: 0L) else null
     val resultMaster = remember(realmOwner, owned, FishScanResultHandoff.publicationEpoch) {
-        owned?.master ?: realmOwner?.let(FishScanResultHandoff::asset)
+        realmOwner?.let(FishScanResultHandoff::asset)
     }
     val turnReady = realmOwner != null && resultRealmReady(
         com.yujian.ai.ui.recognition.v3.RealmMaster.enhancementEnabled,
