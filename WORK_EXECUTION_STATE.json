@@ -6,14 +6,14 @@
   "branch": "main",
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "base_branch": "main",
-  "base_sha": "bb613358b135dda9e43dc0111a2016498a84149d",
+  "base_sha": "29168963f30c7e83af66c03e4a2c2f5c918e4023",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "7c09f3cf37bc4203487b1bf50ad4dcc428fdd7b6",
-  "checkpoint_updated_at": "2026-12-31T23:44:55Z",
-  "next_action": "NIGHT_1229 is stopped for joint diagnosis. Preserve T1/T3/T4 stops and remaining budgets. Apply V1.0 to new authorized work only. No test or release authorized.",
+  "source_sha": "29168963f30c7e83af66c03e4a2c2f5c918e4023",
+  "checkpoint_updated_at": "2027-01-01T04:05:03Z",
+  "next_action": "Preserve existing stops. R037 reproduce fish asset eligibility on F1/F2, verify capture, return and recovery. No release.",
   "dependencies": [],
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "7c09f3cf37bc4203487b1bf50ad4dcc428fdd7b6",
+    "exact_head": "29168963f30c7e83af66c03e4a2c2f5c918e4023",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,15 @@
     }
   ],
   "evidence": {
+    "AISTUDIO_MAIN_CLOSURE_10_R037_G0": {
+      "revision": "29168963f30c7e83af66c03e4a2c2f5c918e4023",
+      "release": false,
+      "status": "R036 Main admission source drift reproduced. Build passed, real-device failures D1–D8 remain open.",
+      "next_action": "R037 reproduce fish asset eligibility on F1/F2, verify capture, return and recovery. No release.",
+      "accepted": false,
+      "failure": "53078459650 step 7",
+      "contract": "Yujian_Visual_QA@bad733044d8862abc79ae898149fa8d1c25fda6e/AISTUDIO_MAIN_CLOSURE_10_1"
+    },
     "MAIN_CLOSURE_09_R035": {
       "revision": "7c09f3cf37bc4203487b1bf50ad4dcc428fdd7b6",
       "release": false,
