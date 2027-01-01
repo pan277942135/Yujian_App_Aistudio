@@ -29,8 +29,11 @@ internal class RealmDrift {
         // Start on the long reach. Keep the first four seconds ahead of the
         // measured nose, then turn along the oval without reflecting pixels.
         val phase=(t-2f)*.38f
-        val across=if(known) .17f*sin(phase) else .134f*sin(.54f*t)
-        val depth=if(known) -.07f*cos(phase) else .043f*sin(.81f*t)
+        // A disputed heading is not a license to tow a vertical body sideways.
+        // Drift around the visible long axis, with symmetric deformation and no forced roll.
+        val weak = if (!known) weakCurrent(u,t) else Offset.Zero
+        val across=if(known) .17f*sin(phase) else weak.x
+        val depth=if(known) -.07f*cos(phase) else weak.y
         val heading=if(known) atan2(.07f*sin(phase),.17f*cos(phase)) else 0f
         val theta=angle*intro+heading*pondEase(0.0,.65,t.toDouble()).toFloat()
         val target=if(min(box.width(),box.height())/span<.32f) .412f else .376f
@@ -60,6 +63,12 @@ internal class RealmDrift {
     }
 
     companion object {
+        internal fun weakCurrent(axis: Offset, t: Float): Offset {
+            val along = .112f * sin(.42f * t)
+            val across = .016f * sin(.81f * t)
+            return axis * along + Offset(-axis.y, axis.x) * across
+        }
+
         const val N = 24
         fun bend(seconds: Float, position: Float, oriented: Boolean): Float {
             val tail = if (oriented) (1f-position)*.5f else abs(position)

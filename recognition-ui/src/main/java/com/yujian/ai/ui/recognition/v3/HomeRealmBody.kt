@@ -35,10 +35,21 @@ class HomeRealmBody private constructor(
             if(spec.cardHash.isNotEmpty() && spec.cardHash!=scene.second.sha256) return null
             val raw=BitmapFactory.decodeByteArray(entry.png,0,entry.png.size) ?: return null
             seal.validate(raw,spec)
-            val edit=archive.layer(entry,RealmArchive.DISPLAY_VERSION)?.let {
-                BitmapFactory.decodeByteArray(it,0,it.size)?.also { result -> seal.validate(result,spec,false) }
+            // The original passed the owner, scene, digest and seal checks above.
+            // An optional enhancement can fail independently of that verified base.
+            val edited = try {
+                archive.layer(entry,RealmArchive.DISPLAY_VERSION)?.let {
+                    BitmapFactory.decodeByteArray(it,0,it.size)?.let { image ->
+                        seal.validate(image,spec,false)
+                        rig(spec,image,seal,small)
+                    }
+                }
+            } catch (_: IllegalArgumentException) {
+                null
+            } catch (_: IllegalStateException) {
+                null
             }
-            return spec to (rig(spec,edit ?: raw,seal,small) ?: return null)
+            return spec to (edited ?: rig(spec,raw,seal,small) ?: return null)
         }
 
         private fun rig(spec:RealmSpec,image:Bitmap,proof:RealmBase,small:Boolean=false):HomeRealmBody? {

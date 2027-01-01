@@ -327,6 +327,7 @@ private fun PondSurface(session:PondSession,hero:Rect,root:Rect,enabled:Boolean,
             session.cancelTap()
             session.presenting=false
             session.enabled=false
+            if (session.page == SwimPage.RESULT) master.presented(null, null)
             master.fallbackSeconds.floatValue=0f
         }
     }
@@ -384,6 +385,7 @@ private fun PondSurface(session:PondSession,hero:Rect,root:Rect,enabled:Boolean,
                 })
                 if(valid && (ready || matches)) {
                     src.accepted(f)
+                    if (session.page == SwimPage.RESULT) master.presented(f, rig?.body)
                     ready=true
                     SwimTrace.event(f,epoch,"accepted")
                 } else SwimTrace.event(f,epoch,"discard")
@@ -402,6 +404,7 @@ private fun PondSurface(session:PondSession,hero:Rect,root:Rect,enabled:Boolean,
                     master.cardBackdrop(canvas,master.spec.immersed(w,current),w,current)
             }
             sheet.draw(canvas,f)
+            if (session.page == SwimPage.RESULT) master.presented(f, rig?.body)
             SwimTrace.event(f,0,"sheet")
         } finally { canvas.restoreToCount(save) }
     }

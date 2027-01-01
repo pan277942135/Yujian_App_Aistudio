@@ -43,7 +43,7 @@ internal fun Modifier.resultButton04(home: Boolean) = background(Brush.verticalG
 
 @Composable
 fun ResultControls04(modifier: Modifier, top: Dp, enabled: Boolean, turnReady: Boolean,
-                     onBack: ()->Unit, onTurn: ()->Unit, onOriginal: ()->Unit) {
+                     onBack: ()->Unit, onTurn: ()->Unit, onOriginal: ()->Unit, showingRealm: Boolean = false) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val u=maxWidth/393
         val y=maxOf(top+2.dp,u*57-24.dp)
@@ -64,10 +64,10 @@ fun ResultControls04(modifier: Modifier, top: Dp, enabled: Boolean, turnReady: B
             }
             Spacer(Modifier.weight(1f))
             if (turnReady) {
-                Box(Modifier.width(maxOf(78.dp,u*81)).button("鱼境",onTurn),contentAlignment=Alignment.Center) {
+                Box(Modifier.width(maxOf(78.dp,u*81)).button(if (showingRealm) "原照" else "鱼境",onTurn),contentAlignment=Alignment.Center) {
                     Row(Modifier.width(maxOf(76.dp,u*78)).heightIn(min=35.dp).glass(),
                         horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
-                        Text("鱼境 ⇄",color=Color.White,fontSize=15.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
+                        Text(if (showingRealm) "原照 ⇄" else "鱼境 ⇄",color=Color.White,fontSize=15.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
                     }
                 }
             }

@@ -4,6 +4,21 @@ import org.junit.Test
 import org.junit.Assert.*
 
 class HomeRealmTest {
+    @Test fun labelsAndPlanesUseTheSameReadyDragSample() {
+        for (direction in listOf(-1, 1)) {
+            for (percent in listOf(45, 50, 55, 50, 45, 0, 100)) {
+                val dx = -direction * 393f * percent / 100
+                val slide = RealmSlide(dx, true)
+                assertEquals(percent > 50, slide.incoming)
+                assertEquals(dx, slide.outgoingX, .001f)
+                assertEquals(393f, kotlin.math.abs(slide.incomingX - slide.outgoingX), .001f)
+                val waiting = RealmSlide(dx, false)
+                assertEquals(0f, waiting.fraction, 0f)
+                assertFalse(waiting.incoming)
+            }
+        }
+    }
+
     @Test fun reorderReversalAndSingleton(){
         assertEquals(1,RealmPaging.index(listOf("b","a"),"a",0))
         assertEquals(0,RealmPaging.index(listOf("b"),"a",1))

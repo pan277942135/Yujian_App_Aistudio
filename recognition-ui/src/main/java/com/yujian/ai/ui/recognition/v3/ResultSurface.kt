@@ -251,6 +251,7 @@ fun ResultSurface(
     frontPhoto: android.graphics.Bitmap? = null,
     frontOwner: ScanOwner? = null,
     frontMaster: RealmMaster? = null,
+    showingRealm: Boolean = false,
     onHomeButton: ((Rect) -> Unit)? = null,
 ) {
     val ink = Color(0xFF064950)
@@ -270,9 +271,9 @@ fun ResultSurface(
     val layout = remember(fields.photoIdentity, fields.photoVersion, visual?.epoch) { FlowR2VisualLayout() }
     val frame = visual?.takeIf { it.matches(fields, LocalDensity.current.density) }
     val readOnly = actions == null && pending == null && hero == null
-    val front = fields.immersive && pending == null && !fixedPhoto && frontPhoto != null && pond?.presenting != true
+    val interactive04 = fields.immersive && pending == null && !fixedPhoto && !readOnly
     // The pre-handoff form is measure-only for ink and shares the same field geometry.
-    val style04 = front || (readOnly && fields.immersive)
+    val style04 = interactive04 || (readOnly && fields.immersive)
     val enabled = actions != null && !verifyOnly && frame?.overlayOwnsInk != true
     @Composable
     fun Modifier.field(id: String, track: Pair<Float, Float>? = null) =
@@ -281,7 +282,7 @@ fun ResultSurface(
     val t = FishScanHandoffTrack
 
     BoxWithConstraints(Modifier.fillMaxSize()
-        .then(if (fields.immersive && pending == null && !readOnly && !front) Modifier.immersiveBasin() else Modifier)
+        .then(if (fields.immersive && pending == null && !readOnly && !interactive04) Modifier.immersiveBasin() else Modifier)
         .onGloballyPositioned { layout.viewport = it }.field("viewport")
         .then(if (readOnly || frame?.overlayOwnsInk == true) Modifier.clearAndSetSemantics {} else Modifier)
     ) {
@@ -324,7 +325,8 @@ fun ResultSurface(
             }
         }
         val window = approved?.immersive
-        val sheet = rememberWater04(approved.takeIf { front },frontOwner,frontPhoto,frontMaster,stableHeight)
+        val sheet = rememberWater04(approved.takeIf { interactive04 },frontOwner,frontPhoto,
+            if (showingRealm) null else frontMaster,stableHeight, realm = showingRealm)
         val unit04 = laneWidth/393
         val measureHolder = remember { object { var latestPlan: PhotoDisplayPlan? = null } }
         var lastReportedPlanId by remember { mutableStateOf<String?>(null) }
@@ -897,9 +899,9 @@ fun ResultSurface(
                 val headings = if (window == null) emptyList() else subcompose("heading") {
                     val layer = Modifier.fillMaxSize().graphicsLayer { alpha = FishScanHandoffTrack.ease(t.edit,h) }
                     ImmersiveHeading(window,speciesName,
-                        if (readOnly || front) layer else layer.immersiveWater(window, pond),
+                        if (style04) layer else layer.immersiveWater(window, pond),
                         if (enabled) actions?.species else null, result04 = style04, titleInk = fields.titleInk,
-                        departingBack = !front && !readOnly) { modifier ->
+                        departingBack = showingRealm && !readOnly) { modifier ->
                         val slot = modifier.onGloballyPositioned { layout.title = it }.field("title")
                         name?.invoke(if (frame?.overlayOwnsInk == true) slot.drawWithContent {} else slot)
                     }
@@ -910,7 +912,7 @@ fun ResultSurface(
                 val overlap = ResultGeometry.overlap(stableHeight, currentHeight, ime.getBottom(this))
                 val target = editor
                 val form = formPlaceables.firstOrNull()
-                val editingMetrics = front && target == ResultEditor.METRICS
+                val editingMetrics = interactive04 && target == ResultEditor.METRICS
                 val lift = if (ime.getBottom(this) > 0 && target != null && form != null &&
                     form[target.top] != AlignmentLine.Unspecified && form[target.bottom] != AlignmentLine.Unspecified
                 ) ResultGeometry.lift(
@@ -929,7 +931,7 @@ fun ResultSurface(
                 val extra = (overlap - navigation.getBottom(this)).coerceAtLeast(0)
                 // Keep the photo and the crest stationary. A lifted editor needs a legible
                 // backdrop of its own, including the extra row used for validation feedback.
-                val raised = if (front && lift > 0 && form != null) {
+                val raised = if (interactive04 && lift > 0 && form != null) {
                     val fade = 36.dp.roundToPx()
                     subcompose("raisedForm04") {
                         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
@@ -938,7 +940,7 @@ fun ResultSurface(
                     }.single().measure(Constraints.fixed(subConstraints.maxWidth,form.height + fade))
                 } else null
                 layout(subConstraints.maxWidth, (totalHeightPx + extra - lift).coerceAtLeast(0)) {
-                    val photoY = if (front) 0 else -lift
+                    val photoY = if (interactive04) 0 else -lift
                     heroPlaceables.forEach { it.placeRelative(0, photoY) }
                     water?.placeRelative(0,0)
                     raised?.placeRelative(0, formY - lift - 36.dp.roundToPx())

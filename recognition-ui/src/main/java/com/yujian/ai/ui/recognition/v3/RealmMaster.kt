@@ -845,6 +845,24 @@ class RealmMaster private constructor(
     }
 
     internal val fallbackSeconds = androidx.compose.runtime.mutableFloatStateOf(0f)
+    // Only the result renderer writes this on UI. The flight takes an immutable copy
+    // while the save gate holds playback, before the session releases its surface.
+    private var presentedFrame: PondFrame? = null
+    private var presentedBody: PondBody? = null
+
+    internal fun presented(frame: PondFrame?, body: PondBody?) {
+        presentedFrame = frame
+        presentedBody = body
+    }
+
+    fun departure(): PondDeparture? {
+        val frame = presentedFrame ?: return null
+        val body = presentedBody ?: return null
+        val spine = PondSpine().apply { update(frame.pose, frame.blend) }
+        val p = SwimProjection.capture(spine, frame, body)
+        return PondDeparture(p.head, p.tail, p.center, frame.pose.phase.toFloat(), frame.widthPx)
+    }
+
     private val drift by lazy { RealmDrift() }
     fun subject(c:Canvas,p:RealmPlan,weight:Float,time:Float=5000f) {
         if (weight>0f) {

@@ -50,7 +50,7 @@ internal fun surface04(window: ImmersiveWindow, x: Double): Double {
 }
 
 private data class SheetKey(val owner: ScanOwner?, val plan: String, val width: Int,
-    val height: Int, val source: Int, val mask: String?, val generation: Int)
+    val height: Int, val source: Int, val mask: String?, val generation: Int, val realm: Boolean)
 
 /** Only share a completed sheet across the final draw and the incoming composition.
  * Never keep an Activity, original photo or mask alive through the transfer slot. */
@@ -61,7 +61,7 @@ private object LastSheet {
 
 @Composable
 internal fun rememberWater04(plan: PhotoDisplayPlan?, owner: ScanOwner?, photo: Bitmap?,
-                             master: RealmMaster?, height: Int): WaterSheet04? {
+                             master: RealmMaster?, height: Int, realm: Boolean = false): WaterSheet04? {
     val window = plan?.immersive ?: return null
     if (height <= 0 || photo == null || photo.isRecycled) return null
     val assets = LocalContext.current.assets
@@ -69,13 +69,13 @@ internal fun rememberWater04(plan: PhotoDisplayPlan?, owner: ScanOwner?, photo: 
     val mask = master?.raw?.takeIf { bounds != null && !it.isRecycled && it.hasAlpha() &&
         it.width > 1 && it.height > 1 && abs(it.width.toFloat()/it.height*bounds.height/bounds.width-1)<.025f }
     val id = SheetKey(owner,plan.planId,plan.viewportWidthPx.roundToInt(),height,photo.generationId,
-        master?.spec?.maskSha,mask?.generationId ?: 0)
+        master?.spec?.maskSha,mask?.generationId ?: 0,realm)
     val pending = remember(id) { mutableStateOf(LastSheet.find(id)) }
     LaunchedEffect(id) {
         if (pending.value == null) {
             val sheet = withContext(Dispatchers.Default) {
                 try {
-                    WaterSheet04.create(assets,plan,photo,mask,bounds,height)
+                    WaterSheet04.create(assets,plan,photo,mask,bounds,height,realm)
                 } catch (e: RuntimeException) {
                     Log.w("Result04","unavailable=${e.javaClass.simpleName}")
                     null
@@ -112,7 +112,7 @@ internal class WaterSheet04 private constructor(
         }
 
         fun create(assets: AssetManager, plan: PhotoDisplayPlan, photo: Bitmap, mask: Bitmap?,
-                   bounds: Rect?, height: Int): WaterSheet04 {
+                   bounds: Rect?, height: Int, realm: Boolean = false): WaterSheet04 {
             val w = requireNotNull(plan.immersive)
             val k = plan.viewportWidthPx/393f
             val h = height/k
@@ -161,7 +161,7 @@ internal class WaterSheet04 private constructor(
                     extras.boundsInRawExifSpace).fishBox()?.transform(w.width*w.s,w.height*w.s,w.x,w.y)
             }.ifEmpty { w.protection }
             val exact = mask != null && bounds != null && !mask.isRecycled
-            band(image,first,density,w,photo,if (exact) emptyList() else guards)
+            band(image,first,density,w,photo,if (exact || realm) emptyList() else guards)
             accents(c,w,h,ink)
             if (exact) {
                 val b = requireNotNull(bounds)

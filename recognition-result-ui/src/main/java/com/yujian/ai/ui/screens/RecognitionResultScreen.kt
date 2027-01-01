@@ -1305,9 +1305,10 @@ fun RecognitionResultScreen(
                 ResultSurface(
                     onHomeButton = { face.saveBounds = it },
                     visual=owned?.visual,
-                    frontPhoto = if (!pendingState && !waiting && face.turn.value == 0f && !face.busy)
+                    frontPhoto = if (!pendingState && !waiting)
                         heroImageBitmap.asAndroidBitmap() else null,
                     frontOwner = realmOwner, frontMaster = resultMaster,
+                    showingRealm = face.turn.value >= .5f,
                     speciesName = selectedName,
                     onVisualField=resultTransfer?.let { it::field },
                     selection = clock,
@@ -1414,11 +1415,12 @@ fun RecognitionResultScreen(
                 PondLayer(pond,!face.busy && face.turn.value==1f,!face.busy && face.turn.value==0f,
                     active && !imeShown,heroRootRect,rootViewportRect,resolvedHeroPlan,::togglePond,
                     { if(active) showOriginalViewer=true }, resultFixed=pendingState,
-                    onResultBack={ requestExit(PendingExitAction.BACK) })
-                if (!waiting && !pendingState && (face.turn.value == 0f || face.busy || pond.returning) && !selectorVisible && !showOriginalViewer) {
+                    onResultBack=if (pendingState) ({ requestExit(PendingExitAction.BACK) }) else null)
+                if (!waiting && !pendingState && !selectorVisible && !showOriginalViewer) {
                     com.yujian.ai.ui.recognition.v3.ResultControls04(
                         modifier = Modifier.align(Alignment.TopCenter).rfRow(clock,1),
-                        top = safeInsets.top, enabled = mayTurn, turnReady = turnReady && !saveBusy,
+                        top = safeInsets.top, enabled = mayTurn, turnReady = turnReady,
+                        showingRealm = face.turn.value >= .5f,
                         onBack = { requestExit(PendingExitAction.BACK) },
                         onTurn = { if (mayTurn) togglePond() },
                         onOriginal = { if (mayTurn) { pond.cancelTap(); showOriginalViewer = true } })

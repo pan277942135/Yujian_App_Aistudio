@@ -158,3 +158,32 @@ internal object SwimTrace {
             "${q?.head?.x} ${q?.head?.y} ${q?.tail?.x} ${q?.tail?.y}")
     }
 }
+
+/** A submitted result frame, in local pixels of the displayed hero, never photo space. */
+class PondDeparture internal constructor(
+    internal val head: Offset, internal val tail: Offset, internal val center: Offset,
+    internal val phase: Float, internal val width: Int,
+) {
+    fun join(target: HomePose, left: Float, top: Float, scale: Float): HomePose {
+        val dx = (tail.x - head.x) / scale
+        val dy = (tail.y - head.y) / scale
+        val span = hypot(dx, dy)
+        val progress = RealmMotion.sm(.36f, 1.68f, target.t + 4.8f)
+        if (progress >= 1f || span < 1f) return target
+        val remaining = 1f - progress
+        val facing = if (dx < 0f) PI.toFloat() else 0f
+        val pitch = atan2(if (dx < 0f) -dy else dy, abs(dx)) * 180f / PI.toFloat()
+        val delta = phase + (target.t + 4.44f) * 6.55f - target.phase
+        fun from(a:Float, b:Float) = a + (b-a)*progress
+        return target.copy(
+            x = from((left + (head.x + tail.x) * .5f) / scale, target.x),
+            y = from((top + (head.y + tail.y) * .5f) / scale, target.y),
+            w = from(span, target.w),
+            angle = from(pitch, target.angle), yaw = from(facing, target.yaw),
+            phase = target.phase + atan2(sin(delta),cos(delta))*remaining,
+            amp = target.amp * progress, bank = target.bank * progress,
+            bend = target.bend * progress, arch = target.arch * progress,
+            kick = target.kick * progress, twist = target.twist * progress,
+        )
+    }
+}

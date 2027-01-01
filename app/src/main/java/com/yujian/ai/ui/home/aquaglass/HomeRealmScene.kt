@@ -99,6 +99,16 @@ internal fun resolvePendingHomeSelection(
     )
 }
 
+/** Freeze the drag sample used by both the canvas and the overlaid semantics.
+ * A decoded page without an image is still ineligible for a visual handover. */
+internal data class RealmSlide(val offset: Float, val ready: Boolean) {
+    val direction = if (offset < 0f) 1 else -1
+    val fraction = if (ready) (abs(offset) / 393f).coerceIn(0f, 1f) else 0f
+    val incoming = fraction > .5f
+    val outgoingX = -direction * fraction * 393f
+    val incomingX = direction * (1f - fraction) * 393f
+}
+
 @Composable
 private fun visiblePage(owner:String,r:RemoteCatch,url:String?,token:String,trip:SavedPhotoFlight?,retry:Int,
                         controller:CatchDetailTransitionController?):RealmPage? {
@@ -107,11 +117,11 @@ private fun visiblePage(owner:String,r:RemoteCatch,url:String?,token:String,trip
         RealmArchive.attachmentRevision(owner,r.id,r.clientRecordId)
     }.collectAsState()
     val arrival=trip?.takeIf { it.key.owner==owner && it.key.record==r.id && it.key.version==r.imageUrl }
-    var page by remember(owner,r.id,r.imageUrl,revision,retry) { mutableStateOf(arrival?.entry?.prepared) }
+    var page by remember(owner,r.id,r.clientRecordId,r.imageUrl,retry) { mutableStateOf(arrival?.entry?.prepared) }
     LaunchedEffect(owner,r.id,r.imageUrl,revision,retry,arrival?.key) {
         // A late flight must paint its own committed pixels. Keep the old frame on screen
         // while decoding and retain the accepted page when the ticket is withdrawn.
-        if(page==null || arrival!=null && page?.image!==arrival.bitmap) {
+        if(page==null || page?.attachmentRevision!=revision || arrival!=null && page?.image!==arrival.bitmap) {
             val received = if (arrival == null && controller?.phase == CatchDetailTransitionPhase.RETURN)
                 controller.session?.let { controller.localPhoto?.takeHome(it.token,owner,r) } else null
             page=arrival?.entry?.prepared ?: received ?: withContext(decoder) { RealmPage.load(context,owner,r,url,token,arrival) }
@@ -197,6 +207,33 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     val arriving=entry!=null && !entry.stopped && entry.record.id==current &&
         entry.record.imageUrl==record.imageUrl && entry.record.clientRecordId==record.clientRecordId
     val interactive=LocalResultLanding.current.interactive && !arriving && review==null
+    // A low-confidence save can have a verified guest original but no sealed B.
+    // Use the same scoped verifier as detail. Never start work for prefetched cards.
+    val recoverVisible = interactive && !receiving && trip == null && mode == RealmMode.Idle &&
+        owner.startsWith("guest:") && !record.clientRecordId.isNullOrBlank() &&
+        page?.image != null && !page.playable && page.body == null &&
+        com.yujian.ai.ui.recognition.v3.RealmMaster.enabled
+    LaunchedEffect(owner, current, record.imageUrl, record.clientRecordId, page, recoverVisible) {
+        if (!recoverVisible || page == null) return@LaunchedEffect
+        val digest = page.sourceDigest.ifEmpty {
+            // A direct flight supplies an in-memory photo instead of a decoded file.
+            withContext(Dispatchers.IO) {
+                try {
+                    val repo = com.yujian.ai.catches.GuestCatchRepository(context.applicationContext as com.yujian.ai.YujianApplication)
+                    com.yujian.ai.ui.recorddetail.ResultPhotoCompositionStore.content(repo.verifiedPhoto(record))
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    ""
+                }
+            }
+        }
+        if (digest.isBlank()) return@LaunchedEffect
+        val screen = context.resources.displayMetrics
+        com.yujian.ai.ui.recorddetail.restoreVisibleGuest(context,owner,record,digest,
+            page.attachmentRevision,screen.widthPixels,screen.heightPixels)
+        // Only the identity-keyed archive revision can publish a replacement.
+    }
     val ticket=remember(current,ids,anchor?.request,trip?.key?.token){anchor?.begin()}
     LaunchedEffect(current,ticket,page) {
         previous=index
@@ -240,7 +277,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         val start=dx
         val dir=if(start<0)1 else -1
         val target=RealmPaging.next(index,dir,count)
-        val forward=advance && count>1 && pages[target]!=null
+        val forward=advance && count>1 && pages[target]?.image!=null
         val to=if(forward) -dir*393f else 0f
         mode=RealmMode.Settle
         scope.launch {
@@ -380,18 +417,19 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                 } finally { if(locked && !finished) release(false,world) }
             }
         }
-        val dir=if(dx<0)1 else -1
-        val adjacent=RealmPaging.next(index,dir,count)
-        val other=planes[adjacent]
+        val distance = dx
+        val adjacent = RealmPaging.next(index, if (distance < 0f) 1 else -1, count)
+        val other = planes[adjacent]?.takeIf { adjacent != index && it.page.image != null }
+        val slide = RealmSlide(distance, other != null && page?.image != null)
+        val otherBack = effectivePreferBack || other?.page?.playable != true
         val p=if(mode==RealmMode.Flip) flip else if(back)1f else 0f
         // Sample in the graphics layer. Changing opacity must not rebuild the pager,
         // hit actions and all controls on every landing frame.
         fun launchTime()=if(arriving) entry!!.frame else if(review!=null) replayTime else 5f
         fun chrome()=sm(3.57f,4.34f,launchTime())
         fun info()=if(loading) 0f else sm(3.92f,4.7f,launchTime())
-        val visible=if(abs(dx)>196.5f && other!=null) other.page else page
-        val showBack=if(visible!==page) effectivePreferBack || visible?.playable!=true else p>=.46f
-        val show=if(visible===page) record else visible?.record ?: record
+        val visible=if(slide.incoming) other?.page else page
+        val showBack=if(slide.incoming) otherBack else p>=.46f
         val shownLake=if(visible===page) world.held?.lake ?: visible?.lake else visible?.lake
         val darkInk=!showBack && shownLake==Lake.Valley
         val hidden=returning?.recordId==current && (controller?.progress ?: 0f)>0
@@ -442,7 +480,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                     }
                 } else {
                     val t=world.age
-                    engine.draw(c,plane,p,other,effectivePreferBack || other?.page?.playable!=true,dir,abs(dx)/393)
+                    engine.draw(c,plane,p,other,otherBack,slide.direction,slide.fraction)
                     if(com.yujian.ai.BuildConfig.DEBUG && mode==RealmMode.Flip)
                         Log.d("HomeR21","flip $p $t")
                     if(mode==RealmMode.Idle) {
@@ -463,7 +501,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         if(page!=null && page.image==null) TextButton(onClick={retry++},Modifier.align(Alignment.Center)) {Text("暂无照片 · 重试",color=Color.White)}
         if(loading && fallbackPhoto==null) CircularProgressIndicator(Modifier.align(Alignment.Center).size(26.dp),color=Color.White,strokeWidth=2.dp)
         val enabled=interactive && mode==RealmMode.Idle
-        val slideAlpha=1-.85f*(1-abs(1-abs(dx)/196.5f))
+        val slideAlpha=1-.85f*(1-abs(1-2*slide.fraction))
         val flipAlpha=1-sm(.14f,.45f,p)+sm(.48f,.84f,p)
         Box(Modifier.fillMaxSize().graphicsLayer { alpha=chrome() }) {
             visible?.mark?.let {
@@ -472,6 +510,46 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             }
             Box(Modifier.align(Alignment.TopEnd).padding(end=unit*24,top=top-unit*7)){avatar()}
             Box(Modifier.offset(unit*100,top-unit*10).width(unit*214)){notice()}
+        }
+        // Record-specific ink and thumbnail travel with their own decoded media.
+        // Shared controls remain disabled until the settled card owns the gestures.
+        @Composable
+        fun cardInk(card: RealmPage?, photoFace: Boolean, offset: Float, opacity: Float) {
+            val item = card?.record ?: return
+            if (card.image == null) return
+            Box(Modifier.offset(unit*offset,0.dp).fillMaxSize().graphicsLayer {
+                clip=true
+                alpha=info()*flipAlpha*opacity
+            }) {
+                if (!photoFace) {
+                    card.image?.let {
+                        Image(it.asImageBitmap(),"鱼获缩略图",Modifier.offset(unit*26,screenHeight*.678f)
+                            .size(unit*55,unit*64).border(1.dp,Color.White.copy(.7f),RoundedCornerShape(10.dp))
+                            .graphicsLayer {shape=RoundedCornerShape(10.dp);clip=true},contentScale=ContentScale.Crop)
+                    }
+                }
+                val stampText=formatHomeCardTimestamp(item.capturedAt,item.createdAt).replace("  ",if(photoFace)"\n" else " ")
+                Column(Modifier.offset(unit*(if(photoFace)26 else 94),screenHeight*(if(photoFace).14f else .673f))
+                    .width(unit*(if(photoFace)226 else 168))) {
+                    if(photoFace && item.speciesName.isNotBlank()){
+                        com.yujian.ai.ui.recognition.v3.InkSpeciesTitle(item.speciesName,unit*54,
+                            topColor=Color.White,bottomColor=Color.White,maxWidthDp=unit.value*202)
+                        Spacer(Modifier.height(unit*10))
+                        Label(stampText,17)
+                        Spacer(Modifier.height(unit*11))
+                        Box(Modifier.size(unit*27,1.dp).background(Color(0xffffecb9)))
+                    } else {
+                        Label(item.speciesName,24,true)
+                        Label(stampText,14)
+                    }
+                }
+            }
+        }
+        if (slide.fraction > 0f && (p > 0f || otherBack)) {
+            cardInk(page,p>=.46f,slide.outgoingX,1f)
+            cardInk(other?.page,otherBack,slide.incomingX,1f)
+        } else {
+            cardInk(visible,showBack,0f,slideAlpha)
         }
         Box(Modifier.fillMaxSize().graphicsLayer { alpha=info()*slideAlpha*flipAlpha }) {
             val values=listOf(statistics.speciesCount,statistics.totalCatches,statistics.recordDays)
@@ -500,11 +578,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             if(!showBack) {
                 Row(Modifier.offset(unit*27.5f,screenHeight*.267f).clickable(enabled=enabled){mode=RealmMode.Sheet}
                     .testTag("home-realm-sheet")) { Label("我的鱼境 ﹀",25,true) }
-                visible?.image?.let {
-                    Image(it.asImageBitmap(),"鱼获缩略图",Modifier.offset(unit*26,screenHeight*.678f)
-                        .size(unit*55,unit*64).border(1.dp,Color.White.copy(.7f),RoundedCornerShape(10.dp))
-                        .graphicsLayer {shape=RoundedCornerShape(10.dp);clip=true},contentScale=ContentScale.Crop)
-                }
+
             }
             if(!showBack && page?.playable==true && enabled){
                 Column(Modifier.align(Alignment.BottomEnd).padding(end=unit*26.33f,bottom=screenHeight*.074f)
@@ -515,21 +589,6 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                     DiveIcon(unit)
                     Spacer(Modifier.height(unit*5))
                     Label("新鱼入境",13)
-                }
-            }
-            val stampText=formatHomeCardTimestamp(show.capturedAt,show.createdAt).replace("  ",if(showBack)"\n" else " ")
-            Column(Modifier.offset(unit*(if(showBack)26 else 94),screenHeight*(if(showBack).14f else .673f))
-                .width(unit*(if(showBack)226 else 168))) {
-                if(showBack && show.speciesName.isNotBlank()){
-                    com.yujian.ai.ui.recognition.v3.InkSpeciesTitle(show.speciesName,unit*54,
-                        topColor=Color.White,bottomColor=Color.White,maxWidthDp=unit.value*202)
-                    Spacer(Modifier.height(unit*10))
-                    Label(stampText,17)
-                    Spacer(Modifier.height(unit*11))
-                    Box(Modifier.size(unit*27,1.dp).background(Color(0xffffecb9)))
-                } else {
-                    Label(show.speciesName,24,true)
-                    Label(stampText,14)
                 }
             }
             if(showBack) {
@@ -544,7 +603,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             Box(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.686f,end=unit*23)
                 .clickable(enabled=enabled,onClick=catches).padding(vertical=12.dp)){Label("全部鱼获 〉",14)}
             if(count>1) Row(Modifier.align(Alignment.TopCenter).padding(top=screenHeight*.782f),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                val mark=if(abs(dx)>196.5f) adjacent else index
+                val mark=if(slide.incoming) adjacent else index
                 if(count>12) Label("${mark+1} / $count",11)
                 else repeat(count) { i-> Box(Modifier.size(if(i==mark)14.dp else 3.dp,3.dp)
                     .background(Color.White.copy(if(i==mark)1f else .52f),CircleShape)) }

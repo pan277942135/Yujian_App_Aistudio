@@ -245,11 +245,13 @@ internal class RealmCanvas(private val h:Float) {
             c.drawPath(clip,white);white.style=Paint.Style.FILL
             water.bloom(c,300f,y,92f,17f,.48f*(1-sm(.7f,.94f,t)),true)
         }
-        val pose=RealmMotion.leap(h,t)
+        val leap=RealmMotion.leap(h,t)
+        val origin=if (back) entry?.departure else null
+        val pose=origin?.join(leap,source.box.left,source.box.top,s) ?: leap
         val alpha=if(back) (if(takeImage) 1f else 0f) else sm(.145f,.27f,t)
         if(alpha>0){
             rect.set(image.left/s,image.top/s,image.right/s,image.bottom/s)
-            fish.pose(pose,rect,RealmMotion.photoFocus(t),
+            fish.pose(pose,if (back) null else rect,if (back) 0f else RealmMotion.photoFocus(t),
                 if(back || t>.81f) -1f else sm(.18f,.81f,t),keepVisible=t>=4.7f,kind=page.style,world=world.now)
             water.swim(c,fish,pose,alpha,t,t in 1.29f..4.75f)
         }

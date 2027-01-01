@@ -50,7 +50,19 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
             sky,water,blur,mark,sourceDigest,attachmentRevision)
     }
 
+    class Prepared(val source: RealmMaster, val fish: HomeRealmBody, val sky: Bitmap,
+                   val water: Bitmap, val mark: Bitmap?)
+
     companion object {
+        /** Decode during the existing save transaction. Never publish before the record binds. */
+        fun prepare(context:Context, master:RealmMaster): Prepared? {
+            val lake = Lake.entries.firstOrNull { it.id == master.spec.scene } ?: return null
+            val fish = HomeRealmBody.acquire(master) ?: return null
+            val sky = art(context,"sky${lake.ordinal}") ?: return null
+            val water = art(context,"water${lake.ordinal}") ?: return null
+            return Prepared(master,fish,sky,water,art(context,"mark"))
+        }
+
         // Immutable packaged art only. Pages retain strong references for their own lifetime.
         private val backgrounds=mutableMapOf<String,java.lang.ref.WeakReference<Bitmap>>()
         private fun art(context:Context,name:String):Bitmap?=synchronized(backgrounds) {
@@ -61,17 +73,19 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
         }
 
         suspend fun load(context:Context,owner:String,r:RemoteCatch,url:String?,auth:String,
-                         trip:SavedPhotoFlight?=null):RealmPage {
+                         trip:SavedPhotoFlight?=null, prepared:Prepared?=null):RealmPage {
             var digest=""
             val photo=trip?.bitmap ?: loadAquaGlassPlanSourceBitmap(url,auth,1080,1800){ digest=it }
             val saved=ResultPhotoCompositionStore.load(context,owner,r.id,r.clientRecordId,r.imageUrl)
             val current=trip?.entry?.bound
+            val ready=prepared?.takeIf { current === it.source && trip?.key?.owner == owner &&
+                trip.key.record == r.id && trip.key.version == r.imageUrl }
             val restored=if(photo==null || current!=null) null else runCatching {
                 HomeRealmBody.restore(context,owner,r.id,r.clientRecordId,r.imageUrl,digest)
             }.getOrNull()
             val spec=current?.spec ?: restored?.first
             val lake=Lake.entries.firstOrNull { it.id==spec?.scene }
-            val fish=if(lake==null) null else restored?.second ?: current?.let { HomeRealmBody.acquire(it) }
+            val fish=if(lake==null) null else ready?.fish ?: restored?.second ?: current?.let { HomeRealmBody.acquire(it) }
             val blur=photo?.let {
                 Bitmap.createScaledBitmap(it,10,10,true)
             }
@@ -80,7 +94,9 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
             if(com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d("HomeR21",
                 "ready page=${homeAuditHash(r.id)} photo=${photo!=null} scene=$lake fish=${fish!=null}")
             return RealmPage(r,photo,version,saved,fish,lake,
-                fish?.let { art(context,"sky${lake!!.ordinal}") },fish?.let { art(context,"water${lake!!.ordinal}") },blur,art(context,"mark"),digest,revision)
+                ready?.sky ?: fish?.let { art(context,"sky${lake!!.ordinal}") },
+                ready?.water ?: fish?.let { art(context,"water${lake!!.ordinal}") },
+                blur,ready?.mark ?: art(context,"mark"),digest,revision)
         }
     }
 }
@@ -94,6 +110,7 @@ internal class RealmEntry(val record:RemoteCatch,val bound:RealmMaster?,val butt
     var prepared:RealmPage?=null
     var layer:androidx.compose.ui.graphics.layer.GraphicsLayer?=null
     var hero: DepartureHero? = null
+    var departure: com.yujian.ai.ui.recognition.v3.PondDeparture? = null
     var heading:com.yujian.ai.ui.recognition.v3.BackHeading?=null
     var overlay by mutableStateOf(true)
     var stopped by mutableStateOf(false)

@@ -3276,6 +3276,18 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                         val identity = ScanOwner(resultSnapshot.key.recognitionSessionId,saveAttemptId,
                                             selected.imageId,selected.photoSha256,selected.photoIdentity?.photoContentVersion ?: 0L)
                                         val master = FishScanResultHandoff.asset(identity)
+                                        val preparedEntry = if (master != null && !isReduceMotion &&
+                                            destination == RecognitionSaveDestination.HOME) {
+                                            async(Dispatchers.Default) {
+                                                try {
+                                                    com.yujian.ai.ui.home.aquaglass.RealmPage.prepare(activityContext, master)
+                                                } catch (_: IllegalArgumentException) {
+                                                    null
+                                                } catch (_: IllegalStateException) {
+                                                    null
+                                                }
+                                            }
+                                        } else null
                                         suspend fun prepareB() = withContext(Dispatchers.IO) {
                                             if (master == null) return@withContext false
                                             runCatching {
@@ -3551,7 +3563,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                         entry.prepared=withContext(Dispatchers.IO) {
                                                             runCatching {
                                                                 com.yujian.ai.ui.home.aquaglass.RealmPage.load(
-                                                                    activityContext,saveOwnerScope,createdRecord,null,"",trip)
+                                                                    activityContext,saveOwnerScope,createdRecord,null,"",trip,preparedEntry?.await())
                                                             }.getOrNull()
                                                         }
                                                     }
@@ -3559,11 +3571,15 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                     if (entry != null && trip.startOnBack && !entry.stopped &&
                                                         entry.prepared?.playable == true && !isReduceMotion) {
                                                         val frame = hero?.await()
-                                                        if (!entry.stopped && stillCurrent() && flight === trip) entry.hero = frame
+                                                        if (!entry.stopped && stillCurrent() && flight === trip && frame != null) {
+                                                            entry.hero = frame
+                                                            entry.departure = entry.bound?.departure()
+                                                        }
                                                     }
                                                 }
                                                 if(entry!=null && (!trip.sourceReady.isCompleted || entry.prepared?.playable!=true ||
-                                                        isReduceMotion || faceState.busy)) {
+                                                        isReduceMotion || faceState.busy ||
+                                                        trip.startOnBack && (entry.hero == null || entry.departure == null))) {
                                                     entry.stop()
                                                     trip.entry = null
                                                 }

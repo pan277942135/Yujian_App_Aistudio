@@ -1,10 +1,45 @@
 package com.yujian.ai.ui.recognition.v3
 
+import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.math.*
 
 class Swim081Test {
+    @Test fun disputedHeadingDriftsWithTheAxisWithoutAHorizontalTow() {
+        for (i in 0..15) {
+            val angle = i * PI/8
+            val u = Offset(cos(angle).toFloat(), sin(angle).toFloat())
+            for (step in 0..150) {
+                val d = RealmDrift.weakCurrent(u,step*.1f)
+                assertTrue(abs(d.x*u.y-d.y*u.x) <= .01601f)
+                if (step == 40) assertTrue(d.getDistance() >= .08f)
+            }
+        }
+    }
+
+    @Test fun savedPondJoinsInViewportSpaceAndFinishesOnExistingLeap() {
+        val width = 720
+        val scale = width/393f
+        for (direction in listOf(-1,1)) {
+            val source = PondDeparture(Offset(360f-110*direction,420f),Offset(360f+110*direction,450f),
+                Offset(360f,435f),4f,width)
+            val initial = source.join(RealmMotion.leap(873f,.36f),0f,42f,scale)
+            assertEquals(360f, initial.x*scale, .01f)
+            assertEquals(477f, initial.y*scale, .01f)
+            assertEquals(hypot(220f,30f), initial.w*scale, .01f)
+            assertEquals(direction.toFloat(),cos(initial.yaw),.001f)
+            val expected = RealmMotion.leap(873f,1.8f)
+            assertEquals(expected,source.join(expected,0f,42f,scale))
+            var prev = initial
+            for (i in 37..180) {
+                val p = source.join(RealmMotion.leap(873f,i*.01f),0f,42f,scale)
+                assertTrue(abs(p.w-prev.w)<3f)
+                assertTrue(abs(p.x-prev.x)<3f && abs(p.y-prev.y)<5f)
+                prev=p
+            }
+        }
+    }
     @Test fun tailwardRecenterSettlesBeforeTheFirstNearPose() {
         fun weight(t:Double)=approachPosition(SwimPage.RESULT,206.7,262.8,pondIntro(t))
         assertEquals(.0,weight(.0),.0)
