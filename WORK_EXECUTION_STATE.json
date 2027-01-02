@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "03838f45062a711d3f17b87bb8590f7799302486",
+  "base_sha": "4f980af22f989cfb8c9587ed74281da73120ea54",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T05:31:34Z",
+  "checkpoint_updated_at": "2027-01-02T05:39:25Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "3841001365164a55fc9a9f50b4156f7eb1ae2aa5",
+    "exact_head": "c61ed2a02adce9085ff4d21b8eb04fb058243e53",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,6 +3126,16 @@
   ],
   "dependencies": [],
   "evidence": {
+    "MAIN_CLOSURE_11_R052_checkpoint": {
+      "revision": "c61ed2a02adce9085ff4d21b8eb04fb058243e53",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_11/R052.md",
+      "base": "4f980af22f989cfb8c9587ed74281da73120ea54",
+      "tested_source": "cd40159e0d4051f34cd61e93bcb455c5e23daa34",
+      "status": "Direct guest save now reuses verified photo. Return decoded zero duplicate cards in local reproduction.",
+      "failure": "R3 visual controls, device-only gates and coarse location remain open.",
+      "next_action": "Compare full page and controls. Keep V03 and Z04 historic counts. Unique final signed regression only."
+    },
     "MAIN_CLOSURE_11_R051_checkpoint": {
       "revision": "3841001365164a55fc9a9f50b4156f7eb1ae2aa5",
       "release": false,
@@ -7528,7 +7538,7 @@
     },
     "schema_version": "1.0"
   },
-  "next_action": "Preserve existing stops. Investigate new direct save return cache miss. Single final signed QA. Preserve Z04 stop and sealed V03 history.",
+  "next_action": "Preserve existing stops. Compare full page and controls. Keep V03 and Z04 historic counts. Unique final signed regression only.",
   "phase": "P6",
   "prior_revalidation": {
     "device_validation": "NOT_RUN",
@@ -7682,7 +7692,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "3841001365164a55fc9a9f50b4156f7eb1ae2aa5",
+  "source_sha": "c61ed2a02adce9085ff4d21b8eb04fb058243e53",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
