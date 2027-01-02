@@ -28,3 +28,23 @@
 - 默认值偏差先看 rejected 图片和原因。入场动画、旧帧、遮挡或错图均不得跳过。检查 draw.log、completed.json、帧时间和配置，修复后用新 ID 重试。缺显示回执检查前台标签与端口。热调失败从 trial 恢复。失败的构建保留 build.log 和 edit.json。并发改动或断电后校验导出树摘要，必要时重建隔离副本。
 - 非 sRGB RGBA_8888 的设备将拒绝原始帧。可在新场景设 raw_hot=false 使用 PNG，分别计时。基线落在动画过渡期时更换场景 ID 重采，禁止放宽阈值。
 - 退出前使用 confirm。若进程中断导致正常命令无法继续，只在核对设备、签名、包和摘要后恢复原普通 APK，清除本工具的 files/yj-visual.in 和 files/yj-visual.tmp，从 Launcher 启动确认，再重新建档。禁止卸载、清空应用数据或手改状态伪造成功。只向仓库提交脱敏统计。
+
+### R3 档案首页
+
+用独立的私有临时目录准备真实生产组件的 Debug 覆盖。普通构建不加载探针。
+
+```sh
+work=$(mktemp -d)
+python3 tools/visual_dev/adapters/realm.py "$work/pilot"
+./gradlew -I "$work/pilot/debug.gradle" :app:packageDebug
+```
+
+沿用本地 ABI、地图与签名参数。先核对隔离设备和包签名，覆盖安装并以
+`--ez visual_dev true` 从 MainActivity 打开已有档案的首页。复用 HomeProbe
+的 PID 绑定、原子写入和范围校验。向应用私有 files/yj-visual.in 写入
+`PID 3 run1 1.0 3 1 GLASS 0.9`，每次换 run 名称。观察 VisualRealm
+首绘回执及同视口截图。LAYOUT 调选择器顶部，TEXT 调标题，
+GLASS 调单双控件底色透明度，SKY 和 LIGHT 调天空遮罩与光影。
+单次只调一组，范围 0.75–1.25。写入 `PID 1 restore default` 复位。
+sources.json 保存原件摘要。完成后去掉临时 -I 参数增量构建，
+确认 dex 无 VisualRealm 并从普通入口复测。调参截图仅作定位证据。

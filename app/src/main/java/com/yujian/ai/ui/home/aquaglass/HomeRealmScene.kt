@@ -10,8 +10,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -120,14 +118,14 @@ private fun visiblePage(owner:String,r:RemoteCatch,url:String?,token:String,trip
         RealmArchive.attachmentRevision(owner,r.id,r.clientRecordId)
     }.collectAsState()
     val arrival=trip?.takeIf { it.key.owner==owner && it.key.record==r.id && it.key.version==r.imageUrl }
-    var page by remember(owner,r.id,r.clientRecordId,r.imageUrl,retry) { mutableStateOf(arrival?.entry?.prepared) }
+    var page by remember(owner,r.id,r.clientRecordId,r.imageUrl,retry) { mutableStateOf(arrival?.entry?.prepared ?: arrival?.memoryPage(owner, r, revision)) }
     LaunchedEffect(owner,r.id,r.imageUrl,revision,retry,arrival?.key) {
         // A late flight must paint its own committed pixels. Keep the old frame on screen
         // while decoding and retain the accepted page when the ticket is withdrawn.
         if(page==null || page?.attachmentRevision!=revision || arrival!=null && page?.image!==arrival.bitmap) {
             val received = if (arrival == null && controller?.phase == CatchDetailTransitionPhase.RETURN)
                 controller.session?.let { controller.localPhoto?.takeHome(it.token,owner,r) } else null
-            page=arrival?.entry?.prepared ?: received ?: withContext(decoder) { RealmPage.load(context,owner,r,url,token,arrival) }
+            page=arrival?.entry?.prepared ?: arrival?.memoryPage(owner, r, revision) ?: received ?: withContext(decoder) { RealmPage.load(context,owner,r,url,token,arrival) }
         }
     }
     DisposableEffect(page){ val old=page;onDispose { old?.release() } }
@@ -196,7 +194,9 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     // pages and school members remain available after its real draw receipt.
     val receiving = returning?.recordId == current && returning.ownerScope == owner &&
         returning.sourceVersion == record.imageUrl
-    val window=if(entry!=null || receiving) listOf(index) else listOf(index,RealmPaging.next(index,1,count),
+    val directReturn = trip?.fromMemory == true && trip.key.record == current &&
+        trip.key.version == record.imageUrl
+    val window=if(entry!=null || receiving || directReturn) listOf(index) else listOf(index,RealmPaging.next(index,1,count),
         RealmPaging.next(index,-1,count),ids.indexOf(pending?.first)).distinct().filter { it>=0 }
     for(i in window) {
         val r=records[i]
@@ -205,7 +205,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         }
     }
     val page=pages[index]
-    val companions=rememberSchool(context,owner,records,page.takeUnless { receiving },pages,resolve,token)
+    val companions=rememberSchool(context,owner,records,page.takeUnless { receiving || directReturn },pages,resolve,token)
     val back=effectivePreferBack || forced || page?.playable==false
     val arriving=entry!=null && !entry.stopped && entry.record.id==current &&
         entry.record.imageUrl==record.imageUrl && entry.record.clientRecordId==record.clientRecordId
@@ -569,7 +569,8 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                 Column(Modifier.offset(unit*(if(photoFace)26 else 94),screenHeight*(if(photoFace).145f else .678f))
                     .width(unit*(if(photoFace)226 else 163))) {
                     if(photoFace && item.speciesName.isNotBlank()){
-                        com.yujian.ai.ui.recognition.v3.InkSpeciesTitle(item.speciesName,unit*54,
+                        com.yujian.ai.ui.recognition.v3.InkSpeciesTitle(item.speciesName,
+                                unit * realmPhotoTitleSize(item.speciesName, card.image.width >= card.image.height),
                             topColor=Color.White,bottomColor=Color.White,maxWidthDp=unit.value*202)
                         Spacer(Modifier.height(unit*10))
                         Label(stampText,17)
@@ -598,6 +599,12 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             val actions=listOf(species,catches,days)
             // The Android system face has a lower cap line than the frozen
             // browser face. Keep the entire three-button row interactive.
+            if (showBack) {
+                Spacer(Modifier.offset(unit * 19.65f, screenHeight * .695f + unit * 62)
+                    .width(unit * 349.77f).height(unit)
+                    .background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0x75ffffff),
+                        Color(0x59ffffff), Color.Transparent))))
+            }
             val statLift = if(showBack) 0.dp else unit*6
             Row(Modifier.offset(unit*(if(showBack) 21f else 58.95f),screenHeight*(if(showBack).695f else .123f))
                 .width(unit*(if(showBack)230f else 275.1f)),verticalAlignment=Alignment.CenterVertically) {
@@ -615,12 +622,14 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             }
             if(visible?.playable==true && (mode!=RealmMode.Flip || !showBack)){
                 val available=companions.isNotEmpty()
+                val glass = if (visible === page) world.held ?: visible?.art else visible?.art
                 Row(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.265f,end=unit*25.15f)
                     .height(maxOf(screenHeight*(if(tall).041f else .046f),unit*34.6f))
-                    .shadow(unit*5,CircleShape)
-                    .background(Brush.verticalGradient(listOf(Color(0x8a537371),Color(0xb0103537),Color(0x96275252))))
+                    .shadow(unit*5,CircleShape,clip=true)
+                    .lakeGlass(glass, tall)
+                    .background(Brush.linearGradient(listOf(Color(0x800a3437), Color(0xad052c32))))
                     .border(unit,Brush.verticalGradient(listOf(Color(0xb8ffffff),Color(0x40ffffff),Color(0x7affffff))),CircleShape)
-                    .padding(unit*3)){
+                    .padding(unit*3), horizontalArrangement = Arrangement.spacedBy(unit*3)){
                     for(option in listOf(false,true)) {
                         val chosen=option==(group && available)
                         val active=enabled && (!option || available)
@@ -638,7 +647,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             }
             if(!showBack && page?.playable==true && enabled){
                 Column(Modifier.align(Alignment.BottomEnd).padding(end=unit*26.33f,bottom=screenHeight*.074f+unit*3)
-                    .testTag("home-realm-review").clickable {
+                    .testTag("home-realm-review").semantics { contentDescription = "新鱼入境，体验群鱼惊散" }.clickable(role=Role.Button) {
                         pending=null;group=true
                         if(!reduced){ world.mix=if(companions.isEmpty())0f else 1f;review=Any() }
                     },horizontalAlignment=Alignment.CenterHorizontally){
@@ -665,7 +674,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             if(count>1) Row(Modifier.align(Alignment.TopCenter).padding(top=screenHeight*(if(showBack).79f else .782f)),
                 horizontalArrangement=Arrangement.spacedBy(unit*5.5f)) {
                 val mark=if(slide.incoming) adjacent else index
-                if(count>12) Label("${mark+1} / $count",11)
+                if(count>12) RealmInk("${mark+1} / $count",unit*12.18f)
                 else repeat(count) { i->
                     val weight by animateFloatAsState(if(i==mark) 1f else 0f,tween(300),label="realm page")
                     Box(Modifier.size(unit*(3.93f+11.79f*weight),unit*3.93f)
@@ -681,7 +690,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             RealmInk("拍照识鱼", unit*17.29f, Modifier.offset(y = -unit*4.5f), bold=true)
         }
         if(mode==RealmMode.Viewer && page?.image!=null) FullPhoto(page.image,resolve(record.imageUrl),token){mode=RealmMode.Idle}
-        if(mode==RealmMode.Sheet) RealmPicker(owner,records,resolve,token,{mode=RealmMode.Idle}){ world.clearInteraction();world.age=0f;select(ids.indexOf(it),true) }
+        if(mode==RealmMode.Sheet) RealmPicker(owner,records,resolve,token,current,{mode=RealmMode.Idle}){ world.clearInteraction();world.age=0f;select(ids.indexOf(it),true) }
     }
 }
 
@@ -772,73 +781,6 @@ private fun FullPhoto(preview:android.graphics.Bitmap,url:String?,token:String,c
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun RealmPicker(owner:String,records:List<RemoteCatch>,resolve:(String?)->String?,token:String,
-                        close:()->Unit,pick:(String)->Unit) {
-    val context=LocalContext.current
-    val rows=remember(owner,records,token) { mutableStateListOf<RemoteCatch>() }
-    var loaded by remember(owner,records,token) { mutableStateOf(false) }
-    LaunchedEffect(owner,records,token) {
-        loaded=false
-        rows.clear()
-        for(r in records) {
-            val url=resolve(r.imageUrl)
-            val ok=withContext(decoder) {
-                if(url.isNullOrBlank()) return@withContext false
-                runCatching {
-                    var digest=""
-                    if(!owner.startsWith("guest:") &&
-                        loadAquaGlassPlanSourceBitmap(url,token,96,96){digest=it}==null) return@runCatching false
-                    val (spec,body)=com.yujian.ai.ui.recognition.v3.HomeRealmBody.restore(
-                        context,owner,r.id,r.clientRecordId,r.imageUrl,digest) ?: return@runCatching false
-                    body.close()
-                    Lake.entries.any { it.id==spec.scene }
-                }.getOrDefault(false)
-            }
-            if(ok) rows.add(r)
-        }
-        loaded=true
-    }
-    // Size the first sheet anchor from the verified rows. Letting the dialog
-    // settle on an empty list can strand the last row behind gesture navigation.
-    if (!loaded) {
-        BackHandler(onBack = close)
-        Box(
-            Modifier.fillMaxSize().background(Color(0x66000000))
-                .clickable(onClickLabel = "取消", onClick = close),
-            contentAlignment = Alignment.Center,
-        ) {
-            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
-        }
-        return
-    }
-    ModalBottomSheet(
-        onDismissRequest=close,containerColor=Color(0xf207444b),
-        sheetState=androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded=true),
-    ){
-        LazyColumn(
-            modifier=Modifier.fillMaxWidth().heightIn(max=420.dp).navigationBarsPadding(),
-            contentPadding=PaddingValues(horizontal=20.dp,vertical=8.dp),
-        ) {
-            item {
-                Box(Modifier.fillMaxWidth().padding(bottom=12.dp)) {
-                    Label(if(rows.isEmpty()) "暂无可游鱼获" else "我的鱼境",23,true)
-                }
-            }
-            items(rows,key={it.id}) { r->
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min=52.dp).clip(RoundedCornerShape(12.dp))
-                        .clickable{ pick(r.id) }.padding(horizontal=12.dp,vertical=12.dp),
-                    verticalAlignment=Alignment.CenterVertically,
-                ){
-                    Label(r.speciesName+"    "+formatHomeCardTimestamp(r.capturedAt,r.createdAt),16)
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun SchoolChoice(group:Boolean,chosen:Boolean,active:Boolean,available:Boolean,unit:Dp,click:()->Unit){
     val interactions=remember { MutableInteractionSource() }
@@ -854,14 +796,15 @@ private fun SchoolChoice(group:Boolean,chosen:Boolean,active:Boolean,available:B
             contentDescription=if(group)"群鱼共游" else "单鱼欣赏"
             if(group && !available) stateDescription="暂无其他鱼种的可游鱼获"
         },contentAlignment=Alignment.Center) {
-        Text(if(group)"共游" else "单鱼",fontSize=13.sp,maxLines=1,
+        Text(if(group)"共游" else "单鱼",fontSize=(unit*12.89f).value.sp,fontWeight=FontWeight(550),maxLines=1,
             color=lerp(Color.White.copy(if(group && !available).6f else 1f),Color(0xff0d4c4a),amount))
     }
 }
 
 @Composable
 private fun DiveIcon(unit:Dp){
-    Canvas(Modifier.size(unit*44).background(Color(0x66042327),CircleShape)
+    Canvas(Modifier.size(unit*44).shadow(unit*3,CircleShape,clip=true)
+        .background(Brush.linearGradient(listOf(Color(0x58e2ffff),Color(0x4c00364e))))
         .border(.8.dp,Color(0x99ffffff),CircleShape)){
         val u=size.width/44
         val line=androidx.compose.ui.graphics.drawscope.Stroke(1.35f*u,cap=StrokeCap.Round)

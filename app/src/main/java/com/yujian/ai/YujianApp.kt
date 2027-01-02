@@ -2387,6 +2387,30 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                     var editTarget by remember(flightOwner, catchId) { mutableStateOf(CatchEditTarget.ALL) }
                     val fromHome = catchDetailTransition.homeOriginRecordId == catchId
                     val direct = remember(catchId,flightOwner) { flight?.takeIf { !it.key.home && it.key.record == catchId && it.key.owner == flightOwner } }
+                    // Prepare only the directly committed card, in parallel with the
+                    // detail route. No archive restore or neighbour I/O in the back gesture.
+                    LaunchedEffect(direct, flightOwner) {
+                        val saved = direct?.record ?: return@LaunchedEffect
+                        if (direct.memoryMaster == null || direct.bitmap.isRecycled) return@LaunchedEffect
+                        val preview = withContext(Dispatchers.IO) {
+                            try {
+                                com.yujian.ai.ui.home.aquaglass.RealmPage.load(
+                                    activityContext, flightOwner, saved, null, "", direct)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
+                        }
+                        direct.memoryPreview = preview
+                        direct.observe("memoryPrepared", "ready=${preview?.playable == true}")
+                    }
+                    DisposableEffect(direct) {
+                        onDispose {
+                            direct?.memoryPreview?.release()
+                            direct?.memoryPreview = null
+                        }
+                    }
                     var detailBox by remember(catchId) { mutableStateOf<PhotoEndpoint?>(null) }
                     val journalTrip = remember(entry, journalHost) {
                         journalHost.bind(entry, nav.previousBackStackEntry, catchId)
@@ -2409,6 +2433,15 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                         if (direct != null && measured != null && !direct.bitmap.isRecycled && flight == null) {
                             val back = SavedPhotoFlight(direct.key.copy(token=UUID.randomUUID().toString(),home=true),measured,direct.bitmap,false)
                             back.fromMemory = true
+                            val preview = direct.memoryPreview
+                            if (preview != null && journalRecord != null && preview.playable &&
+                                SaveMotion.ownsMemoryPhoto(back.key, flightOwner, journalRecord.id,
+                                    journalRecord.clientRecordId, journalRecord.imageUrl, preview.attachmentRevision,
+                                    com.yujian.ai.ui.recognition.v3.RealmArchive.attachmentRevision(
+                                        flightOwner, journalRecord.id, journalRecord.clientRecordId).value)) {
+                                back.memoryPreview = preview.lease()
+                            }
+                            back.observe("memoryLease", "ready=${back.memoryPreview != null}")
                             back.observe("memoryBack", "accepted")
                             flight = back
                             scope.launch {
@@ -3576,6 +3609,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                     },
                                                     record = createdRecord,
                                                 ).also {
+                                                    if (!home) it.memoryMaster = boundRealm
                                                     it.mark("PHOTO_COMMIT_CONFIRMED", committedAt)
                                                     if (home) {
                                                         it.changes = changes

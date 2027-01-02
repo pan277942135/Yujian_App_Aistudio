@@ -1,5 +1,9 @@
 package com.yujian.ai.ui.home.aquaglass
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
@@ -113,3 +117,31 @@ internal fun TurnHint(unit: Dp) {
 
 internal fun realmUsesDarkInk(lake: Lake?, photo: Boolean): Boolean =
     !photo && lake == Lake.Valley
+
+// A small sample of the matching section of the lake is the frosted
+// underlay. Neither the window nor the animated fish layer is read back.
+@Composable
+internal fun Modifier.lakeGlass(art: RealmArt?, tall: Boolean): Modifier {
+    val frost = remember(art?.sky, art?.lake, tall) {
+        art?.let {
+            val sky = it.sky
+            val top = (sky.height * it.lake.end * .265f / .352f).toInt()
+            val bottom = (sky.height * it.lake.end * (if (tall) .306f else .311f) / .352f).toInt()
+            val area = android.graphics.Rect((sky.width * .617f).toInt(), top, (sky.width * .936f).toInt(), bottom)
+            val sample = android.graphics.Bitmap.createBitmap(13, 5, android.graphics.Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(sample).drawBitmap(sky, area, android.graphics.Rect(0, 0, 13, 5),
+                android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+            sample.asImageBitmap()
+        }
+    }
+    return this.drawBehind {
+        if (frost != null) drawImage(frost, dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+            filterQuality = FilterQuality.Medium)
+    }
+}
+
+internal fun realmPhotoTitleSize(name: String, wide: Boolean): Float = when {
+    name.codePointCount(0, name.length) > 4 -> 31.44f
+    wide -> 42.05f
+    else -> 57.38f
+}

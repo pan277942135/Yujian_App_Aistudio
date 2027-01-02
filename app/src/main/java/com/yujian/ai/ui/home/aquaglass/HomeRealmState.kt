@@ -46,6 +46,10 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
     // Keep at most one verified local card, never neighbours or animation state.
     fun forReturn(): RealmPage? {
         if (!playable || sourceDigest.isEmpty()) return null
+        return lease()
+    }
+
+    fun lease(): RealmPage {
         return RealmPage(record,image,version,composition,body?.returnLease(),lake,
             sky,water,blur,mark,sourceDigest,attachmentRevision)
     }
@@ -65,7 +69,7 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
 
         // Immutable packaged art only. Pages retain strong references for their own lifetime.
         private val backgrounds=mutableMapOf<String,java.lang.ref.WeakReference<Bitmap>>()
-        private fun art(context:Context,name:String):Bitmap?=synchronized(backgrounds) {
+        internal fun art(context:Context,name:String):Bitmap?=synchronized(backgrounds) {
             backgrounds[name]?.get() ?: runCatching {
                 context.assets.open(if(name=="sky0") "home_realm/sky0.webp" else "welcome/$name.webp")
                     .use { BitmapFactory.decodeStream(it) }
@@ -77,7 +81,7 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
             var digest=""
             val photo=trip?.bitmap ?: loadAquaGlassPlanSourceBitmap(url,auth,1080,1800){ digest=it }
             val saved=ResultPhotoCompositionStore.load(context,owner,r.id,r.clientRecordId,r.imageUrl)
-            val current=trip?.entry?.bound
+            val current=trip?.entry?.bound ?: trip?.memoryMaster
             val ready=prepared?.takeIf { current === it.source && trip?.key?.owner == owner &&
                 trip.key.record == r.id && trip.key.version == r.imageUrl }
             val restored=if(photo==null || current!=null) null else runCatching {

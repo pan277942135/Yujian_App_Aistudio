@@ -5,6 +5,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SavedPhotoFlightTest {
+    @Test fun memoryPreviewRequiresExactActorPhotoClientAndAttachmentGeneration() {
+        val key = SaveDestinationKey("token", "guest:a", "fish", "v1", true, "attempt", "client")
+        fun accepts(candidate: SaveDestinationKey, revision: Long = 7) =
+            SaveMotion.ownsMemoryPhoto(candidate, "guest:a", "fish", "client", "v1", 7, revision)
+        assertTrue(accepts(key))
+        assertFalse(accepts(key.copy(owner = "guest:b")))
+        assertFalse(accepts(key.copy(record = "new")))
+        assertFalse(accepts(key.copy(version = "v2")))
+        assertFalse(accepts(key.copy(client = null)))
+        assertFalse(accepts(key, 8))
+    }
+
     @Test fun onlyTheSameInboundMemoryFlightCanDeferBack() {
         val key = SaveDestinationKey("token", "guest:a", "fish", "v1", false, "attempt", "client")
         assertTrue(SaveMotion.isMemoryArrival(key, key.copy()))

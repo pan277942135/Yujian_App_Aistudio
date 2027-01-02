@@ -4,6 +4,14 @@ import org.junit.Test
 import org.junit.Assert.*
 
 class HomeRealmTest {
+    @Test fun archiveGridAndPhotoPlaneUseAllScenesAndCountUnicodeNames() {
+        assertEquals(setOf("溪谷天光", "雪峰蓝湖", "芦湾落金", "荷塘听雨", "月照石潭"),
+            Lake.entries.map { it.caption }.toSet())
+        assertEquals(57.38f, realmPhotoTitleSize("𩶘鱼石斑", false), .001f)
+        assertEquals(42.05f, realmPhotoTitleSize("鳜鱼", true), .001f)
+        assertEquals(31.44f, realmPhotoTitleSize("大口黑鲈鱼", false), .001f)
+    }
+
     @Test fun statusBarFollowsRealmInkOnlyOnTheLightFront() {
         for (lake in Lake.values()) {
             assertEquals(lake == Lake.Valley, realmUsesDarkInk(lake, false))

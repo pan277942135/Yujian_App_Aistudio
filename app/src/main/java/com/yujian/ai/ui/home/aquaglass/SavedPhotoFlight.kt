@@ -165,6 +165,11 @@ data class SaveDestinationKey(val token:String,val owner:String,val record:Strin
 }
 
 internal object SaveMotion {
+    fun ownsMemoryPhoto(key: SaveDestinationKey, owner: String, id: String, client: String?,
+                        version: String, captured: Long, current: Long): Boolean =
+        key.owner == owner && key.record == id && key.client == client &&
+            key.version == version && captured == current
+
     fun isMemoryArrival(direct: SaveDestinationKey?, active: SaveDestinationKey?): Boolean =
         direct != null && !direct.home && direct == active
 
@@ -276,6 +281,17 @@ class SavedPhotoFlight(
     internal var entry: RealmEntry? = null
     var source: PhotoEndpoint = source
         private set
+
+    internal var memoryMaster: RealmMaster? = null
+    internal var memoryPreview: RealmPage? = null
+
+    internal fun memoryPage(owner: String, r: com.yujian.ai.catches.RemoteCatch, revision: Long): RealmPage? {
+        val page = memoryPreview ?: return null
+        if (!fromMemory || !key.home || page.image !== bitmap || bitmap.isRecycled ||
+            !SaveMotion.ownsMemoryPhoto(key, owner, r.id, r.clientRecordId, r.imageUrl,
+                page.attachmentRevision, revision)) return null
+        return page
+    }
 
     internal var fromMemory = false
     internal var memoryFrame: ImageBitmap? = null
