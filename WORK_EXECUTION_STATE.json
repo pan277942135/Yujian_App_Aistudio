@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "783b006c5a241ee5b23cdc1e17db54b7c60bbaa2",
+  "base_sha": "80f10a3824a30de8e0e9a00d4ad02ef41d86b1ed",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T03:17:33Z",
+  "checkpoint_updated_at": "2027-01-02T03:40:21Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "f8f357cfdc1f4dbedf998e4cca6757652bd3dc93",
+    "exact_head": "5dabe366bce8a16e229795d7ec13f6be85dff9de",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,25 +3126,15 @@
   ],
   "dependencies": [],
   "evidence": {
-    "MAIN_CLOSURE_11_R045_checkpoint": {
-      "revision": "f8f357cfdc1f4dbedf998e4cca6757652bd3dc93",
+    "MAIN_CLOSURE_11_R046_checkpoint": {
+      "revision": "5dabe366bce8a16e229795d7ec13f6be85dff9de",
       "release": false,
-      "report": "harness/reports/MAIN_CLOSURE_11/R045.md",
-      "base": "783b006c5a241ee5b23cdc1e17db54b7c60bbaa2",
-      "tested_source": "3c855f3041b512615977c22cc906f07e98c97b51",
-      "status": "B form retained, timed handoff evidence pending",
-      "failure": "No detached glow reproduced. Gaps preclude signoff. V03 latency and final signed coverage remain.",
-      "next_action": "Inspect V03 cold and warm press to actual first feedback. Keep prior stop records and signed QA evidence. No release."
-    },
-    "MAIN_CLOSURE_11_R044_checkpoint": {
-      "revision": "203f78c29089226db3a3cf8b5561981c10bcd797",
-      "release": false,
-      "report": "harness/reports/MAIN_CLOSURE_11/R044.md",
-      "base": "9e285c0ae7057054682854d4c09518bc53ffe5ae",
-      "tested_source": "d71aec2b9096a076b62bb0be1d96d8201aa65734",
-      "status": "B projection improved, C04/X09 visual FAIL",
-      "failure": "Abrupt form handoff and clipped button glow during B entry",
-      "next_action": "Check form ownership and button exposure. Verify remaining signed QA evidence and stop rules. No release."
+      "report": "harness/reports/MAIN_CLOSURE_11/R046.md",
+      "base": "80f10a3824a30de8e0e9a00d4ad02ef41d86b1ed",
+      "tested_source": "c1f32be6d2b32593b9d531ed0e7b05d32146d1a8",
+      "status": "Detail tap handling improved, V03 real response FAIL",
+      "failure": "100ms user-visible feedback not met on KVM software rendering; D51-T04 photo gap after release",
+      "next_action": "Repair photo return gap under D51-T04 first. Retain V03 timing and prior gate. Recheck R3 visible ink, signed QA and independent remaining gates. No release."
     },
     "AG_R1": {
       "authority": "User instruction and Yujian_Visual_QA@7d71a434839af6203062f3b43c37ab9aae7c9050 AG_R1/Contract.md section 3",
@@ -4429,6 +4419,26 @@
       "revision": "7666e6ae9294cd95a8c5021b1e71f094d790f831",
       "status": "Inline title and controls corrected, scope pending evidence",
       "tested_source": "42bfd2e4704b312a7c350747b0410f2dffd53edd"
+    },
+    "MAIN_CLOSURE_11_R044_checkpoint": {
+      "base": "9e285c0ae7057054682854d4c09518bc53ffe5ae",
+      "failure": "Abrupt form handoff and clipped button glow during B entry",
+      "next_action": "Check form ownership and button exposure. Verify remaining signed QA evidence and stop rules. No release.",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_11/R044.md",
+      "revision": "203f78c29089226db3a3cf8b5561981c10bcd797",
+      "status": "B projection improved, C04/X09 visual FAIL",
+      "tested_source": "d71aec2b9096a076b62bb0be1d96d8201aa65734"
+    },
+    "MAIN_CLOSURE_11_R045_checkpoint": {
+      "base": "783b006c5a241ee5b23cdc1e17db54b7c60bbaa2",
+      "failure": "No detached glow reproduced. Gaps preclude signoff. V03 latency and final signed coverage remain.",
+      "next_action": "Inspect V03 cold and warm press to actual first feedback. Keep prior stop records and signed QA evidence. No release.",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_11/R045.md",
+      "revision": "f8f357cfdc1f4dbedf998e4cca6757652bd3dc93",
+      "status": "B form retained, timed handoff evidence pending",
+      "tested_source": "3c855f3041b512615977c22cc906f07e98c97b51"
     },
     "NIGHT_1229_M4": {
       "approval": "https://github.com/pan277942135/Yujian_App_Aistudio/pull/15#issuecomment-8190787400",
@@ -7027,6 +7037,19 @@
         "symptom_key": "shutter_jump",
         "task_id": "YUJIAN_V24_R8"
       },
+      "61d19aba3d37661aff38": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "loc46/pair1 frames 48–50 PTS 6.512567–6.689644s, R046/loc46-strip.tsv, R046/48.jpg, loc46/blank.tsv and grass46/blank.tsv",
+            "hypothesis": "A shorter input path and retained source should avoid return discontinuity. Verify pixels independently of receipts.",
+            "source_sha": "f8f357cfdc1f4dbedf998e4cca6757652bd3dc93"
+          }
+        ],
+        "gate_id": "D51-T04",
+        "symptom_key": "返回首页回执释放后标题可见而原照缺失",
+        "task_id": "YUJIAN_V24_R8"
+      },
       "652af85b3e3c94a18ceb": {
         "closed": false,
         "failures": [
@@ -7305,6 +7328,19 @@
         "symptom_key": "wave_submission",
         "task_id": "YUJIAN_V24_R8"
       },
+      "e88fd847b9e6b5abf2b4": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "R046/loc46-pair1-cold.tsv frame 7 PTS 0.722944 accept to ROI 332ms, 20/20 above 100ms, 16 with intervening unchanged sample beyond 100ms.",
+            "hypothesis": "B currently repaints the animated plane until navigation and uses interaction collection plus recomposition for every tap. Invalidate only the pressed chip at Initial, avoid resubmitting the settled B plane, and compare down, acceptance, first ink, receiver and actual pixels.",
+            "source_sha": "f8f357cfdc1f4dbedf998e4cca6757652bd3dc93"
+          }
+        ],
+        "gate_id": "CL10-V03",
+        "symptom_key": "本地同源冷开 5 次过渡层首绘中位 188 ms，热开 70 ms，按钮实屏变化最早 253 ms。短屏分钟可见，签名包边滑取消、完成已验。100 ms 反馈未达，未代签实机。",
+        "task_id": "YUJIAN_V24_R8"
+      },
       "e9ed9c3ba2175d907644": {
         "closed": true,
         "failures": [
@@ -7411,7 +7447,7 @@
     },
     "schema_version": "1.0"
   },
-  "next_action": "Preserve existing stops. Inspect V03 cold and warm press to actual first feedback. Keep prior stop records and signed QA evidence. No release.",
+  "next_action": "Preserve existing stops. Repair photo return gap under D51-T04 first. Retain V03 timing and prior gate. Recheck R3 visible ink, signed QA and independent remaining gates. No release.",
   "phase": "P6",
   "prior_revalidation": {
     "device_validation": "NOT_RUN",
@@ -7565,7 +7601,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "f8f357cfdc1f4dbedf998e4cca6757652bd3dc93",
+  "source_sha": "5dabe366bce8a16e229795d7ec13f6be85dff9de",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
