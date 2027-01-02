@@ -1,9 +1,27 @@
 package com.yujian.ai.ui.home.aquaglass
 
 import org.junit.Test
+import com.yujian.ai.ui.recognition.v3.FishBox
 import org.junit.Assert.*
 
 class HomeRealmTest {
+    @Test fun coldFrameProtectsBothSubjectsWithoutWaitingForASwimLease() {
+        val edge = 873f * HOME_PHOTO_EDGE
+        for ((w,h,box) in listOf(Triple(810,1080,FishBox(.14,.15,.68,.92)),
+                                  Triple(941,1672,FishBox(.017,.46,1.0,.68)))) {
+            val rect = requireNotNull(protectedPhotoFrame(w,h,edge,box,null))
+            assertTrue(rect.left <= 0f && rect.top <= 0f)
+            assertTrue(rect.right >= 392.99f && rect.bottom >= edge-.01f)
+            assertEquals(w.toFloat()/h,rect.width/rect.height,.0001f)
+            assertTrue(rect.left+rect.width*box.left >= 0 && rect.left+rect.width*box.right <= 393.001)
+            assertTrue(rect.top+rect.height*box.top >= 0 && rect.top+rect.height*box.bottom <= edge-11.99f)
+        }
+        val fish = FishBox(.2,.2,.7,.6)
+        assertNull(protectedPhotoFrame(800,600,edge,fish,FishBox(.0,.0,1.0,1.0)))
+        assertNull(protectedPhotoFrame(192,256,edge,fish,null))
+        assertNull(protectedPhotoFrame(1440,1920,edge,null,null))
+    }
+
     @Test fun onlyPlayableFrontOwnsSchoolControl() {
         assertTrue(realmShowsSchoolSelector(true, false))
         assertFalse(realmShowsSchoolSelector(true, true))

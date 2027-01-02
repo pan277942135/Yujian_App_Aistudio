@@ -144,9 +144,13 @@ void main(){
     float j=float(i),beam=x-342.+j*45.+y*(.19+j*.076)+7.*sin(t*.47+j);
     light+=max(0.,1.-abs(beam)/(14.+.094*y));
  }
- float a=sin(x*.06+y*.15+t+sin(x*.1-t));
- float b=cos(x*.09-y*.135+t*1.43);
- color+=sun*wet*k*(water.w*light+.063*pow(1.-min(1.,abs(a+b)),6.))*(1.-smoothstep(150.,h,row));
+ // A sum of two unit waves factors into crossing families of
+ // permanent zero lines. Break the glints along the moving light
+ // shafts instead. Keep the surface displacement and source UV intact.
+ float bend=sin(.045*x+.012*y+.73*t)+.55*cos(.022*x-.036*y-.49*t);
+ float ripple=sin(.116*x+.087*y+2.9*bend-1.23*t+1.37*sin(.036*x+.071*y+.58*t));
+ float gleam=smoothstep(.18,1.,ripple)*(.32+.68*smoothstep(-1.1,1.,bend));
+ color+=sun*wet*k*(water.w*light+.049*gleam*(.79+.21*min(1.,light)))*(1.-smoothstep(150.,h,row));
  float fade=mix(1.-smoothstep(.71*h,h,y),1.,d);
  gl_FragColor=vec4(color*fade,fade);
 }

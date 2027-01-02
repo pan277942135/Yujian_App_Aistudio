@@ -1,8 +1,33 @@
 package com.yujian.ai.ui.home.aquaglass
 
 import android.graphics.*
+import com.yujian.ai.ui.recognition.v3.FishBox
 import com.yujian.ai.ui.recognition.v3.RealmMotion.sm
 import kotlin.math.*
+
+/**
+ * A late swimming layer must not determine the crop of the original. Fill
+ * the visible area only when the entire verified union fits above the lip.
+ * Units are the 393-wide page, independent of decoded bitmap resolution.
+ */
+internal fun protectedPhotoFrame(width: Int, height: Int, edge: Float,
+                                primary: FishBox?, extra: FishBox?): androidx.compose.ui.geometry.Rect? {
+    if (min(width, height) < 320 || !edge.isFinite() || edge <= 0f ||
+        primary?.valid() != true || extra?.valid() == false) return null
+    val subject = if (extra == null) primary else primary.union(extra)
+    val aspect = width.toFloat() / height
+    val w = max(393f, edge * aspect)
+    val h = w / aspect
+    fun origin(frame: Float, span: Float, a: Double, b: Double, reserve: Float): Float? {
+        val minOrigin = max(min(0f, frame - span), -a.toFloat() * span)
+        val maxOrigin = min(0f, frame - reserve - b.toFloat() * span)
+        if (minOrigin > maxOrigin) return null
+        return ((frame - span) * .5f).coerceIn(minOrigin, maxOrigin)
+    }
+    val x = origin(393f, w, subject.left, subject.right, 0f) ?: return null
+    val y = origin(edge, h, subject.top, subject.bottom, 12f) ?: return null
+    return androidx.compose.ui.geometry.Rect(x, y, x+w, y+h)
+}
 
 /** Physical photo bounds and UVs are shared by the glass, the two-point flip and detail return. */
 internal class RealmPhotoPlane(val page:RealmPage,val h:Float) {
@@ -38,40 +63,46 @@ internal class RealmPhotoPlane(val page:RealmPage,val h:Float) {
         val b=page.image
         if(b!=null) {
             val r=b.width.toFloat()/b.height
-            val crop=page.composition?.takeIf { it.isValid }?.cropNorm
-            val fish=page.body
-            val cx=crop?.center?.x ?: .5f
-            val cy=crop?.center?.y ?: .5f
-            val mid=if(r>=1) .414f else .426f
-            var w=min(393f,.458f*h*r)
-            var y=mid*h
-            if(fish!=null) {
-                val span=abs(fish.tailX-fish.mouthX)
-                val rise=abs(fish.tailY-fish.mouthY)
-                w=when {
-                    rise>.56f && r<.95f -> max(393f,.683f*h*r)
-                    span>.56f && rise<.4f -> 393f
-                    r<.96f -> min(.53f*h*r,393f)
-                    else -> min(393f,.458f*h*r)
+            val window = page.composition?.takeIf { it.isValid }?.immersive
+            val framed = protectedPhotoFrame(b.width,b.height,edge,window?.primary,window?.extra)
+            if (framed != null) {
+                image.set(framed.left,framed.top,framed.right,framed.bottom)
+            } else {
+                val crop=page.composition?.takeIf { it.isValid }?.cropNorm
+                val fish=page.body
+                val cx=crop?.center?.x ?: .5f
+                val cy=crop?.center?.y ?: .5f
+                val mid=if(r>=1) .414f else .426f
+                var w=min(393f,.458f*h*r)
+                var y=mid*h
+                if(fish!=null) {
+                    val span=abs(fish.tailX-fish.mouthX)
+                    val rise=abs(fish.tailY-fish.mouthY)
+                    w=when {
+                        rise>.56f && r<.95f -> max(393f,.683f*h*r)
+                        span>.56f && rise<.4f -> 393f
+                        r<.96f -> min(.53f*h*r,393f)
+                        else -> min(393f,.458f*h*r)
+                    }
+                    if(rise>.56f) y=.3185f*h
+                    w=min(w,min(389/max(span,.1f),(.63f*h)*r/max(.1f,rise)))
                 }
-                if(rise>.56f) y=.3185f*h
-                w=min(w,min(389/max(span,.1f),(.63f*h)*r/max(.1f,rise)))
+                if(min(b.width,b.height)<320) w=min(w,b.width*1.36f)
+                val ht=w/r
+                var x=196.5f-w*cx
+                var top=when {
+                    fish!=null && abs(fish.tailX-fish.mouthX)>.56f && ht>edge -> .414f*h-.56f*ht
+                    fish!=null && abs(fish.tailY-fish.mouthY)>.56f -> -.023f*h
+                    else -> y-ht*cy
+                }
+                if(fish==null || w<393f) x=(393-w)/2
+                if(fish==null || ht<edge) top=top.coerceIn(0f,max(0f,edge-ht))
+                if(fish!=null){
+                    x=x.coerceIn(2-min(fish.mouthX,fish.tailX)*w,max(2-min(fish.mouthX,fish.tailX)*w,391-max(fish.mouthX,fish.tailX)*w))
+                    top=top.coerceIn(4-min(fish.mouthY,fish.tailY)*ht,max(4-min(fish.mouthY,fish.tailY)*ht,edge-8-max(fish.mouthY,fish.tailY)*ht))
+                }
+                image.set(x,top,x+w,top+ht)
             }
-            if(min(b.width,b.height)<320) w=min(w,b.width*1.36f)
-            val ht=w/r
-            var x=196.5f-w*cx
-            var top=when {
-                fish!=null && abs(fish.tailX-fish.mouthX)>.56f && ht>edge -> .414f*h-.56f*ht
-                fish!=null && abs(fish.tailY-fish.mouthY)>.56f -> -.023f*h
-                else -> y-ht*cy
-            }
-            if(fish==null || w<393f) x=(393-w)/2
-            if(fish==null || ht<edge) top=top.coerceIn(0f,max(0f,edge-ht))
-            if(fish!=null){
-                x=x.coerceIn(2-min(fish.mouthX,fish.tailX)*w,max(2-min(fish.mouthX,fish.tailX)*w,391-max(fish.mouthX,fish.tailX)*w))
-                top=top.coerceIn(4-min(fish.mouthY,fish.tailY)*ht,max(4-min(fish.mouthY,fish.tailY)*ht,edge-8-max(fish.mouthY,fish.tailY)*ht))
-            }
-            image.set(x,top,x+w,top+ht)
         }
         lip.moveTo(-2f,wave(-2f))
         for(x in 0..396 step 2) lip.lineTo(x.toFloat(),wave(x.toFloat()))
