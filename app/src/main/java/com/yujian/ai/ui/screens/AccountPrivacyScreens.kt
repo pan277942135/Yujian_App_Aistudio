@@ -212,6 +212,7 @@ private fun R3UserAvatarContent(
         RemoteImage(
             url = resolvedUrl,
             authToken = profile.accessToken,
+            cacheIdentity = "avatar:${profile.userId}:${profile.profileVersion}",
             contentDescription = "用户头像",
             modifier = modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,

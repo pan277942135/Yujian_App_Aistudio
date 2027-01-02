@@ -1382,10 +1382,24 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
             if ((error as? ApiException)?.statusCode == 401 && sessionManager.matches(active, accountGeneration)) logoutToHome()
         }
     }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        var stopped = false
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) stopped = true
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_START && stopped) {
+                stopped = false
+                guideRetry++
+                session?.let { adoptGuestArchive(it, readOnly = true) }
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(guideRetry) {
         guideLoading = true
         guideError = null
-        runCatching { fishKnowledgeRepository.listSpecies() }
+        runCatching { fishKnowledgeRepository.listSpecies() }.also { if (!isActive) return@LaunchedEffect }
             .onSuccess { remote ->
                 guideSpecies = mergeGuideItems(remote)
                 guideOfflinePreview = false
@@ -2018,7 +2032,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                     val loggedIn = authRepository.login(username, password)
                                     if (!sessionManager.isGenerationCurrent(generation) || nav.currentBackStackEntry !== authEntry || !isActive) return@launch
                                     check(loggedIn.userId.isNotBlank() && loggedIn.accessToken.isNotBlank())
-                                    sessionManager.save(loggedIn)
+                                    sessionManager.saveCommitted(loggedIn)
                                     check(sessionManager.current() == loggedIn)
                                     catchesState = CatchArchiveState(ownerKey = loggedIn.userId)
                                     receiptOwner = loggedIn.userId
@@ -2087,14 +2101,14 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                 var accountCreated = false
                                 try {
                                     val fromArchive = authRecordId != null
-                                    authRepository.register(username, password, nickname)
+                                    val identity = authRepository.register(username, password, nickname)
                                     if (!sessionManager.isGenerationCurrent(generation) || nav.currentBackStackEntry !== authEntry || !isActive) return@launch
                                     accountCreated = true
                                     authDraft.registered(username)
                                     val registered = authRepository.login(username, password)
                                     if (!sessionManager.isGenerationCurrent(generation) || nav.currentBackStackEntry !== authEntry || !isActive) return@launch
-                                    check(registered.userId.isNotBlank() && registered.accessToken.isNotBlank())
-                                    sessionManager.save(registered)
+                                    check(registered.userId == identity.getString("user_id") && registered.accessToken.isNotBlank())
+                                    sessionManager.saveCommitted(registered)
                                     check(sessionManager.current() == registered)
                                     catchesState = CatchArchiveState(ownerKey = registered.userId)
                                     receiptOwner = registered.userId
@@ -3799,7 +3813,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                     var detailOfflinePreview by remember(entry, key) { mutableStateOf(false) }
                     var detailError by remember(entry, key) { mutableStateOf<String?>(null) }
                     var detailRetry by remember(entry, key) { mutableIntStateOf(0) }
-                    LaunchedEffect(entry, key, detailRetry) {
+                    LaunchedEffect(entry, key, detailRetry, guideRetry) {
                         val generation = detailRetry
                         detailLoading = true
                         detailError = null

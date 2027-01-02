@@ -112,7 +112,7 @@ internal fun FishGuideRingPhotoCard(
             Image(
                 bitmap = bmp.asImageBitmap(),
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
                 alignment = Alignment.TopCenter,
                 colorFilter = if (item.discovered) null else RingGrayscaleFilter,
                 filterQuality = FilterQuality.Medium,

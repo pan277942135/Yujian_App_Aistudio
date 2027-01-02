@@ -61,16 +61,14 @@ fun List<FishGuideItem>.toFishGuidePresentation(
     val status = item.coverHeroStatus.cleanOrNull()?.uppercase() ?: "MISSING"
     val versionId = item.coverHeroVersionId?.takeIf { it > 0 }
     val heroEligible = status == "ACTIVE" && rawHeroImage.isUsableImageAddress() && versionId != null
-    // Cover priority: the CMS list cover_image first, then the versioned
-    // cover_hero artwork, and finally the legacy catalog `image` artwork.
     val rawCoverImage = item.coverImage.cleanOrNull()?.takeIf { it.isUsableImageAddress() }
-    val usingCoverImage = rawCoverImage != null
+    fun resolve(raw: String?) = raw?.let { resolveAssetUrl(it)?.trim()?.takeIf { url -> url.isUsableImageAddress() } }
+    val hero = if (heroEligible) resolve(rawHeroImage) else null
+    val cover = if (hero == null) resolve(rawCoverImage) else null
+    val usingCoverImage = cover != null
     val rawCatalogImage = item.catalogImage.cleanOrNull()?.takeIf { it.isUsableImageAddress() }
-    val usingCoverHero = !usingCoverImage && heroEligible
-    val rawImage = rawCoverImage
-        ?: if (usingCoverHero) rawHeroImage else null
-        ?: rawCatalogImage
-    val resolvedImage = rawImage?.let { resolveAssetUrl(it)?.trim()?.takeIf { url -> url.isUsableImageAddress() } }
+    val usingCoverHero = hero != null
+    val resolvedImage = hero ?: cover ?: resolve(rawCatalogImage)
     val effectiveSourceTag = when {
         usingCoverImage -> "COVER_IMAGE"
         usingCoverHero -> "COVER_HERO"

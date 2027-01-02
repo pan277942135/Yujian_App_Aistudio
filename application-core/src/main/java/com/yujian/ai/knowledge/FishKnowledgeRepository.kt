@@ -85,8 +85,8 @@ class FishKnowledgeRepository(
         val connection = (URL(root + path).openConnection() as HttpURLConnection).apply {
             com.yujian.ai.network.MobileOrigin.stamp(this)
             requestMethod = "GET"
-            connectTimeout = 10_000
-            readTimeout = 20_000
+            connectTimeout = 3_000
+            readTimeout = 6_000
             setRequestProperty("Accept", "application/json")
         }
         return try {

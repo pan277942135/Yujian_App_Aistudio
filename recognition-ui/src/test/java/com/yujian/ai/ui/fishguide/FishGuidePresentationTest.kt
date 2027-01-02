@@ -97,7 +97,7 @@ class FishGuidePresentationTest {
     }
 
     @Test
-    fun catalogCoverImageTakesPrecedenceOverVersionedCoverHero() {
+    fun activeHeroPrecedesListCoverWithOriginFallback() {
         val source = FishGuideItem(
             id = "grass",
             nameCn = "草鱼",
@@ -110,10 +110,12 @@ class FishGuidePresentationTest {
             value?.let { if (it.startsWith("http")) it else "https://api.example$it" }
         }.single()
 
-        assertEquals("https://cdn.example/catalog-cover.webp", item.imageUrl)
-        assertNull(item.imageVersionId)
-        assertTrue(item.imageCacheIdentity.orEmpty().contains("COVER_IMAGE"))
-        assertFalse(item.imageCacheIdentity.orEmpty().contains("303"))
+        assertEquals("https://api.example" + source.coverHeroImage, item.imageUrl)
+        assertEquals(303, item.imageVersionId)
+        assertTrue(item.imageCacheIdentity.orEmpty().contains("COVER_HERO"))
+        val fallback = listOf(source).toFishGuidePresentation { it?.takeIf { url -> url == source.coverImage } }.single()
+        assertEquals(source.coverImage, fallback.imageUrl)
+        assertNull(fallback.imageVersionId)
 
         val legacyFallback = source.copy(
             coverImage = null,

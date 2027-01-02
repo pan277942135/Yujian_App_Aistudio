@@ -33,10 +33,17 @@ class AuthRepository(
     private val baseUrl: String = BuildConfig.USER_API_BASE_URL,
 ) {
     suspend fun register(username: String, password: String, nickname: String) = withContext(Dispatchers.IO) {
+        val displayName = nickname.trim()
+        require(username.matches(Regex("[A-Za-z0-9_-]{3,32}"))) { "用户名须为 3–32 位字母、数字、下划线或短横线" }
+        require(password.codePointCount(0, password.length) in 6..72 && password.toByteArray().size <= 72) { "密码至少 6 个字符且不能超过 72 字节" }
+        require(displayName.codePointCount(0, displayName.length) in 1..20) { "昵称须为 1–20 个字符" }
         request(
             path = "/api/v1/auth/register",
-            body = JSONObject().put("username", username).put("password", password).put("nickname", nickname),
-        )
+            body = JSONObject().put("username", username).put("password", password).put("nickname", displayName),
+        ).also {
+            check(it.getString("username") == username && !it.has("access_token"))
+            check(it.getString("user_id").isNotBlank())
+        }
     }
 
     suspend fun login(username: String, password: String): UserSession = withContext(Dispatchers.IO) {
@@ -197,6 +204,7 @@ class AuthRepository(
             val text = (if (code in 200..299) connection.inputStream else connection.errorStream)
                 ?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
             if (code !in 200..299) throw apiFailure(code, text)
+            if (path == "/api/v1/auth/register" && code != 201) throw IOException("注册结果待确认，请尝试登录")
             unwrapEnvelope(JSONObject(text), code)
         } finally {
             connection.disconnect()
