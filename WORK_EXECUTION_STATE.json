@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "80f10a3824a30de8e0e9a00d4ad02ef41d86b1ed",
+  "base_sha": "d10d8febb53f913a95d38d0c2483b99fab2f99ca",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T03:40:21Z",
+  "checkpoint_updated_at": "2027-01-02T04:07:27Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "5dabe366bce8a16e229795d7ec13f6be85dff9de",
+    "exact_head": "08ac7a80b214f4da01c011a4b2935a2c036b492a",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,15 +3126,15 @@
   ],
   "dependencies": [],
   "evidence": {
-    "MAIN_CLOSURE_11_R046_checkpoint": {
-      "revision": "5dabe366bce8a16e229795d7ec13f6be85dff9de",
+    "MAIN_CLOSURE_11_R047_checkpoint": {
+      "revision": "08ac7a80b214f4da01c011a4b2935a2c036b492a",
       "release": false,
-      "report": "harness/reports/MAIN_CLOSURE_11/R046.md",
-      "base": "80f10a3824a30de8e0e9a00d4ad02ef41d86b1ed",
-      "tested_source": "c1f32be6d2b32593b9d531ed0e7b05d32146d1a8",
-      "status": "Detail tap handling improved, V03 real response FAIL",
-      "failure": "100ms user-visible feedback not met on KVM software rendering; D51-T04 photo gap after release",
-      "next_action": "Repair photo return gap under D51-T04 first. Retain V03 timing and prior gate. Recheck R3 visible ink, signed QA and independent remaining gates. No release."
+      "report": "harness/reports/MAIN_CLOSURE_11/R047.md",
+      "base": "d10d8febb53f913a95d38d0c2483b99fab2f99ca",
+      "tested_source": "4522d1ba1274e19dfd18ecfdb6b29886dc2f752e",
+      "status": "No blank photo across 20 local returns. H baseline and V03 response still FAIL",
+      "failure": "V03 JOINT_DIAGNOSIS; R301 CTA baseline residual",
+      "next_action": "Honor V03 hard stop. Correct R3 residual footer, verify signed QA with explicit gaps. No release."
     },
     "AG_R1": {
       "authority": "User instruction and Yujian_Visual_QA@7d71a434839af6203062f3b43c37ab9aae7c9050 AG_R1/Contract.md section 3",
@@ -4439,6 +4439,16 @@
       "revision": "f8f357cfdc1f4dbedf998e4cca6757652bd3dc93",
       "status": "B form retained, timed handoff evidence pending",
       "tested_source": "3c855f3041b512615977c22cc906f07e98c97b51"
+    },
+    "MAIN_CLOSURE_11_R046_checkpoint": {
+      "base": "80f10a3824a30de8e0e9a00d4ad02ef41d86b1ed",
+      "failure": "100ms user-visible feedback not met on KVM software rendering; D51-T04 photo gap after release",
+      "next_action": "Repair photo return gap under D51-T04 first. Retain V03 timing and prior gate. Recheck R3 visible ink, signed QA and independent remaining gates. No release.",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_11/R046.md",
+      "revision": "5dabe366bce8a16e229795d7ec13f6be85dff9de",
+      "status": "Detail tap handling improved, V03 real response FAIL",
+      "tested_source": "c1f32be6d2b32593b9d531ed0e7b05d32146d1a8"
     },
     "NIGHT_1229_M4": {
       "approval": "https://github.com/pan277942135/Yujian_App_Aistudio/pull/15#issuecomment-8190787400",
@@ -7037,6 +7047,19 @@
         "symptom_key": "shutter_jump",
         "task_id": "YUJIAN_V24_R8"
       },
+      "60e5b8f4f3c99283ce79": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "S1 N [101, 118] species [137, 145] lens [705, 785] label [787, 799] review [767, 777]\nSingle N [110, 128] species [142, 153] lens [713, 768] label [791, 803] review [774, 783]\nSingle N [101, 119] species [136, 155] lens [703, 758] label [790, 804] review [759, 780]",
+            "hypothesis": "Apply NH07 opaque inset only to fallback pixels. Account for Android font metrics and position CTA as one unit respecting native navigation insets.",
+            "source_sha": "5dabe366bce8a16e229795d7ec13f6be85dff9de"
+          }
+        ],
+        "gate_id": "HOME-R301",
+        "symptom_key": "R3 统计视觉基线和快门低于冻结稿，默认头像透明边未抵扣",
+        "task_id": "YUJIAN_V24_R8"
+      },
       "61d19aba3d37661aff38": {
         "closed": false,
         "failures": [
@@ -7335,6 +7358,11 @@
             "evidence": "R046/loc46-pair1-cold.tsv frame 7 PTS 0.722944 accept to ROI 332ms, 20/20 above 100ms, 16 with intervening unchanged sample beyond 100ms.",
             "hypothesis": "B currently repaints the animated plane until navigation and uses interaction collection plus recomposition for every tap. Invalidate only the pressed chip at Initial, avoid resubmitting the settled B plane, and compare down, acceptance, first ink, receiver and actual pixels.",
             "source_sha": "f8f357cfdc1f4dbedf998e4cca6757652bd3dc93"
+          },
+          {
+            "evidence": "13/20 returns to detail had an unchanged frame after 100ms from OPEN_START. See R047/paired and grass, all *.tsv.",
+            "hypothesis": "First press draw 24ms with 200ms issuing commands and 366ms until change. Reduce redundant photo underlay fills below the opaque glass before detail. Separate real software raster timing from GPU evidence.",
+            "source_sha": "5dabe366bce8a16e229795d7ec13f6be85dff9de"
           }
         ],
         "gate_id": "CL10-V03",
@@ -7447,7 +7475,7 @@
     },
     "schema_version": "1.0"
   },
-  "next_action": "Preserve existing stops. Repair photo return gap under D51-T04 first. Retain V03 timing and prior gate. Recheck R3 visible ink, signed QA and independent remaining gates. No release.",
+  "next_action": "Preserve existing stops. Honor V03 hard stop. Correct R3 residual footer, verify signed QA with explicit gaps. No release.",
   "phase": "P6",
   "prior_revalidation": {
     "device_validation": "NOT_RUN",
@@ -7601,7 +7629,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "5dabe366bce8a16e229795d7ec13f6be85dff9de",
+  "source_sha": "08ac7a80b214f4da01c011a4b2935a2c036b492a",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
