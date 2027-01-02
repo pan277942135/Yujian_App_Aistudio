@@ -40,7 +40,7 @@ internal fun ownsCommittedPhoto(key: SaveDestinationKey, owner: String, r: Remot
 internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:String,
     val composition:PhotoCompositionSpec?,val body:HomeRealmBody?,val lake:Lake?,
     val sky:Bitmap?,val water:Bitmap?,val blur:Bitmap?,val mark:Bitmap?,
-    val sourceDigest:String = "", val attachmentRevision:Long = -1L, val still:Bitmap? = null) {
+    val sourceDigest:String = "", val attachmentRevision:Long = -1L, val still:Bitmap? = null, val restoring:Boolean = false) {
     val art=if(lake!=null && sky!=null && water!=null) RealmArt(lake,sky,water) else null
     val style=com.yujian.ai.ui.recognition.v3.SwimStyle.of(record.schoolKey())
     val viewable get()=art!=null && image!=null && (body!=null || still?.isRecycled==false)
@@ -92,7 +92,9 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
         }
 
         suspend fun load(context:Context,owner:String,r:RemoteCatch,url:String?,auth:String,
-                         trip:SavedPhotoFlight?=null, prepared:Prepared?=null):RealmPage {
+                         trip:SavedPhotoFlight?=null, prepared:Prepared?=null,
+                         onOriginal:(suspend (RealmPage)->Unit)?=null):RealmPage {
+            val start=android.os.SystemClock.uptimeMillis()
             var digest=""
             val photo=trip?.bitmap ?: loadAquaGlassPlanSourceBitmap(url,auth,1080,1800){ digest=it }
             val saved=ResultPhotoCompositionStore.load(context,owner,r.id,r.clientRecordId,r.imageUrl) { verified ->
@@ -106,6 +108,16 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
             // Capture the generation BEFORE reading. A concurrent publication must
             // invalidate this read, including a negative result.
             val revision=com.yujian.ai.ui.recognition.v3.RealmArchive.attachmentRevision(owner,r.id,r.clientRecordId).value
+            val blur=photo?.let(::photoField)
+            // The original was decoded and hashed from this record's own bytes.
+            // Do not hold it behind mask verification, rig construction or lake decoding.
+            if (onOriginal!=null && trip==null && photo!=null && digest.isNotEmpty()) {
+                val visible=RealmPage(r,photo,identity(owner,r,digest,null,revision),saved,
+                    null,null,null,null,blur,null,digest,revision,restoring=true)
+                onOriginal(visible)
+                if(com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d("HomeR21",
+                    "original page=${homeAuditHash(r.id)} ms=${android.os.SystemClock.uptimeMillis()-start}")
+            }
             val restored=if(photo==null || ready!=null) null else try {
                 if(current!=null) HomeRealmBody.display(current) else
                     HomeRealmBody.restoreDisplay(context,owner,r.id,r.clientRecordId,r.imageUrl,digest)
@@ -118,12 +130,9 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
             val spec=ready?.source?.spec ?: restored?.spec
             val lake=Lake.entries.firstOrNull { it.id==spec?.scene }
             val fish=if(lake==null) null else ready?.fish ?: restored?.body
-            val blur=photo?.let {
-                photoField(it)
-            }
             val version=identity(owner,r,digest,spec,revision)
             if(com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d("HomeR21",
-                "ready page=${homeAuditHash(r.id)} photo=${photo!=null} scene=$lake fish=${fish!=null}")
+                "ready page=${homeAuditHash(r.id)} photo=${photo!=null} scene=$lake fish=${fish!=null} ms=${android.os.SystemClock.uptimeMillis()-start}")
             return RealmPage(r,photo,version,saved,fish,lake,
                 ready?.sky ?: lake?.let { art(context,"sky${it.ordinal}") },
                 ready?.water ?: lake?.let { art(context,"water${it.ordinal}") },

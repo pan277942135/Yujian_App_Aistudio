@@ -112,7 +112,7 @@ internal data class RealmSlide(val offset: Float, val ready: Boolean) {
 
 @Composable
 private fun visiblePage(owner:String,r:RemoteCatch,url:String?,token:String,trip:SavedPhotoFlight?,retry:Int,
-                        controller:CatchDetailTransitionController?):RealmPage? {
+                        controller:CatchDetailTransitionController?, primary:Boolean):RealmPage? {
     val context=LocalContext.current
     val revision by remember(owner,r.id,r.clientRecordId){
         RealmArchive.attachmentRevision(owner,r.id,r.clientRecordId)
@@ -122,10 +122,19 @@ private fun visiblePage(owner:String,r:RemoteCatch,url:String?,token:String,trip
     LaunchedEffect(owner,r.id,r.imageUrl,revision,retry,arrival?.key) {
         // A late flight must paint its own committed pixels. Keep the old frame on screen
         // while decoding and retain the accepted page when the ticket is withdrawn.
-        if(page==null || page?.attachmentRevision!=revision || arrival!=null && page?.image!==arrival.bitmap) {
+        if(page==null || page?.restoring==true || page?.attachmentRevision!=revision || arrival!=null && page?.image!==arrival.bitmap) {
             val received = if (arrival == null && controller?.phase == CatchDetailTransitionPhase.RETURN)
                 controller.session?.let { controller.localPhoto?.takeHome(it.token,owner,r) } else null
-            page=arrival?.entry?.prepared ?: arrival?.memoryPage(owner, r, revision) ?: received ?: withContext(decoder) { RealmPage.load(context,owner,r,url,token,arrival) }
+            val showOriginal:(suspend (RealmPage)->Unit)? =
+                if(!primary || page!=null || arrival!=null || controller!=null) null else { original ->
+                    withContext(Dispatchers.Main.immediate) {
+                        if (page==null && original.attachmentRevision==revision) page=original
+                    }
+                }
+            page=arrival?.entry?.prepared ?: arrival?.memoryPage(owner, r, revision) ?: received
+                ?: withContext(decoder) {
+                    RealmPage.load(context,owner,r,url,token,arrival,onOriginal=showOriginal)
+                }
         }
     }
     DisposableEffect(page){ val old=page;onDispose { old?.release() } }
@@ -214,19 +223,19 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     for(i in window) {
         // The first composition has no visible pixels. Do not let adjacent
         // photos compete with the current archive for both decoder workers.
-        if (i != index && pages[index] == null) break
+        if (i != index && (pages[index] == null || pages[index]?.restoring==true)) break
         val r=records[i]
         pages[i]=key(owner,r,token) {
-            visiblePage(owner,r,resolve(r.imageUrl),token,trip,if(i==index) retry else 0,if(receiving && i==index) controller else null)
+            visiblePage(owner,r,resolve(r.imageUrl),token,trip,if(i==index) retry else 0,if(receiving && i==index) controller else null,i==index)
         }
     }
     val loadingPage=pages[index]
-    recovered?.takeIf { loadingPage!=null && !loadingPage.viewable &&
+    recovered?.takeIf { loadingPage!=null && !loadingPage.restoring && !loadingPage.viewable &&
         it.attachmentRevision==loadingPage.attachmentRevision && it.record==record &&
         it.image===loadingPage.image }?.let { pages[index]=it }
     DisposableEffect(recovered) { val lease=recovered;onDispose { lease?.release() } }
     val page=pages[index]
-    val companions=rememberSchool(context,owner,records,page.takeUnless { receiving || directReturn },pages,resolve,token)
+    val companions=rememberSchool(context,owner,records,page.takeUnless { receiving || directReturn || it?.restoring==true },pages,resolve,token)
     val back=effectivePreferBack || page?.viewable==false
     val arriving=entry!=null && !entry.stopped && entry.record.id==current &&
         entry.record.imageUrl==record.imageUrl && entry.record.clientRecordId==record.clientRecordId
@@ -235,7 +244,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     // Use the same scoped verifier as detail. Never start work for prefetched cards.
     val recoverVisible = interactive && !receiving && trip == null && mode == RealmMode.Idle &&
         owner.startsWith("guest:") && !record.clientRecordId.isNullOrBlank() &&
-        page?.image != null && !page.viewable && page.body == null &&
+        page?.image != null && !page.restoring && !page.viewable && page.body == null &&
         com.yujian.ai.ui.recognition.v3.RealmMaster.enabled
     LaunchedEffect(owner, current, record.imageUrl, record.clientRecordId, page, recoverVisible) {
         if (!recoverVisible || page == null) return@LaunchedEffect

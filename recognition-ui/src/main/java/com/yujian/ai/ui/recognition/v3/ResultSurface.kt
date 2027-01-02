@@ -559,6 +559,12 @@ fun ResultSurface(
                                     width(ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY, base.copy(fontSize = placeholderSize))
                                 else width(displayedValue, style)
                                 val inputWidth = with(density) { (numberWidth + 4.dp.toPx()).coerceAtMost(room).toDp() }
+                                // Both cells share a line box even when only one placeholder is
+                                // visible. Use the real scaled typeface instead of a fixed dp height.
+                                val lineHeight = with(density) {
+                                    measure.measure("88", base.copy(fontSize = 32.sp), softWrap = false)
+                                        .size.height.toDp()
+                                }
                                 Column(
                                     modifier = modifier
                                         .heightIn(min = 72.dp)
@@ -568,7 +574,7 @@ fun ResultSurface(
                                     verticalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = lineHeight),
                                         verticalAlignment = Alignment.Bottom,
                                     ) {
                                         BasicTextField(
@@ -597,14 +603,16 @@ fun ResultSurface(
                                                 onDone = { focus.clearFocus() },
                                             ),
                                             decorationBox = { input ->
-                                                if (displayedValue.isEmpty()) {
-                                                    Text(
-                                                        text = ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
-                                                        style = style.copy(color = mutedInk, fontSize = placeholderSize),
-                                                        maxLines = 1,
-                                                    )
+                                                Box(contentAlignment = Alignment.CenterStart) {
+                                                    if (displayedValue.isEmpty()) {
+                                                        Text(
+                                                            text = ResultSurfaceInfoPolicy.PLACEHOLDER_EMPTY,
+                                                            style = style.copy(color = mutedInk, fontSize = placeholderSize),
+                                                            maxLines = 1,
+                                                        )
+                                                    }
+                                                    input()
                                                 }
-                                                input()
                                             },
                                         )
                                         Text(
