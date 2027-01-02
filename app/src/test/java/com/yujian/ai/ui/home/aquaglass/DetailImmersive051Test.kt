@@ -8,6 +8,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DetailImmersive051Test {
+    @Test fun stationaryPhotoSurvivesLeaseReleaseBeforeResume() {
+        assertTrue(realmFrameReady(0L, receiving = true, idlePhoto = true, playing = false))
+        assertTrue(realmFrameReady(0L, receiving = false, idlePhoto = true, playing = false))
+        assertFalse(realmFrameReady(0L, receiving = false, idlePhoto = false, playing = false))
+        assertFalse(realmFrameReady(0L, receiving = false, idlePhoto = true, playing = true))
+        assertTrue(realmFrameReady(1L, receiving = false, idlePhoto = false, playing = true))
+    }
+
     @Test fun prefetchBelongsToOneLocalTransitionAndFileRevision() {
         val k = PhotoReadKey("t", "guest:a", "one", "c", "file", 1L, 245L, 42L)
         assertEquals(k, k.copy())

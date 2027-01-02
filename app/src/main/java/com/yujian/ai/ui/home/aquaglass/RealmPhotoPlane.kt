@@ -83,9 +83,19 @@ internal class RealmPhotoPlane(val page:RealmPage,val h:Float) {
         val photo=page.image ?: return
         ink.color=Color.WHITE
         buffer.set(0f,0f,393f,h)
-        page.blur?.let { c.drawBitmap(it,null,buffer,ink) }
-        ink.alpha=(255*reveal).toInt()
-        c.drawBitmap(photo,null,image,ink)
+        // The lower plate paints its own blur below wave(). Its two sine
+        // terms never exceed 8.8 units. Keep a guard band for the clipped
+        // boundary and retain the full underlay for translucent photos.
+        c.saved {
+            val opaquePlate = page.blur?.hasAlpha() == false
+            val lowest = if (opaquePlate) edge + 11f else h
+            if (opaquePlate) clipRect(0f, 0f, 393f, lowest)
+            if (photo.hasAlpha() || reveal < 1f || !image.contains(0f, 0f, 393f, lowest)) {
+                page.blur?.let { drawBitmap(it, null, buffer, ink) }
+            }
+            ink.alpha=(255*reveal).toInt()
+            drawBitmap(photo,null,image,ink)
+        }
         ink.alpha=255
         ink.shader=shade;c.drawRect(0f,0f,393f,h*.3f,ink);ink.shader=null
         c.saved {

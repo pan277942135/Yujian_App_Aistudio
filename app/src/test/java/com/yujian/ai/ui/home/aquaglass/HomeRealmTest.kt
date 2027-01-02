@@ -4,6 +4,12 @@ import org.junit.Test
 import org.junit.Assert.*
 
 class HomeRealmTest {
+    @Test fun footerFollowsSafeInsetWithoutChangingShutterDiameter() {
+        assertEquals(41.4f, realmShutterInset(850f, 24f, 1f), .001f)
+        assertEquals(51f, realmShutterInset(740f, 48f, 1f), .001f)
+        assertEquals(82.8f, realmShutterInset(1700f, 48f, 2f), .001f)
+    }
+
     @Test fun labelsAndPlanesUseTheSameReadyDragSample() {
         for (direction in listOf(-1, 1)) {
             for (permille in listOf(450, 499, 500, 501, 550, 500, 450, 0, 1000)) {

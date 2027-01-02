@@ -7,6 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -23,6 +26,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+
+// The NH07 bitmap has a 140 px opaque portrait on a 192 px transparent
+// canvas. Crop that margin only on R3, without scaling the remote portrait,
+// touch target or accessibility bounds.
+internal fun realmDefaultPortrait(): Modifier = Modifier.clip(CircleShape).graphicsLayer {
+    scaleX = 192f / 140f
+    scaleY = scaleX
+}
+
+internal fun realmShutterInset(height: Float, bottomInset: Float, unit: Float): Float =
+    maxOf(height * .044f + unit * 4f, bottomInset + unit * 3f)
 
 @Composable
 internal fun RealmInk(

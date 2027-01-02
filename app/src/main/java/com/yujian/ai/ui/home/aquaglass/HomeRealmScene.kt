@@ -297,9 +297,10 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         val s=constraints.maxWidth/393f
         val h=(constraints.maxHeight/s).roundToInt().coerceIn(645,960).toFloat()
         val sys=WindowInsets.safeDrawing.asPaddingValues()
-        val top=maxOf(unit*52,sys.calculateTopPadding()+unit*21)
+        val top=maxOf(screenHeight*.06f,sys.calculateTopPadding()+unit*5)
         val lens=minOf(unit*86.46f,screenHeight*.108f)
-        val bottom=maxOf(screenHeight*.044f+lens*.32f,sys.calculateBottomPadding()+unit*23)
+        val shutterInset=realmShutterInset(screenHeight.value,
+            sys.calculateBottomPadding().value, unit.value).dp
         val engine=remember(session,h){ RealmCanvas(h) }
         val world=engine.world
         SideEffect { world.school=companions }
@@ -468,7 +469,9 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                 }
             }
         }) {
-            if(plane==null || page==null || page.image==null || (now==0L && !receiving) || hidden) return@Canvas
+            if (plane == null || page == null || page.image == null || hidden) return@Canvas
+            if (!realmFrameReady(now, receiving, back && mode == RealmMode.Idle,
+                    arriving || review != null)) return@Canvas
             val c=drawContext.canvas.nativeCanvas
             val ns=now
             c.saved {
@@ -526,10 +529,10 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         val flipAlpha=1-sm(.14f,.45f,p)+sm(.48f,.84f,p)
         Box(Modifier.fillMaxSize().graphicsLayer { alpha=chrome() }) {
             visible?.mark?.let {
-                Image(it.asImageBitmap(),"渔见",Modifier.offset(unit*26,top-unit*4).size(unit*73.5f,unit*45),
+                Image(it.asImageBitmap(),"渔见",Modifier.offset(unit*26,top).size(unit*73.5f,unit*45),
                     contentScale=ContentScale.Fit,colorFilter=if(darkInk) ColorFilter.tint(Color(0xff062e34)) else ColorFilter.tint(Color.White))
             }
-            Box(Modifier.align(Alignment.TopEnd).padding(end=unit*24,top=top-unit*2)){avatar(unit*39.3f)}
+            Box(Modifier.align(Alignment.TopEnd).padding(end=unit*25.55f,top=top-unit*3)){avatar(unit*39.3f)}
             Box(Modifier.offset(unit*100,top-unit*10).width(unit*214)){notice()}
         }
         // Record-specific ink and thumbnail travel with their own decoded media.
@@ -581,16 +584,20 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         Box(Modifier.fillMaxSize().graphicsLayer { alpha=info()*slideAlpha*flipAlpha }) {
             val values=listOf(statistics.speciesCount,statistics.totalCatches,statistics.recordDays)
             val actions=listOf(species,catches,days)
+            // The Android system face has a lower cap line than the frozen
+            // browser face. Keep the entire three-button row interactive.
+            val statLift = if(showBack) 0.dp else unit*6
             Row(Modifier.offset(unit*(if(showBack) 21f else 58.95f),screenHeight*(if(showBack).695f else .123f))
                 .width(unit*(if(showBack)230f else 275.1f)),verticalAlignment=Alignment.CenterVertically) {
                 for(i in values.indices) {
-                    if(i>0) Spacer(Modifier.size(unit,unit*15.72f)
+                    if(i>0) Spacer(Modifier.offset(y=-statLift).size(unit,unit*15.72f)
                         .background((if(darkInk) Color(0xff073c3f) else Color.White).copy(.32f)))
                     Column(Modifier.weight(1f).clickable(enabled=enabled,onClick=actions[i]),
                         horizontalAlignment=Alignment.CenterHorizontally){
-                        RealmInk(values[i].toString(),unit*(if(showBack)23.2f else 27.1f),bold=true,dark=darkInk,number=true)
+                        RealmInk(values[i].toString(),unit*(if(showBack)23.2f else 27.1f),
+                            Modifier.offset(y=-statLift*1.55f),bold=true,dark=darkInk,number=true)
                         Spacer(Modifier.height(screenHeight*.0025f))
-                        RealmInk(listOf("鱼种","鱼获","天")[i],unit*13,dark=darkInk)
+                        RealmInk(listOf("鱼种","鱼获","天")[i],unit*13,Modifier.offset(y=-statLift),dark=darkInk)
                     }
                 }
             }
@@ -618,14 +625,14 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
 
             }
             if(!showBack && page?.playable==true && enabled){
-                Column(Modifier.align(Alignment.BottomEnd).padding(end=unit*26.33f,bottom=screenHeight*.074f)
+                Column(Modifier.align(Alignment.BottomEnd).padding(end=unit*26.33f,bottom=screenHeight*.074f+unit*3)
                     .testTag("home-realm-review").clickable {
                         pending=null;group=true
                         if(!reduced){ world.mix=if(companions.isEmpty())0f else 1f;review=Any() }
                     },horizontalAlignment=Alignment.CenterHorizontally){
                     DiveIcon(unit)
                     Spacer(Modifier.height(unit*5))
-                    Label("新鱼入境",13)
+                    RealmInk("新鱼入境", unit*13)
                 }
             }
             if(showBack) {
@@ -654,11 +661,13 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                 }
             }
         }
-        Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottom).graphicsLayer{alpha=chrome()}) {
+        Column(Modifier.align(Alignment.BottomCenter).padding(bottom=shutterInset)
+            .graphicsLayer { alpha=chrome() },horizontalAlignment=Alignment.CenterHorizontally) {
             HomeCameraButton(onClick={ if(enabled) identify() },motionState=motion,visualSize=lens,
                 touchTargetSize=lens,opticalRatio=1f,modifier=Modifier.testTag("aqua-home-cta-button"))
+            Spacer(Modifier.height(screenHeight*.011f))
+            RealmInk("拍照识鱼",unit*17.29f,bold=true)
         }
-        Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottom-unit*22).graphicsLayer{alpha=chrome()}){Label("拍照识鱼",16,true)}
         if(mode==RealmMode.Viewer && page?.image!=null) FullPhoto(page.image,resolve(record.imageUrl),token){mode=RealmMode.Idle}
         if(mode==RealmMode.Sheet) RealmPicker(owner,records,resolve,token,{mode=RealmMode.Idle}){ world.clearInteraction();world.age=0f;select(ids.indexOf(it),true) }
     }
@@ -671,6 +680,13 @@ private fun Label(text:String,size:Int,strong:Boolean=false,dark:Boolean=false){
         fontWeight=if(strong) FontWeight.Bold else FontWeight.Normal,maxLines=if('\n' in text)2 else 1,
         overflow=TextOverflow.Ellipsis,style=LocalTextStyle.current.copy(shadow=if(dark)null else Shadow(Color(0xcc00151a),Offset(0f,2f),7f)))
 }
+
+// The photo can already be bound while NavHost is between STARTED and
+// RESUMED. The return lease ends at its first draw, before the world clock
+// necessarily ticks. A stationary photo must still paint on the next draw.
+internal fun realmFrameReady(
+    timeNanos: Long, receiving: Boolean, idlePhoto: Boolean, playing: Boolean
+): Boolean = timeNanos != 0L || receiving || (idlePhoto && !playing)
 
 /** One gesture on one card. Never carries a navigation or owns the bitmap. */
 internal class DetailTouch {

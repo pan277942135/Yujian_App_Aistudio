@@ -55,6 +55,7 @@ internal fun NormalHomeAvatarButton(
     modifier: Modifier = Modifier,
     testTagPrefix: String = "gemini-home-avatar",
     glassRim: Boolean = false,
+    fallbackArt: Modifier = Modifier,
 ) {
     val resolvedUrl = if (isLoggedIn) resolveImageUrl(avatarUrl)?.takeIf(String::isNotBlank) else null
     val loadResult = remember(isLoggedIn, resolvedUrl, accessToken) { mutableStateOf<Boolean?>(null) }
@@ -93,6 +94,7 @@ internal fun NormalHomeAvatarButton(
                     contentDescription = null,
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(fallbackArt)
                         .testTag("$testTagPrefix-nh07")
                         .semantics { this[GeminiHomeAvatarResourceKey] = NormalHomeAvatarFallbackResourceName },
                     contentScale = ContentScale.Fit,

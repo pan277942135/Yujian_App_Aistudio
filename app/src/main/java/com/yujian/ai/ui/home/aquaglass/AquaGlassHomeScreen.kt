@@ -157,7 +157,8 @@ internal fun AquaGlassHomeContent(
                     onCatchesClick,onRecordDaysClick,modifier,avatar={ diameter ->
                         NormalHomeAvatarButton(isLoggedIn=isLoggedIn,avatarUrl=avatarUrl,resolveImageUrl=resolveImageUrl,
                             accessToken=accessToken,avatarSize=diameter,touchTargetSize=maxOf(48.dp,diameter),
-                            onLoginClick=onLoginClick,onProfileClick=onProfileClick,modifier=Modifier)
+                            onLoginClick=onLoginClick,onProfileClick=onProfileClick,modifier=Modifier,
+                            glassRim=true, fallbackArt=realmDefaultPortrait())
                     },notice={
                         if(syncSummary!=null) com.yujian.ai.ui.home.CatchSyncStatusBar(syncSummary,onRetryUnconfirmed,Modifier)
                         else if(landing.showSaved && !firstSavePromptVisible)
