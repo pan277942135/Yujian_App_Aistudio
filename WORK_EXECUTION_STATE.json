@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "6290679f51533633f8e216c597bb459d519c1bce",
+  "base_sha": "a2fdcea86b221b8e0cde4341595caca3c98e7027",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T00:32:46Z",
+  "checkpoint_updated_at": "2027-01-02T02:36:42Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "266eaea75330af58f5a21d8c65011fca5bedd979",
+    "exact_head": "443f66e99eb2365d78fc51f8e6cf7d1e4487a984",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,6 +3126,16 @@
   ],
   "dependencies": [],
   "evidence": {
+    "MAIN_CLOSURE_11_R042_checkpoint": {
+      "revision": "443f66e99eb2365d78fc51f8e6cf7d1e4487a984",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_11/R042.md",
+      "base": "a2fdcea86b221b8e0cde4341595caca3c98e7027",
+      "tested_source": "261c44a797f6b0097e631ad6ef94910e7917046f",
+      "status": "R042 R3 首页局部修复，仍待同包复核",
+      "failure": "R041 中点画布与页码不同步，H 未签收，保留历史失败",
+      "next_action": "Verify R042 QA and independently repair the inline B title under the V01/X12 decision. No release."
+    },
     "AISTUDIO_MAIN_CLOSURE_10_R041_checkpoint": {
       "revision": "266eaea75330af58f5a21d8c65011fca5bedd979",
       "release": false,
@@ -7358,7 +7368,7 @@
     },
     "schema_version": "1.0"
   },
-  "next_action": "Preserve existing stops. 继续核对同版 QA 输入与返回、保存归属，分列缺证。保留 R040 签名包一次 C04/X09 复验和其他历史停测，不再另包重跑。无发布权限。",
+  "next_action": "Preserve existing stops. Verify R042 QA and independently repair the inline B title under the V01/X12 decision. No release.",
   "phase": "P6",
   "prior_revalidation": {
     "device_validation": "NOT_RUN",
@@ -7512,7 +7522,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "266eaea75330af58f5a21d8c65011fca5bedd979",
+  "source_sha": "443f66e99eb2365d78fc51f8e6cf7d1e4487a984",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
