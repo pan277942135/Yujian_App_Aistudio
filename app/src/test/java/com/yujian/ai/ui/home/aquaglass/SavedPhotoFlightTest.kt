@@ -5,6 +5,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SavedPhotoFlightTest {
+    @Test fun onlyTheSameInboundMemoryFlightCanDeferBack() {
+        val key = SaveDestinationKey("token", "guest:a", "fish", "v1", false, "attempt", "client")
+        assertTrue(SaveMotion.isMemoryArrival(key, key.copy()))
+        assertFalse(SaveMotion.isMemoryArrival(null, null))
+        assertFalse(SaveMotion.isMemoryArrival(key, null))
+        assertFalse(SaveMotion.isMemoryArrival(null, key))
+        val home = key.copy(home = true)
+        assertFalse(SaveMotion.isMemoryArrival(home, home))
+        for (other in listOf(home, key.copy(owner = "guest:b"), key.copy(token = "next"),
+                key.copy(record = "other"), key.copy(version = "v2"), key.copy(attempt = "retry"),
+                key.copy(client = "new"))) {
+            assertFalse(SaveMotion.isMemoryArrival(key, other))
+        }
+    }
+
     @Test fun fastSecondBackOrStaleDestinationNeverStartsAnotherPop() {
         assertTrue(SaveMotion.canReturn(true, false))
         assertFalse(SaveMotion.canReturn(true, true))

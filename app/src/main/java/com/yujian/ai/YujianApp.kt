@@ -2393,9 +2393,18 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                     }
                     val journalRecord = catchesState.catches.firstOrNull { it.id == catchId }
                     JournalDetail(journalTrip, entry, journalRecord, { nav.popBackStack() }) { journalBack, reportBox, reportDraw ->
+                    // Back can arrive after navigation but before the saved photo is
+                    // handed to this entry. Never pop the journal underneath that flight.
+                    var pendingMemoryBack by remember(entry, flightOwner, direct) { mutableStateOf(false) }
                     val requestDetailBack: () -> Unit = requestBack@{
                         if (!SaveMotion.canReturn(nav.currentBackStackEntry === entry,
                                 flight?.fromMemory == true)) return@requestBack
+                        if (SaveMotion.isMemoryArrival(direct?.key, flight?.key)) {
+                            pendingMemoryBack = true
+                            direct?.observe("memoryBackQueued", "awaiting handoff")
+                            return@requestBack
+                        }
+                        pendingMemoryBack = false
                         val measured = detailBox
                         if (direct != null && measured != null && !direct.bitmap.isRecycled && flight == null) {
                             val back = SavedPhotoFlight(direct.key.copy(token=UUID.randomUUID().toString(),home=true),measured,direct.bitmap,false)
@@ -2434,6 +2443,15 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                             )
                         } else {
                             journalBack()
+                        }
+                    }
+                    LaunchedEffect(pendingMemoryBack, flight, entry, flightOwner) {
+                        if (pendingMemoryBack && !SaveMotion.isMemoryArrival(direct?.key, flight?.key)) {
+                            pendingMemoryBack = false
+                            if (flight == null && editingRecord == null && direct?.key?.owner == flightOwner &&
+                                nav.currentBackStackEntry === entry) {
+                                requestDetailBack()
+                            }
                         }
                     }
                     PredictiveBackHandler(enabled = editingRecord == null) { progressFlow ->

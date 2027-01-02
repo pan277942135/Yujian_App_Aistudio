@@ -165,6 +165,9 @@ data class SaveDestinationKey(val token:String,val owner:String,val record:Strin
 }
 
 internal object SaveMotion {
+    fun isMemoryArrival(direct: SaveDestinationKey?, active: SaveDestinationKey?): Boolean =
+        direct != null && !direct.home && direct == active
+
     // A second completion must not fall through to the journal while the
     // direct return is waiting for readback, or pop a replacement destination.
     fun canReturn(currentEntry: Boolean, returnInProgress: Boolean) =
