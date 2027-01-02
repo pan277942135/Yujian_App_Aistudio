@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
@@ -242,6 +243,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         if(page?.playable==false) forced=true
         if(ticket!=null) anchor?.publish(ticket,ids,current,user=false)
     }
+    val detailTouch = remember(session, current) { DetailTouch() }
     var now by remember(session){ mutableLongStateOf(0L) }
     val reduced=motion.reduceMotion
     DisposableEffect(lifecycle,session) {
@@ -329,7 +331,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         val running=rememberUpdatedState(!back && !arriving && review==null && mode!=RealmMode.Flip)
         val dragging=rememberUpdatedState(mode==RealmMode.Drag || mode==RealmMode.Settle)
         val target=rememberUpdatedState(group)
-        LaunchedEffect(lifecycle,engine,reduced,freeze,page,if(reduced) group else false,if(reduced) companions.size else 0) {
+        LaunchedEffect(lifecycle,engine,reduced,freeze,page,detailTouch,if(reduced) group else false,if(reduced) companions.size else 0) {
             if(page==null || freeze) return@LaunchedEffect
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 var previousNs=0L
@@ -337,8 +339,12 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                     withFrameNanos { ns ->
                         val dt=if(previousNs==0L)0f else (ns-previousNs)/1e9f
                         previousNs=ns
-                        world.tick(dt,running.value,dragging.value,target.value,reduced)
-                        now=ns
+                        // Do not enqueue another full refraction pass behind
+                        // a detail press. Keep the last actual source pixels.
+                        if (reduced || now == 0L || !detailTouch.held) {
+                            world.tick(dt,running.value,dragging.value,target.value,reduced)
+                            now=ns
+                        }
                     }
                 } while(isActive && !reduced)
             }
@@ -625,7 +631,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             if(showBack) {
                 Column(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.137f,end=unit*24)) {
                     if(visible?.playable==true) GlassAction("看鱼境",enabled){turn()}
-                    GlassAction("鱼获详情",enabled,waiting = preparing){detail()}
+                    GlassAction("鱼获详情",enabled,waiting = preparing, touch = detailTouch){detail()}
                 }
                 Box(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.586f,end=unit*22)) {
                     GlassAction("⤢",enabled && visible?.image!=null,"查看原图"){mode=RealmMode.Viewer}
@@ -666,23 +672,51 @@ private fun Label(text:String,size:Int,strong:Boolean=false,dark:Boolean=false){
         overflow=TextOverflow.Ellipsis,style=LocalTextStyle.current.copy(shadow=if(dark)null else Shadow(Color(0xcc00151a),Offset(0f,2f),7f)))
 }
 
+/** One gesture on one card. Never carries a navigation or owns the bitmap. */
+internal class DetailTouch {
+    var held by mutableStateOf(false)
+        private set
+
+    fun down() { held = true }
+    fun release() { held = false }
+}
+
 @Composable
-private fun GlassAction(label:String,enabled:Boolean,description:String=label,
-                        waiting:Boolean?=null,click:()->Unit){
-    val press = if (waiting != null) remember { MutableInteractionSource() } else null
-    val active = waiting == true || press?.collectIsPressedAsState()?.value == true
-    val trace = if (waiting != null && com.yujian.ai.BuildConfig.DEBUG) Modifier.pointerInput(Unit) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false,
-                pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-            Log.d("Detail051","press:down event=${down.uptimeMillis} up=${android.os.SystemClock.uptimeMillis()}")
+internal fun GlassAction(label:String,enabled:Boolean,description:String=label,
+                        waiting:Boolean=false,touch:DetailTouch?=null,click:()->Unit){
+    val idle = Color(0x620b2631)
+    val face = if (touch == null) Modifier.background(idle, CircleShape) else {
+        // Invalidate just the button's display list at pointer DOWN. Clickable
+        // remains the only owner of click, semantics and gesture cancellation.
+        Modifier.graphicsLayer().drawBehind {
+            val active = waiting || touch.held
+            val radius = size.minDimension / 2f
+            drawRoundRect(if (active) Color(0xb9046571) else idle,
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius))
+            if (active && com.yujian.ai.BuildConfig.DEBUG) {
+                Log.d("Detail051", "press:ink waiting=$waiting up=${android.os.SystemClock.uptimeMillis()}")
+            }
+        }.pointerInput(touch,enabled,waiting) {
+            if (!enabled || waiting) return@pointerInput
+            awaitEachGesture {
+                val pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                val down = awaitFirstDown(requireUnconsumed = false, pass = pass)
+                try {
+                    touch.down()
+                    if (com.yujian.ai.BuildConfig.DEBUG) {
+                        Log.d("Detail051","press:down event=${down.uptimeMillis} up=${android.os.SystemClock.uptimeMillis()}")
+                    }
+                    waitForUpOrCancellation(pass)
+                } finally {
+                    touch.release()
+                }
+            }
         }
-    } else Modifier
-    Box(Modifier.padding(bottom=6.dp).background(
-        if (active) Color(0xb9046571) else Color(0x620b2631), CircleShape)
+    }
+    Box(Modifier.padding(bottom=6.dp).then(face)
         .border(.8.dp,Color(0x91ffffff),CircleShape).semantics { contentDescription=description }
-        .then(trace).clickable(interactionSource=press,indication=LocalIndication.current,
-            enabled=enabled && waiting!=true,onClick=click).padding(horizontal=13.dp,vertical=8.dp)){
+        .clickable(interactionSource=null,indication=LocalIndication.current,
+            enabled=enabled && !waiting,onClick=click).padding(horizontal=13.dp,vertical=8.dp)){
         Label(label,if(label.length==1)22 else 14)
     }
 }

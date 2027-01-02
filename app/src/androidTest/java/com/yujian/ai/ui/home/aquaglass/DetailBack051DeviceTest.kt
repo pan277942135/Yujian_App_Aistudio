@@ -4,7 +4,11 @@ import android.graphics.Bitmap
 import androidx.activity.OnBackPressedDispatcher
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import org.junit.Assert.*
@@ -24,6 +28,36 @@ class DetailBack051DeviceTest {
         ownerScope = "guest:test",
     )
     private lateinit var scope: CoroutineScope
+
+    @Test fun detailFeedbackReleasesOnCancelAndNeverStartsANavigationByItself() {
+        val touch = DetailTouch()
+        val waiting = androidx.compose.runtime.mutableStateOf(false)
+        var opens = 0
+        compose.setContent {
+            GlassAction("鱼获详情", true, waiting = waiting.value, touch = touch) {
+                opens++
+                waiting.value = true
+            }
+        }
+        val button = compose.onNodeWithContentDescription("鱼获详情")
+        button.performTouchInput { down(center) }
+        compose.runOnIdle {
+            assertTrue(touch.held)
+            assertEquals(0, opens)
+        }
+        button.performTouchInput { cancel() }
+        compose.runOnIdle {
+            assertFalse(touch.held)
+            assertEquals(0, opens)
+        }
+        button.performTouchInput { click() }
+        button.assertIsNotEnabled()
+        button.performTouchInput { click() }
+        compose.runOnIdle {
+            assertFalse(touch.held)
+            assertEquals(1, opens)
+        }
+    }
 
     @Test fun immediateBackCancelsOnlyItsOwnOpeningAndDropsLateTarget() {
         var navigations = 0
