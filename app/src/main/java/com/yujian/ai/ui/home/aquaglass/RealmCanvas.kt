@@ -21,8 +21,8 @@ import kotlin.math.*
 
 /**
  * The B face contains an Android TextureView. Its RenderNode stops drawing
- * when the result destination is disposed. Keep only its last presented hero
- * pixels until the independently animated body owns that region.
+ * when the result destination is disposed. Keep its last presented pixels, including
+ * the form. A mask transfers the fish first and the form independently.
  */
 internal class DepartureHero private constructor(private val frame: Bitmap, private val left: Int,
     private val top: Int, private val bounds: androidx.compose.ui.geometry.Rect) {
@@ -37,8 +37,7 @@ internal class DepartureHero private constructor(private val frame: Bitmap, priv
             bounds: androidx.compose.ui.geometry.Rect): DepartureHero? {
             if (activity == null || !root.isAttachedToWindow || !root.hasWindowFocus() ||
                 !bounds.isFinite || bounds.isEmpty || activity.isFinishing || activity.isDestroyed) return null
-            val area = Rect(floor(bounds.left).toInt(), floor(bounds.top).toInt(),
-                ceil(bounds.right).toInt(), ceil(bounds.bottom).toInt())
+            val area = Rect(0, 0, root.width, root.height)
             if (!area.intersect(0, 0, root.width, root.height)) return null
             val x = area.left
             val y = area.top
@@ -106,6 +105,16 @@ internal fun entryScreenX(time: Float, x: Float, start: Float, right: Boolean): 
     val correction = shift * (1f - sm(2.99f, 3.42f, time))
     return if (right) x + correction else x - correction
 }
+
+// Hold all of the submitted ink. On compact screens the lower edge of the
+// moving fish wins over the feather to prevent a second fish after takeover.
+internal fun formSeam(title: Float, fishBottom: Float, scale: Float): Pair<Float, Float> {
+    val start = maxOf(fishBottom, title - 64f * scale)
+    return start to maxOf(start + 12f * scale, title)
+}
+
+internal fun saveGlint(t: Float, opacity: Float): Float =
+    if (t <= 0f || t >= .45f) 0f else .56f * opacity * sin(PI.toFloat() * t / .45f)
 
 internal class EntryProjection(
     private val origin: PondDeparture, private val left: Float,
@@ -265,41 +274,33 @@ internal class RealmCanvas(private val h:Float) {
                 drawRect(0f, 0f, box.width, box.height, dissolve)
                 restoreToCount(plate)
             }
-            if (!takeImage && layer != null) {
-                // Composite both sides of the hero seam first. A single mask then
-                // dissolves the page, never a separate crop through the heading.
-                val pageLayer = saveLayer(0f,0f,393f*s,h*s,null)
-                layer.alpha=1f
-                scope.drawLayer(layer)
-                entry.hero?.draw(this,flight)
-                val focus = entry.departure?.holdRegion(source.box.left,source.box.top)
-                if (focus != null && fade > 0f) {
-                    dissolve.shader=RadialGradient(focus.x,focus.y,focus.radius,
-                        intArrayOf(Color.BLACK,Color.BLACK,Color.argb(((1-fade)*255).toInt(),0,0,0)),
-                        floatArrayOf(0f,.62f,1f),Shader.TileMode.CLAMP)
-                    drawRect(0f,0f,393f*s,h*s,dissolve)
+            val focus = entry.departure?.holdRegion(box.left, box.top)
+            val title = entry.heading?.origin?.y ?: box.top + .48f * box.height
+            val end = h * s
+            val hero = entry.hero
+            if (hero != null && focus != null) {
+                val (top, bottom) = formSeam(title, focus.y + focus.radius * .68f, s)
+                val pageLayer = saveLayerAlpha(0f, 0f, 393f*s, end, (form*255).roundToInt())
+                hero.draw(this, flight)
+                // The lower mask remains fully opaque across the .36 s image
+                // transfer. Only the captured fish disappears at that boundary.
+                val fields = LinearGradient(0f, top, 0f, bottom,
+                    Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP)
+                dissolve.shader = if (takeImage) fields else {
+                    val fishMask = RadialGradient(focus.x, focus.y, focus.radius,
+                        intArrayOf(Color.BLACK, Color.BLACK, Color.argb(((1-fade)*255).toInt(),0,0,0)),
+                        floatArrayOf(0f,.62f,1f), Shader.TileMode.CLAMP)
+                    ComposeShader(fields, fishMask, PorterDuff.Mode.SRC_OVER)
                 }
+                drawRect(0f, 0f, 393f*s, end, dissolve)
                 restoreToCount(pageLayer)
             }
-            // One full retained row, including ink below its layout slot. Fade
-            // on the parent canvas so RenderNode alpha cannot clip the underline.
-            val ink = entry.heading
-            val position = ink?.origin
-            if (ink != null && position != null && fade > 0f) {
-                val heading = saveLayerAlpha(0f,0f,393f*s,h*s,(form*fade*255).roundToInt())
-                translate(position.x,position.y)
-                scope.drawLayer(ink.layer)
-                restoreToCount(heading)
-            }
         }
-        if (takeImage) entry?.hero = null
-        if(t<.45f) entry?.button?.let { b ->
-            c.saved {
-                rect.set(b.left/s,b.top/s,b.right/s,b.bottom/s)
-                clip.rewind();clip.addRoundRect(rect,28f,28f,Path.Direction.CW)
-                clipPath(clip)
-                water.bloom(c,rect.left+rect.width()*sm(0f,.45f,t),rect.centerY(),66f,42f,.82f*sin(PI.toFloat()*t/.45f),true)
-            }
+        if (back && form <= 0f) entry?.hero = null
+        if (t < .45f) entry?.button?.let { b ->
+            rect.set(b.left/s,b.top/s,b.right/s,b.bottom/s)
+            water.bloom(c, rect.left + rect.width()*sm(0f,.45f,t), rect.centerY(),
+                58f, rect.height()*.46f, saveGlint(t, form), true)
         }
         if(t>.25f && t<.94f && !back) {
             val k=sm(.28f,.73f,t)

@@ -95,4 +95,18 @@ class HomeR3MotionTest {
         assertTrue(abs(before.ambientDx - after.ambientDx) < .03f)
         assertEquals(before, light(5, .499f))
     }
+
+    @Test fun submittedFormRetainsInkWithoutRepaintingTheDepartedBody() {
+        assertEquals(312f to 440f, formSeam(440f, 290f, 2f))
+        assertEquals(401f to 440f, formSeam(440f, 401f, 2f))
+        assertEquals(458f to 482f, formSeam(440f, 458f, 2f))
+    }
+
+    @Test fun buttonGlintFollowsTheSubmittedForm() {
+        assertEquals(0f, saveGlint(0f, 1f))
+        assertEquals(.56f, saveGlint(.225f, 1f), .0001f)
+        assertEquals(.28f, saveGlint(.225f, .5f), .0001f)
+        assertEquals(0f, saveGlint(.225f, 0f))
+        assertEquals(0f, saveGlint(.45f, 1f))
+    }
 }
