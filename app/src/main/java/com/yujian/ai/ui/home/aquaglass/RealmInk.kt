@@ -110,3 +110,6 @@ internal fun TurnHint(unit: Dp) {
         }
     }
 }
+
+internal fun realmUsesDarkInk(lake: Lake?, photo: Boolean): Boolean =
+    !photo && lake == Lake.Valley

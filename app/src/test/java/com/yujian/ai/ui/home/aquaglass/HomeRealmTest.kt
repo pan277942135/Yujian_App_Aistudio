@@ -4,6 +4,14 @@ import org.junit.Test
 import org.junit.Assert.*
 
 class HomeRealmTest {
+    @Test fun statusBarFollowsRealmInkOnlyOnTheLightFront() {
+        for (lake in Lake.values()) {
+            assertEquals(lake == Lake.Valley, realmUsesDarkInk(lake, false))
+            assertEquals(false, realmUsesDarkInk(lake, true))
+        }
+        assertEquals(false, realmUsesDarkInk(null, false))
+    }
+
     @Test fun footerFollowsSafeInsetWithoutChangingShutterDiameter() {
         assertEquals(41.4f, realmShutterInset(850f, 24f, 1f), .001f)
         assertEquals(51f, realmShutterInset(740f, 48f, 1f), .001f)

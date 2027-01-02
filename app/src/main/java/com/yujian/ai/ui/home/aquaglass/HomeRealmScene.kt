@@ -451,7 +451,19 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         val visible=if(slide.incoming) other?.page else page
         val showBack=if(slide.incoming) otherBack else p>=.46f
         val shownLake=if(visible===page) world.held?.lake ?: visible?.lake else visible?.lake
-        val darkInk=!showBack && shownLake==Lake.Valley
+        val darkInk = realmUsesDarkInk(shownLake, showBack)
+        val view = LocalView.current
+        // The dawn policy belongs to the empty home. Only own the system
+        // icons while this destination is resumed, including after a return.
+        DisposableEffect(view, lifecycle, darkInk) {
+            val window = (view.context as? android.app.Activity)?.window
+            val bars = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) bars?.isAppearanceLightStatusBars = darkInk
+            }
+            lifecycle.addObserver(observer)
+            onDispose { lifecycle.removeObserver(observer) }
+        }
         val hidden=returning?.recordId==current && (controller?.progress ?: 0f)>0
         Canvas(Modifier.fillMaxSize().then(gesture).testTag("home-realm").semantics {
             contentDescription=if(showBack) "鱼获原照" else "我的鱼境游鱼"
@@ -529,10 +541,10 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         val flipAlpha=1-sm(.14f,.45f,p)+sm(.48f,.84f,p)
         Box(Modifier.fillMaxSize().graphicsLayer { alpha=chrome() }) {
             visible?.mark?.let {
-                Image(it.asImageBitmap(),"渔见",Modifier.offset(unit*26,top).size(unit*73.5f,unit*45),
+                Image(it.asImageBitmap(),"渔见",Modifier.offset(unit*26,top+unit*2).size(unit*73.5f,unit*45),
                     contentScale=ContentScale.Fit,colorFilter=if(darkInk) ColorFilter.tint(Color(0xff062e34)) else ColorFilter.tint(Color.White))
             }
-            Box(Modifier.align(Alignment.TopEnd).padding(end=unit*25.55f,top=top-unit*3)){avatar(unit*39.3f)}
+            Box(Modifier.align(Alignment.TopEnd).padding(end=unit*25.55f,top=top+unit)){avatar(unit*39.3f)}
             Box(Modifier.offset(unit*100,top-unit*10).width(unit*214)){notice()}
         }
         // Record-specific ink and thumbnail travel with their own decoded media.
@@ -632,7 +644,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                     },horizontalAlignment=Alignment.CenterHorizontally){
                     DiveIcon(unit)
                     Spacer(Modifier.height(unit*5))
-                    RealmInk("新鱼入境", unit*13)
+                    RealmInk("新鱼入境", unit*13, Modifier.offset(y = -unit*2))
                 }
             }
             if(showBack) {
@@ -665,8 +677,8 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             .graphicsLayer { alpha=chrome() },horizontalAlignment=Alignment.CenterHorizontally) {
             HomeCameraButton(onClick={ if(enabled) identify() },motionState=motion,visualSize=lens,
                 touchTargetSize=lens,opticalRatio=1f,modifier=Modifier.testTag("aqua-home-cta-button"))
-            Spacer(Modifier.height(screenHeight*.011f))
-            RealmInk("拍照识鱼",unit*17.29f,bold=true)
+            Spacer(Modifier.height(screenHeight*.009f))
+            RealmInk("拍照识鱼", unit*17.29f, Modifier.offset(y = -unit*4.5f), bold=true)
         }
         if(mode==RealmMode.Viewer && page?.image!=null) FullPhoto(page.image,resolve(record.imageUrl),token){mode=RealmMode.Idle}
         if(mode==RealmMode.Sheet) RealmPicker(owner,records,resolve,token,{mode=RealmMode.Idle}){ world.clearInteraction();world.age=0f;select(ids.indexOf(it),true) }

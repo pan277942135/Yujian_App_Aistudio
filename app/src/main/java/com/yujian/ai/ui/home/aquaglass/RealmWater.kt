@@ -26,6 +26,13 @@ internal class RealmWater(val h:Float) {
     private val src=Rect()
     private val edge=Path()
     private val wet=Path()
+    // The R3 sky falls off toward the water. Keep the bright Valley sky
+    // free of the vertical wash, and shade the title side in every scene.
+    private val skyShade = LinearGradient(0f, 0f, 0f, h * .352f,
+        intArrayOf(0xa6031e31.toInt(), 0x400c2633, 0x00021622),
+        floatArrayOf(0f, .46f, 1f), Shader.TileMode.CLAMP)
+    private val shoreShade = LinearGradient(0f, 0f, 393f * .54f, 0f,
+        0x64011d2d, 0x00011d2d, Shader.TileMode.CLAMP)
     private val shade=LinearGradient(0f,h*.58f,0f,h,intArrayOf(0x0001272e,0x54001a20,0x0d00191d,0x46001415),
         floatArrayOf(0f,.35f,.69f,1f),Shader.TileMode.CLAMP)
     private val glow=RadialGradient(0f,0f,1f,Color.WHITE,0x00ffffff,Shader.TileMode.CLAMP)
@@ -229,6 +236,13 @@ internal class RealmWater(val h:Float) {
             bloom(c,350f,depth*.66f,74f,73f,.65f,true)
             c.drawCircle(350f,depth*.66f,5.3f,ink)
         }
+        if (lake != Lake.Valley) {
+            ink.shader = skyShade
+            c.drawRect(0f, 0f, 393f, depth, ink)
+        }
+        ink.shader = shoreShade
+        c.drawRect(0f, depth - 100f, 393f * .54f, depth, ink)
+        ink.shader = null
         val s=max(407f/960,(h-line+16)/(1440-lake.line))
         val w=960*s
         val x=(393-w)*lake.align+sin(t*.68f)*3
