@@ -164,7 +164,8 @@ internal class RealmCanvas(private val h:Float) {
         val c=scope.drawContext.canvas.nativeCanvas
         val fish=page.body ?: return
         val line=round(.352f*h)
-        water.contacts(fish,t,world,run)
+        val rightward = flight?.startOnBack == true && entry?.departure?.rightward == true
+        water.contacts(fish,t,world,run,rightward)
         val pan=h*.238f*(1-sm(.71f,1.39f,t))
         val zoom=1+pan/(h-line)
         c.saved {
@@ -197,62 +198,43 @@ internal class RealmCanvas(private val h:Float) {
                 restoreToCount(n)
             }
         }
-        if(layer!=null && form>0f) c.saved {
+        if (!back && layer != null && form > 0f) c.saved {
             scale(1/s,1/s)
-            // A hard cut through the water sheet leaves a straight edge under the
-            // heading. Keep the old scene outside the subject until it has dissolved.
-            val edge = source.box.bottom
-            val blend = 76f*s
-            val fade = if (back) sm(.04f,.36f,t) else 0f
-            if (fade > 0f) {
-                // The form owns only the area below the hero after the handover.
-                // Isolate DST_IN from the live water behind it.
-                val lower = saveLayer(0f,edge,393f*s,h*s,null)
-                clipRect(0f,edge,393f*s,h*s)
-                layer.alpha=form
+            layer.alpha=form
+            scope.drawLayer(layer)
+        }
+        if (back && entry != null && flight != null && entry.record.id == page.record.id &&
+            flight.key.record == page.record.id && form > 0f) c.saved {
+            scale(1/s,1/s)
+            val fade = sm(.04f,.36f,t)
+            if (!takeImage && layer != null) {
+                // Composite both sides of the hero seam first. A single mask then
+                // dissolves the page, never a separate crop through the heading.
+                val pageLayer = saveLayer(0f,0f,393f*s,h*s,null)
+                layer.alpha=1f
                 scope.drawLayer(layer)
-                dissolve.shader=LinearGradient(0f,edge,0f,edge+blend,
-                    Color.argb(((1-fade)*255).toInt(),0,0,0),Color.BLACK,Shader.TileMode.CLAMP)
-                drawRect(0f,edge,393f*s,edge+blend,dissolve)
-                restoreToCount(lower)
-            } else {
-                layer.alpha=form
-                scope.drawLayer(layer)
-            }
-            if (back && !takeImage && flight != null) {
-                val frame = entry?.hero
-                val pose = entry?.departure
-                if (fade>0f && pose!=null && frame!=null) {
-                    val box=source.box
-                    val upper=saveLayer(box.left,box.top,box.right,box.bottom,null)
-                    frame.draw(this,flight)
-                    // Fade only the surrounding sky/water. The fish stays opaque right
-                    // up to the first frame owned by the incoming mesh.
-                    val focus=pose.holdRegion(box.left,box.top)
+                entry.hero?.draw(this,flight)
+                val focus = entry.departure?.holdRegion(source.box.left,source.box.top)
+                if (focus != null && fade > 0f) {
                     dissolve.shader=RadialGradient(focus.x,focus.y,focus.radius,
                         intArrayOf(Color.BLACK,Color.BLACK,Color.argb(((1-fade)*255).toInt(),0,0,0)),
-                        floatArrayOf(0f,.72f,1f),Shader.TileMode.CLAMP)
-                    drawRect(box.left,box.top,box.right,box.bottom,dissolve)
-                    restoreToCount(upper)
-                } else frame?.draw(this,flight)
+                        floatArrayOf(0f,.62f,1f),Shader.TileMode.CLAMP)
+                    drawRect(0f,0f,393f*s,h*s,dissolve)
+                }
+                restoreToCount(pageLayer)
+            }
+            // One full retained row, including ink below its layout slot. Fade
+            // on the parent canvas so RenderNode alpha cannot clip the underline.
+            val ink = entry.heading
+            val position = ink?.origin
+            if (ink != null && position != null && fade > 0f) {
+                val heading = saveLayerAlpha(0f,0f,393f*s,h*s,(form*fade*255).roundToInt())
+                translate(position.x,position.y)
+                scope.drawLayer(ink.layer)
+                restoreToCount(heading)
             }
         }
         if (takeImage) entry?.hero = null
-        // Preserve just the actual reverse-face heading above the cut. The lower
-        // half is already present in the fading form. Never replay the source fish.
-        if(back && t>.04f && form>0f && entry!=null && layer!=null && entry.record.id==page.record.id &&
-            flight?.key?.record==page.record.id) {
-            entry.heading?.let { ink ->
-                val position=ink.origin ?: return@let
-                c.saved {
-                    scale(1/s,1/s)
-                    clipRect(source.box.left,source.box.top,source.box.right,source.box.bottom)
-                    translate(position.x,position.y)
-                    ink.layer.alpha=form*sm(.04f,.36f,t)
-                    scope.drawLayer(ink.layer)
-                }
-            }
-        }
         if(t<.45f) entry?.button?.let { b ->
             c.saved {
                 rect.set(b.left/s,b.top/s,b.right/s,b.bottom/s)
@@ -275,7 +257,7 @@ internal class RealmCanvas(private val h:Float) {
             c.drawPath(clip,white);white.style=Paint.Style.FILL
             water.bloom(c,300f,y,92f,17f,.48f*(1-sm(.7f,.94f,t)),true)
         }
-        val leap=RealmMotion.leap(h,t)
+        val leap=RealmMotion.lane(RealmMotion.leap(h,t),rightward)
         val origin=if (back) entry?.departure else null
         val pose=origin?.join(leap,source.box.left,source.box.top,s) ?: leap
         val alpha=if(back) (if(takeImage) 1f else 0f) else sm(.145f,.27f,t)

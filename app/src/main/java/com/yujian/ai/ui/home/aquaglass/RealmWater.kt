@@ -271,14 +271,14 @@ internal class RealmWater(val h:Float) {
     private val hits=arrayOfNulls<Hit>(4)
     private var prepared:Any?=null
     private var fall:com.yujian.ai.ui.recognition.v3.RealmWave?=null
-    fun contacts(body:HomeRealmBody,t:Float,world:RealmWorld,run:Any) {
+    fun contacts(body:HomeRealmBody,t:Float,world:RealmWorld,run:Any,rightward:Boolean) {
         if(prepared!==run) {
             prepared=run
             val start=world.now-t
             fall=null
             hits.fill(null)
             for(i in hits.indices) {
-                fun point(time:Float)=body.anchor(RealmMotion.leap(h,time),i%2==1)
+                fun point(time:Float)=body.anchor(RealmMotion.lane(RealmMotion.leap(h,time),rightward),i%2==1)
                 val q=RealmMotion.crossing(i){ time ->
                     val p=point(time)
                     p.y-surface(h,start+time,p.x)

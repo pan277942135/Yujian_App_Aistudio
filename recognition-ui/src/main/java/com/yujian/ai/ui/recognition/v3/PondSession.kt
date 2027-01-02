@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -372,6 +373,11 @@ private fun PondSurface(session:PondSession,hero:Rect,root:Rect,enabled:Boolean,
     val position=Modifier.offset { IntOffset(x.roundToInt(),y.roundToInt()) }
     val bounds=position.requiredSize(with(density){w.toDp()},with(density){h.toDp()})
     if(scene!=null && hardware) key(revision) {
+        // AndroidView owns a full-height buffer to expand without EGL recreation.
+        // Its holder must not cover the form in the Compose accessibility tree.
+        val viewportBounds = position.requiredSize(with(density){ w.toDp() },with(density){ current.toDp() })
+            .clipToBounds().wrapContentSize(Alignment.TopStart, unbounded = true)
+            .requiredSize(with(density){ w.toDp() },with(density){ h.toDp() })
         AndroidView(factory={ ctx ->
             PondView(ctx,scene,{ drawing.value },{ src,f,epoch ->
                 val now=drawing.value
@@ -390,7 +396,7 @@ private fun PondSurface(session:PondSession,hero:Rect,root:Rect,enabled:Boolean,
                     SwimTrace.event(f,epoch,"accepted")
                 } else SwimTrace.event(f,epoch,"discard")
             },{ src -> if(src===view) ready=false }).also { view=it;ready=false }
-        },modifier=bounds.graphicsLayer { alpha=if(visibleLayer && ready) 1f else .001f })
+        },modifier=viewportBounds.graphicsLayer { alpha=if(visibleLayer && ready) 1f else .001f })
     }
     if(!visibleLayer) return
     if(!ready && sheet!=null) androidx.compose.foundation.Canvas(bounds) {

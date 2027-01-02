@@ -165,6 +165,11 @@ data class SaveDestinationKey(val token:String,val owner:String,val record:Strin
 }
 
 internal object SaveMotion {
+    // A second completion must not fall through to the journal while the
+    // direct return is waiting for readback, or pop a replacement destination.
+    fun canReturn(currentEntry: Boolean, returnInProgress: Boolean) =
+        currentEntry && !returnInProgress
+
     // A navigation layer may still be attached while its children are already gone.
     fun canHoldSource(progress: Float, recorded: Boolean, fromMemory: Boolean, retained: Boolean) =
         progress == 0f && recorded && (!fromMemory || retained)

@@ -480,6 +480,8 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                     } else {
                         world.age=t-4.8f
                         world.landing=true
+                        world.rightwardLanding = if (ticket?.departure?.rightward == true)
+                            page.record.id to page.version else null
                         engine.draw(c,plane,0f,null,false,1,0f)
                         if(ticket!=null) ticket.landed.complete(true) else review=null
                         ack.complete(Unit)

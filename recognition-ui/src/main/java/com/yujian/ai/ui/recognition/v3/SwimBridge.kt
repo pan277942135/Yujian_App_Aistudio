@@ -164,6 +164,9 @@ class PondDeparture internal constructor(
     internal val head: Offset, internal val tail: Offset, internal val center: Offset,
     internal val phase: Float, internal val width: Int,
 ) {
+    // Screen-space direction of the submitted frame. Never infer anatomy here.
+    val rightward: Boolean get() = head.x > tail.x
+
     data class HoldRegion(val x:Float,val y:Float,val radius:Float)
 
     fun holdRegion(left:Float,top:Float):HoldRegion {

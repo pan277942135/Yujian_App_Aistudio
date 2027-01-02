@@ -16,6 +16,7 @@ import com.yujian.ai.ui.home.aquaglass.StatChange
 import com.yujian.ai.ui.home.aquaglass.LocalLanding
 import com.yujian.ai.catches.confirmedSpecies
 import com.yujian.ai.ui.home.aquaglass.SavedPhotoFlight
+import com.yujian.ai.ui.home.aquaglass.SaveMotion
 import com.yujian.ai.ui.home.aquaglass.WaterPlatesPreloader
 import com.yujian.ai.ui.home.aquaglass.SaveDestinationKey
 import com.yujian.ai.ui.home.aquaglass.SavedPhotoOverlay
@@ -2392,11 +2393,14 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                     }
                     val journalRecord = catchesState.catches.firstOrNull { it.id == catchId }
                     JournalDetail(journalTrip, entry, journalRecord, { nav.popBackStack() }) { journalBack, reportBox, reportDraw ->
-                    val requestDetailBack: () -> Unit = {
+                    val requestDetailBack: () -> Unit = requestBack@{
+                        if (!SaveMotion.canReturn(nav.currentBackStackEntry === entry,
+                                flight?.fromMemory == true)) return@requestBack
                         val measured = detailBox
                         if (direct != null && measured != null && !direct.bitmap.isRecycled && flight == null) {
                             val back = SavedPhotoFlight(direct.key.copy(token=UUID.randomUUID().toString(),home=true),measured,direct.bitmap,false)
                             back.fromMemory = true
+                            back.observe("memoryBack", "accepted")
                             flight = back
                             scope.launch {
                                 // The popped NavHost can discard children of a recorded layer.
@@ -2413,8 +2417,13 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                     }
                                 }
                                 if (flight === back) {
-                                    back.departing = true
-                                    nav.popBackStack()
+                                    back.observe("memoryPixels", "retained=${back.memoryFrame != null}")
+                                    if (nav.currentBackStackEntry === entry && flightOwner == back.key.owner) {
+                                        back.departing = true
+                                        if (nav.popBackStack()) return@launch
+                                    }
+                                    back.cancelVisual()
+                                    if (flight === back) flight = null
                                 }
                             }
                         } else if (catchDetailTransition.hasActiveSessionFor(catchId)) {

@@ -104,6 +104,14 @@ object RealmMotion {
         3.38f, -0.1f, 0f,
         3.86f, 0.31f, 0f,
         4.5f, 0f, 0f)
+    // Reflect the trajectory, not the bitmap or the measured input. Select the
+    // same lane for the four contacts, the leap and its continuing patrol.
+    fun lane(p: HomePose, rightward: Boolean): HomePose =
+        if (!rightward) p else p.copy(
+            x = 393f - p.x, angle = -p.angle, yaw = PI.toFloat() - p.yaw,
+            bend = -p.bend, bank = -p.bank,
+        )
+
     fun leap(h:Float,t:Float):HomePose {
         val a=patrol(h,t-4.8f)
         if(t>=4.8f) return a

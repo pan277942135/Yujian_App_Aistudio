@@ -36,6 +36,8 @@ internal class RealmWorld(val h:Float) {
     var slideAge=0f
     var wave:RealmWave?=null
     var landing=false
+    // Only the just-landed record may continue on the reflected lane.
+    var rightwardLanding: Pair<String,String>? = null
     val touches=ArrayDeque<RealmWave>(4)
     private var initialized=false
     fun tick(dt:Float,run:Boolean,drag:Boolean,target:Boolean,reduced:Boolean) {
@@ -62,13 +64,13 @@ internal class RealmWorld(val h:Float) {
         hit.id=id;hit.version=version;hit.pose=p;hit.rim.set(body.bounds);hit.leader=leader
     }
     fun clearInteraction(){
-        count=0;previous.clear();held=null;wave=null;touches.clear();landing=false
+        count=0;previous.clear();held=null;wave=null;touches.clear();landing=false;rightwardLanding=null
     }
     fun promote(id:String,version:String,art:RealmArt):Boolean {
         if((0 until count).none { hits[it].id==id && hits[it].version==version && !hits[it].leader }) return false
         previous.clear()
         for(i in 0 until count) previous[hits[i].id]=hits[i].pose
-        focus=now;age=0f;held=held ?: art;count=0
+        focus=now;age=0f;held=held ?: art;count=0;rightwardLanding=null
         return true
     }
     fun touch(x:Float,y:Float,scatter:Boolean){
@@ -78,7 +80,9 @@ internal class RealmWorld(val h:Float) {
         if(scatter) wave=touch
     }
     fun hero(page:RealmPage,t:Float):HomePose {
-        val pose=RealmSchool.hero(h,page.style,t,mix,landing && t<1.37f)
+        val lane=rightwardLanding
+        val pose=RealmMotion.lane(RealmSchool.hero(h,page.style,t,mix,landing && t<1.37f),
+            lane != null && lane.first == page.record.id && lane.second == page.version)
         return previous[page.record.id]?.let { RealmSchool.blend(it,pose,sm(0f,.91f,now-focus)) } ?: pose
     }
     fun crowd(c:Canvas,water:RealmWater,page:RealmPage,alpha:Float,free:Boolean) {

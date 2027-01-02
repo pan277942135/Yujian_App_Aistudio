@@ -6,6 +6,33 @@ import org.junit.Test
 import kotlin.math.*
 
 class Swim081Test {
+    @Test fun departureLaneRetainsFacingThroughLeapAndLanding() {
+        for (right in listOf(false, true)) {
+            val head = if (right) 470f else 250f
+            val exit = PondDeparture(Offset(head,420f), Offset(720f-head,450f),
+                Offset(360f,435f),4f,720)
+            assertEquals(right,exit.rightward)
+            var previous: HomePose? = null
+            for (step in 36..481) {
+                val t=step*.01f
+                val original=RealmMotion.leap(873f,t)
+                val lane=RealmMotion.lane(original,exit.rightward)
+                val joined=exit.join(lane,0f,42f,720f/393)
+                if (!right) assertEquals(original,lane)
+                if (t<=1.68f) assertTrue("collapsed at $t",cos(joined.yaw)*(if(right)-1 else 1)>.93f)
+                if (t>=1.69f) assertEquals(lane,joined)
+                previous?.let {
+                    assertTrue(abs(joined.x-it.x)<3f)
+                    assertTrue(abs(joined.w-it.w)<3f)
+                    assertTrue(abs(joined.angle-it.angle)<3f)
+                }
+                previous=joined
+            }
+            assertEquals(RealmMotion.lane(RealmMotion.patrol(873f,0f),right),
+                RealmMotion.lane(RealmMotion.leap(873f,4.8f),right))
+        }
+    }
+
     @Test fun submittedTrunkIsPreservedEvenWhenItBendsOutsideTheChord() {
         for (sign in listOf(-1,1)) {
             val head=Offset(360f+sign*137f,309f)

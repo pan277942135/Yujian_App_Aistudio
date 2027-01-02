@@ -5,6 +5,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SavedPhotoFlightTest {
+    @Test fun fastSecondBackOrStaleDestinationNeverStartsAnotherPop() {
+        assertTrue(SaveMotion.canReturn(true, false))
+        assertFalse(SaveMotion.canReturn(true, true))
+        assertFalse(SaveMotion.canReturn(false, false))
+        assertFalse(SaveMotion.canReturn(false, true))
+    }
+
     @Test fun poppedMemoryPageNeedsRetainedPixelsOtherwiseUseTheMeasuredPhoto() {
         assertFalse(SaveMotion.canHoldSource(0f, true, true, false))
         assertTrue(SaveMotion.canHoldSource(0f, true, true, true))
