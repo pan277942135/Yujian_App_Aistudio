@@ -39,6 +39,21 @@ internal fun realmDefaultPortrait(): Modifier = Modifier.clip(CircleShape).graph
     scaleY = scaleX
 }
 
+internal data class RealmFooter(val front: Float, val back: Float, val inset: Float, val lens: Float)
+
+// Centre text on the dot track. Reserve the taller back face for both sides
+// so the camera and its capture anchor stay fixed throughout the flip.
+internal fun realmFooter(height: Float, bottom: Float, unit: Float, pageLine: Float, captionLine: Float): RealmFooter {
+    val lift = ((pageLine - unit * 3.93f) / 2f).coerceAtLeast(0f)
+    val front = height * .782f - lift
+    val back = maxOf(height * .79f - lift, height * .695f + unit * 68f)
+    val available = height - back - pageLine - unit * 8f - height * .009f - captionLine
+    val diameter = minOf(unit * 86.46f, height * .108f)
+    val inset = minOf(realmShutterInset(height, bottom, unit), available - diameter)
+        .coerceAtLeast(bottom + unit * 3f)
+    return RealmFooter(front, back, inset, minOf(diameter, (available - inset).coerceAtLeast(48f)))
+}
+
 internal fun realmShutterInset(height: Float, bottomInset: Float, unit: Float): Float =
     maxOf(height * .044f + unit * 4f, bottomInset + unit * 3f)
 

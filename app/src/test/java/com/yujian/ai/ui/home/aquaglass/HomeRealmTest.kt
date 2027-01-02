@@ -65,6 +65,26 @@ class HomeRealmTest {
         assertEquals(82.8f, realmShutterInset(1700f, 48f, 2f), .001f)
     }
 
+    @Test fun counterClearsBothShutterAndBackSeparatorAtLargeFont() {
+        for (bottom in listOf(24f, 48f)) {
+            val footer = realmFooter(740f, bottom, .916f, 19.2f, 27.2f)
+            assertTrue(footer.back >= 740f * .695f + .916f * 63)
+            assertTrue(footer.front < footer.back)
+            assertTrue(footer.inset >= bottom + 3f * .916f)
+            assertTrue(footer.lens >= 48f)
+            assertTrue(footer.back + 19.2f + 6f <=
+                740f - footer.inset - footer.lens - 740f * .009f - 27.2f)
+        }
+    }
+
+    @Test fun fivePageDotsKeepReferenceAndFullCamera() {
+        val footer = realmFooter(850f, 24f, 1f, 3.93f, 22.83f)
+        assertEquals(850f * .782f, footer.front, .01f)
+        assertEquals(850f * .79f, footer.back, .01f)
+        assertEquals(86.46f, footer.lens, .01f)
+        assertEquals(41.4f, footer.inset, .01f)
+    }
+
     @Test fun labelsAndPlanesUseTheSameReadyDragSample() {
         for (direction in listOf(-1, 1)) {
             for (permille in listOf(450, 499, 500, 501, 550, 500, 450, 0, 1000)) {

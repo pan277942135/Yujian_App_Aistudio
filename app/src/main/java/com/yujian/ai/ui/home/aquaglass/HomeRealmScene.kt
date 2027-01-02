@@ -298,9 +298,13 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         val h=(constraints.maxHeight/s).roundToInt().coerceIn(645,960).toFloat()
         val sys=WindowInsets.safeDrawing.asPaddingValues()
         val top=maxOf(screenHeight*.06f,sys.calculateTopPadding()+unit*5)
-        val lens=minOf(unit*86.46f,screenHeight*.108f)
-        val shutterInset=realmShutterInset(screenHeight.value,
-            sys.calculateBottomPadding().value, unit.value).dp
+        val footer = with(LocalDensity.current) {
+            fun line(size: Float) = (unit.value * size).sp.toDp().value * 1.32f
+            realmFooter(screenHeight.value, sys.calculateBottomPadding().value, unit.value,
+                if (count > 12) line(12.18f) else unit.value * 3.93f, line(17.29f))
+        }
+        val lens = footer.lens.dp
+        val shutterInset = footer.inset.dp
         val engine=remember(session,h){ RealmCanvas(h) }
         val world=engine.world
         SideEffect { world.school=companions }
@@ -694,7 +698,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                 RealmInk("全部鱼获",unit*14.5f)
                 RealmChevron(unit*14,false)
             }
-            if(count>1) Row(Modifier.align(Alignment.TopCenter).padding(top=screenHeight*(if(showBack).79f else .782f)),
+            if(count>1) Row(Modifier.align(Alignment.TopCenter).padding(top=(if (showBack) footer.back else footer.front).dp),
                 horizontalArrangement=Arrangement.spacedBy(unit*5.5f)) {
                 val mark=if(slide.incoming) adjacent else index
                 if(count>12) RealmInk("${mark+1} / $count",unit*12.18f)
