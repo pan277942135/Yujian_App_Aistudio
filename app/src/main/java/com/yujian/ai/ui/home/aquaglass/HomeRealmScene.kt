@@ -594,9 +594,9 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                                 unit * realmPhotoTitleSize(item.speciesName, card.image.width >= card.image.height),
                             topColor=Color.White,bottomColor=Color.White,maxWidthDp=unit.value*202)
                         Spacer(Modifier.height(unit*10))
-                        Label(stampText,17)
-                        Spacer(Modifier.height(unit*11))
-                        Box(Modifier.size(unit*27,1.dp).background(Color(0xffffecb9)))
+                        RealmPhotoDate(stampText, unit)
+                        Spacer(Modifier.height(unit*13))
+                        Box(Modifier.size(unit*27,unit*1.5f).background(Color(0xfff5d692)))
                     } else {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             RealmInk(item.speciesName,unit*22.4f,Modifier.widthIn(max=unit*133.6f),bold=true)
@@ -641,7 +641,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                     }
                 }
             }
-            if(visible?.playable==true && (mode!=RealmMode.Flip || !showBack)){
+            if (realmShowsSchoolSelector(visible?.playable == true, showBack)) {
                 val available=companions.isNotEmpty()
                 val glass = if (visible === page) world.held ?: visible?.art else visible?.art
                 Row(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.265f,end=unit*25.15f)
@@ -656,7 +656,6 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                         val active=enabled && (!option || available)
                         SchoolChoice(option,chosen,active,available,unit){
                             pending=null;group=option
-                            if(back) turn()
                         }
                     }
                 }
@@ -678,12 +677,15 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                 }
             }
             if(showBack) {
-                Column(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.137f,end=unit*24)) {
-                    if(visible?.playable==true) GlassAction("看鱼境",enabled){turn()}
+                Column(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.14f,end=unit*24),
+                    horizontalAlignment = Alignment.End) {
+                    if (visible?.playable == true)
+                        GlassAction("看鱼境", enabled, glyph = PhotoGlyph.Lake, unit = unit) { turn() }
                     GlassAction("鱼获详情",enabled,waiting = preparing, touch = detailTouch){detail()}
                 }
-                Box(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.586f,end=unit*22)) {
-                    GlassAction("⤢",enabled && visible?.image!=null,"查看原图"){mode=RealmMode.Viewer}
+                Box(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.594f,end=unit*22.4f)) {
+                    GlassAction("查看原图", enabled && visible?.image != null,
+                        glyph = PhotoGlyph.Expand, unit = unit) { mode=RealmMode.Viewer }
                 }
             }
             Row(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.686f,end=unit*26)
@@ -740,8 +742,9 @@ internal class DetailTouch {
 }
 
 @Composable
-internal fun GlassAction(label:String,enabled:Boolean,description:String=label,
-                        waiting:Boolean=false,touch:DetailTouch?=null,click:()->Unit){
+internal fun GlassAction(label:String,enabled:Boolean,
+                        waiting:Boolean=false,touch:DetailTouch?=null,
+                        glyph: PhotoGlyph? = null, unit: Dp = 1.dp, click:()->Unit){
     val idle = Color(0x620b2631)
     val face = if (touch == null) Modifier.background(idle, CircleShape) else {
         // Invalidate just the button's display list at pointer DOWN. Clickable
@@ -771,11 +774,21 @@ internal fun GlassAction(label:String,enabled:Boolean,description:String=label,
             }
         }
     }
-    Box(Modifier.padding(bottom=6.dp).then(face)
-        .border(.8.dp,Color(0x91ffffff),CircleShape).semantics { contentDescription=description }
+    val inset = when (glyph) {
+        PhotoGlyph.Expand -> Modifier.size(unit * 37.73f)
+        PhotoGlyph.Lake -> Modifier.padding(horizontal = unit * 13.76f, vertical = unit * 7.07f)
+        null -> Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+    }
+    Row(Modifier.padding(bottom=6.dp).then(face)
+        .border(.8.dp,Color(0xaaffffff),CircleShape).semantics { contentDescription=label }
         .clickable(interactionSource=null,indication=LocalIndication.current,
-            enabled=enabled && !waiting,onClick=click).padding(horizontal=13.dp,vertical=8.dp)){
-        Label(label,if(label.length==1)22 else 14)
+            enabled=enabled && !waiting,onClick=click).then(inset),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        if (glyph != null) RealmPhotoGlyph(glyph, unit)
+        if (glyph == PhotoGlyph.Lake) {
+            Spacer(Modifier.width(unit * 5.5f))
+            RealmInk(label, unit * 14.15f)
+        } else if (glyph == null) Label(label,14)
     }
 }
 

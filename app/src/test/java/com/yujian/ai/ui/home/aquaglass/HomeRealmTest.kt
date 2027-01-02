@@ -4,6 +4,13 @@ import org.junit.Test
 import org.junit.Assert.*
 
 class HomeRealmTest {
+    @Test fun onlyPlayableFrontOwnsSchoolControl() {
+        assertTrue(realmShowsSchoolSelector(true, false))
+        assertFalse(realmShowsSchoolSelector(true, true))
+        assertFalse(realmShowsSchoolSelector(false, true))
+        assertFalse(realmShowsSchoolSelector(false, false))
+    }
+
     @Test fun verifiedCommitDigestCannotTravelBetweenArchivesOrVersions() {
         val r = catch("one","key").copy(clientRecordId = "client")
         val k = SaveDestinationKey("t","guest:a",r.id,r.imageUrl,true,"attempt",r.clientRecordId)

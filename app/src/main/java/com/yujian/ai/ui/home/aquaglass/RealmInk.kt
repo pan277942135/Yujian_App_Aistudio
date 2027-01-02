@@ -145,3 +145,42 @@ internal fun realmPhotoTitleSize(name: String, wide: Boolean): Float = when {
     wide -> 42.05f
     else -> 57.38f
 }
+
+
+// In the frozen DOM the mode selector belongs to the front face. The
+// visible side also owns accessibility and tap targets during a drag.
+internal fun realmShowsSchoolSelector(playable: Boolean, photoFace: Boolean) =
+    playable && !photoFace
+
+internal enum class PhotoGlyph { Lake, Expand }
+
+@Composable
+internal fun RealmPhotoGlyph(glyph: PhotoGlyph, unit: Dp) {
+    Canvas(Modifier.size(unit * 18.86f)) {
+        val u = size.width / 24f
+        val path = Path().apply {
+            if (glyph == PhotoGlyph.Lake) {
+                moveTo(2*u,12*u)
+                quadraticTo(11*u,0f,21*u,18*u)
+                lineTo(21*u,6*u)
+                quadraticTo(12*u,22*u,2*u,12*u)
+                close()
+            } else {
+                moveTo(14*u,4*u); lineTo(20*u,4*u); lineTo(20*u,10*u)
+                moveTo(20*u,4*u); lineTo(13*u,11*u)
+                moveTo(10*u,20*u); lineTo(4*u,20*u); lineTo(4*u,14*u)
+                moveTo(4*u,20*u); lineTo(11*u,13*u)
+            }
+        }
+        drawPath(path, Color.White, style = Stroke(1.6f*u, cap = StrokeCap.Round))
+        if (glyph == PhotoGlyph.Lake) drawCircle(Color.White, .9f*u, Offset(6*u,12*u))
+    }
+}
+
+@Composable
+internal fun RealmPhotoDate(stamp: String, unit: Dp) {
+    Text(stamp, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        style = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Medium,
+            fontSize = (unit * 17.69f).value.sp, lineHeight = 1.42.em,
+            shadow = Shadow(Color(0xaa092027), Offset(0f, 2f), 5f)))
+}
