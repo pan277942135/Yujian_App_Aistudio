@@ -8,6 +8,17 @@ import org.junit.Test
 import kotlin.math.*
 
 class PondR2Test {
+    @Test fun inlineResultInkIsAboveThePondUntilExpansion() {
+        assertTrue(pondImageZ(SwimPage.RESULT, false, false, 0f) < 0f)
+        assertTrue(pondImageZ(SwimPage.RESULT, true, false, 0f, editing = true) < 0f)
+        for (page in listOf(SwimPage.DETAIL, SwimPage.REVEAL)) {
+            assertEquals(0f, pondImageZ(page, false, false, 0f), 0f)
+        }
+        assertEquals(0f, pondImageZ(SwimPage.RESULT, true, false, 0f), 0f)
+        assertEquals(0f, pondImageZ(SwimPage.RESULT, false, true, 0f), 0f)
+        assertEquals(0f, pondImageZ(SwimPage.RESULT, false, false, .001f), 0f)
+    }
+
     private val start=PondStart(210.0,233.0,300.0)
     @Test fun productionTraceAndArcLength() {
         val cases=listOf("brook","moon","deep","callLeft","callRightDeep")

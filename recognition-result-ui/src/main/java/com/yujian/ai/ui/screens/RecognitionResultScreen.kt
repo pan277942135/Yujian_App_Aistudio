@@ -77,7 +77,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.draw.clip
@@ -1413,15 +1412,12 @@ fun RecognitionResultScreen(
                             if(owned!=null && ink!=null) resultTransfer?.inkDrawn(owned)
                         }
                     })
-                // The IME lifts the editors above the normal hero boundary. Keep the
-                // existing texture behind both their ink and accessibility nodes while
-                // editing, without remounting the pond or changing its viewport.
-                Box(Modifier.matchParentSize().zIndex(if (imeShown && face.turn.value == 1f) -1f else 0f)) {
-                    PondLayer(pond,!face.busy && face.turn.value==1f,!face.busy && face.turn.value==0f,
-                        active && !imeShown,heroRootRect,rootViewportRect,resolvedHeroPlan,::togglePond,
-                        { if(active) showOriginalViewer=true }, resultFixed=pendingState,
-                        onResultBack=if (pendingState) ({ requestExit(PendingExitAction.BACK) }) else null)
-                }
+                // Emit the pond next to ResultSurface. Only its image belongs behind the
+                // form. Keep the expansion button and gestures above the photo hit area.
+                PondLayer(pond,!face.busy && face.turn.value==1f,!face.busy && face.turn.value==0f,
+                    active && !imeShown,heroRootRect,rootViewportRect,resolvedHeroPlan,::togglePond,
+                    { if(active) showOriginalViewer=true }, resultFixed=pendingState, editing=imeShown,
+                    onResultBack=if (pendingState) ({ requestExit(PendingExitAction.BACK) }) else null)
                 if (!waiting && !pendingState && !selectorVisible && !showOriginalViewer) {
                     com.yujian.ai.ui.recognition.v3.ResultControls04(
                         modifier = Modifier.align(Alignment.TopCenter).rfRow(clock,1),

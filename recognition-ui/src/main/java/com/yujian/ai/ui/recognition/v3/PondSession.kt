@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -238,7 +239,7 @@ fun rememberPond(master:RealmMaster?,identity:Any?,reduced:Boolean,page:SwimPage
 @Composable
 fun PondLayer(session:PondSession,stable:Boolean,front:Boolean,enabled:Boolean,hero:Rect?,root:Rect?,
               plan:PhotoDisplayPlan?,turn:()->Unit,viewer:()->Unit,resultFixed:Boolean=false,
-              onResultBack:(()->Unit)?=null) {
+              onResultBack:(()->Unit)?=null, editing:Boolean=false) {
     if(session.request.waiting) {
         val owner=LocalLifecycleOwner.current
         if(enabled) {
@@ -271,14 +272,19 @@ fun PondLayer(session:PondSession,stable:Boolean,front:Boolean,enabled:Boolean,h
         return
     }
     key(session,session.time) {
-        PondSurface(session,hero,root,enabled,plan,turn,viewer,resultFixed,onResultBack)
+        PondSurface(session,hero,root,enabled,plan,turn,viewer,resultFixed,onResultBack,editing)
     }
 }
+
+// Normal result ink, including the whole species edit target, overlaps the hero.
+// Keep the same drawing order for the GL surface and its pre-latch fallback.
+internal fun pondImageZ(page: SwimPage, fixed: Boolean, expanded: Boolean, depth: Float, editing: Boolean = false): Float =
+    if (page == SwimPage.RESULT && (editing || (!fixed && !expanded && depth == 0f))) -1f else 0f
 
 @Composable
 private fun PondSurface(session:PondSession,hero:Rect,root:Rect,enabled:Boolean,
                         plan:PhotoDisplayPlan?,turn:()->Unit,viewer:()->Unit,resultFixed:Boolean=false,
-                        onResultBack:(()->Unit)?=null) {
+                        onResultBack:(()->Unit)?=null, editing:Boolean=false) {
     val owner=LocalLifecycleOwner.current
     val master=requireNotNull(session.master)
     val density=LocalDensity.current
@@ -371,11 +377,12 @@ private fun PondSurface(session:PondSession,hero:Rect,root:Rect,enabled:Boolean,
         }
     }
     val position=Modifier.offset { IntOffset(x.roundToInt(),y.roundToInt()) }
-    val bounds=position.requiredSize(with(density){w.toDp()},with(density){h.toDp()})
+    val imagePosition=position.zIndex(pondImageZ(session.page,resultFixed,expanded,depth,editing))
+    val bounds=imagePosition.requiredSize(with(density){w.toDp()},with(density){h.toDp()})
     if(scene!=null && hardware) key(revision) {
         // AndroidView owns a full-height buffer to expand without EGL recreation.
         // Its holder must not cover the form in the Compose accessibility tree.
-        val viewportBounds = position.requiredSize(with(density){ w.toDp() },with(density){ current.toDp() })
+        val viewportBounds = imagePosition.requiredSize(with(density){ w.toDp() },with(density){ current.toDp() })
             .clipToBounds().wrapContentSize(Alignment.TopStart, unbounded = true)
             .requiredSize(with(density){ w.toDp() },with(density){ h.toDp() })
         AndroidView(factory={ ctx ->
