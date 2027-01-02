@@ -1789,6 +1789,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
 
     val detailDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val catchDetailTransition = remember(flightOwner) { CatchDetailTransitionController() }
+    val openingEntries = remember(nav,flightOwner) { DetailOpeningEntries<androidx.navigation.NavBackStackEntry>() }
     androidx.compose.runtime.DisposableEffect(catchDetailTransition) {
         onDispose { catchDetailTransition.releaseToHome() }
     }
@@ -1907,6 +1908,12 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                 catchDetailTransition.phase != CatchDetailTransitionPhase.HOME,
                 CaptureNavigationTransition.active.value,
             )
+            if (BuildConfig.DEBUG) {
+                LaunchedEffect(currentRoute,homeResumed,interactiveHome,catchDetailTransition.phase) {
+                    if (currentRoute == "home") Log.d("Detail051",
+                        "landing resumed=$homeResumed interactive=$interactiveHome phase=${catchDetailTransition.phase}")
+                }
+            }
             val showSaved = interactiveHome && collectionNotice?.owner == flightOwner &&
                 syncReport == null && catchesState.error == null && migrationToken == null &&
                 !correctionPromptVisible && comingSoon == null && !(collectionNoticeIsFirst && session == null)
@@ -2322,7 +2329,14 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                             dest.arguments?.getString("catchId") == id &&
                                             nav.previousBackStackEntry === origin
                                     },
-                                    pop = { nav.popBackStack() },
+                                    pop = {
+                                        val target = nav.currentBackStackEntry
+                                        if (target != null && nav.previousBackStackEntry === origin) {
+                                            val attached = openingEntries.request(target)
+                                            if (BuildConfig.DEBUG) Log.d("Detail051","earlyBack attached=$attached")
+                                            if (attached) nav.popBackStack()
+                                        }
+                                    },
                                 )
                             }
                         },
@@ -2382,6 +2396,14 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                     },
                 ) { entry ->
                     val catchId = entry.arguments?.getString("catchId").orEmpty()
+                    DisposableEffect(entry, openingEntries) {
+                        if (openingEntries.mounted(entry) && nav.currentBackStackEntry === entry &&
+                            nav.previousBackStackEntry?.destination?.route == "home") {
+                            if (BuildConfig.DEBUG) Log.d("Detail051","earlyBack commit")
+                            nav.popBackStack()
+                        }
+                        onDispose { openingEntries.disposed(entry) }
+                    }
                     val initialSection = entry.arguments?.getString("section").orEmpty()
                     var editingRecord by remember(flightOwner, catchId) { mutableStateOf<RemoteCatch?>(null) }
                     var editTarget by remember(flightOwner, catchId) { mutableStateOf(CatchEditTarget.ALL) }
@@ -4294,5 +4316,32 @@ private fun debugRecognitionAttemptTimeoutMs(context: android.content.Context): 
 
 
 internal fun savedDetailRoute(encodedId: String) = "catch/$encodedId?section=memory"
+
+// A push followed by pop before NavHost has committed the destination can
+// coalesce both updates, leaving the origin STARTED and its controls locked.
+// Consume back at the first composition commit, without waiting for media,
+// animations or ON_RESUME. Never transfer a request to another entry.
+internal class DetailOpeningEntries<T : Any> {
+    private val active = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<T, Boolean>())
+    private var pending: java.lang.ref.WeakReference<T>? = null
+
+    fun request(entry: T): Boolean {
+        if (active.contains(entry)) return true
+        pending = java.lang.ref.WeakReference(entry)
+        return false
+    }
+
+    fun mounted(entry: T): Boolean {
+        active.add(entry)
+        if (pending?.get() !== entry) return false
+        pending = null
+        return true
+    }
+
+    fun disposed(entry: T) {
+        active.remove(entry)
+        if (pending?.get() === entry) pending = null
+    }
+}
 
 private class MediaFeedback(val scene: Int, val count: Int?, val retry: (() -> Unit)?)

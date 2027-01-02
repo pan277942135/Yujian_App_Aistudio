@@ -8,6 +8,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DetailImmersive051Test {
+    @org.junit.Test fun pendingBackBelongsOnlyToTheOpeningEntry() {
+        val gate = com.yujian.ai.DetailOpeningEntries<Any>()
+        val target = Any()
+        val other = Any()
+        check(!gate.request(target))
+        check(!gate.mounted(other))
+        check(gate.mounted(target))
+        check(gate.request(target))
+        gate.disposed(target)
+        check(!gate.request(target))
+        gate.disposed(target)
+        check(!gate.mounted(target))
+        check(gate.request(other))
+    }
+
     @Test fun stationaryPhotoSurvivesLeaseReleaseBeforeResume() {
         assertTrue(realmFrameReady(0L, receiving = true, idlePhoto = true, playing = false))
         assertTrue(realmFrameReady(0L, receiving = false, idlePhoto = true, playing = false))
