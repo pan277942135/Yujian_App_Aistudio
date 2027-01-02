@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "ad2f3d6b20749c9e751149b321cd9d2e563319ad",
+  "base_sha": "03838f45062a711d3f17b87bb8590f7799302486",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T05:22:10Z",
+  "checkpoint_updated_at": "2027-01-02T05:31:34Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "f93d9dc5ca09263b5781c80c8b6d478410b1ec56",
+    "exact_head": "3841001365164a55fc9a9f50b4156f7eb1ae2aa5",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,45 +3126,15 @@
   ],
   "dependencies": [],
   "evidence": {
-    "MAIN_CLOSURE_11_R050_checkpoint": {
-      "revision": "f93d9dc5ca09263b5781c80c8b6d478410b1ec56",
+    "MAIN_CLOSURE_11_R051_checkpoint": {
+      "revision": "3841001365164a55fc9a9f50b4156f7eb1ae2aa5",
       "release": false,
-      "report": "harness/reports/MAIN_CLOSURE_11/R050.md",
-      "base": "ad2f3d6b20749c9e751149b321cd9d2e563319ad",
-      "tested_source": "d9bb7317db3daa5b4a4000f255b2f1e11cd05d99",
-      "status": "R3 picker, isolated real component tuning and direct memory return on ordinary local entry.",
-      "failure": "Single trace 351 ms vs 3495 ms. Hardware, remaining R3 comparisons and signed regression open.",
-      "next_action": "Joint diagnosis authorized for detail, save and location. Keep all past evidence and counters. No release."
-    },
-    "MAIN_CLOSURE_11_R049_checkpoint": {
-      "revision": "b6f1460eec00a25982a89ba236d10b12965cd9b9",
-      "release": false,
-      "report": "harness/reports/MAIN_CLOSURE_11/R049.md",
-      "base": "685a1139091bf371f85038f5c157cf655b984b71",
-      "tested_source": "024e40db9bc8ce0a8c7d94b2b04d754eb1aef5f4",
-      "status": "Memory early return kept the photo in local reproduction. Signed verification pending.",
-      "failure": "Wait 3495 ms. V03 gate, Z04 provider and incomplete R3 evidence remain open.",
-      "next_action": "Validate H, signed QA and E. Preserve V03 stop and hardware gaps. No release."
-    },
-    "MAIN_CLOSURE_11_R048_checkpoint": {
-      "revision": "bf4dc6dc689d7a71db15eda091c093baad300906",
-      "release": false,
-      "report": "harness/reports/MAIN_CLOSURE_11/R048.md",
-      "base": "c1e032da97b34fcb4bd5fa9a01a3ffe7d6ccfa00",
-      "tested_source": "1382ddffd703ae57189e0d67736500aa93788cdd",
-      "status": "R3 sky and CTA adjusted, signed 45 save regression, H PENDING_EVIDENCE",
-      "failure": "V03 hard stop, Z04 coarse timeout. H and transition samples incomplete.",
-      "next_action": "Verify the named R048 APK under E. Preserve V03 hard stop, CMS-AL20 and external inputs required. No release."
-    },
-    "MAIN_CLOSURE_11_R047_checkpoint": {
-      "revision": "08ac7a80b214f4da01c011a4b2935a2c036b492a",
-      "release": false,
-      "report": "harness/reports/MAIN_CLOSURE_11/R047.md",
-      "base": "d10d8febb53f913a95d38d0c2483b99fab2f99ca",
-      "tested_source": "4522d1ba1274e19dfd18ecfdb6b29886dc2f752e",
-      "status": "No blank photo across 20 local returns. H baseline and V03 response still FAIL",
-      "failure": "V03 JOINT_DIAGNOSIS; R301 CTA baseline residual",
-      "next_action": "Honor V03 hard stop. Correct R3 residual footer, verify signed QA with explicit gaps. No release."
+      "report": "harness/reports/MAIN_CLOSURE_11/R051.md",
+      "base": "03838f45062a711d3f17b87bb8590f7799302486",
+      "tested_source": "68ea98c376b23cb9de3a595ed9f9fef6977c9238",
+      "status": "Bounded fresh location and save handoff. Split photo rim and real overlay confirmation.",
+      "failure": "Z04 reentry timeout, three historical scope failures. V03 software trace is not a device verdict. Saved-card decode remaining.",
+      "next_action": "Investigate new direct save return cache miss. Single final signed QA. Preserve Z04 stop and sealed V03 history."
     },
     "AG_R1": {
       "authority": "User instruction and Yujian_Visual_QA@7d71a434839af6203062f3b43c37ab9aae7c9050 AG_R1/Contract.md section 3",
@@ -4479,6 +4449,46 @@
       "revision": "5dabe366bce8a16e229795d7ec13f6be85dff9de",
       "status": "Detail tap handling improved, V03 real response FAIL",
       "tested_source": "c1f32be6d2b32593b9d531ed0e7b05d32146d1a8"
+    },
+    "MAIN_CLOSURE_11_R047_checkpoint": {
+      "base": "d10d8febb53f913a95d38d0c2483b99fab2f99ca",
+      "failure": "V03 JOINT_DIAGNOSIS; R301 CTA baseline residual",
+      "next_action": "Honor V03 hard stop. Correct R3 residual footer, verify signed QA with explicit gaps. No release.",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_11/R047.md",
+      "revision": "08ac7a80b214f4da01c011a4b2935a2c036b492a",
+      "status": "No blank photo across 20 local returns. H baseline and V03 response still FAIL",
+      "tested_source": "4522d1ba1274e19dfd18ecfdb6b29886dc2f752e"
+    },
+    "MAIN_CLOSURE_11_R048_checkpoint": {
+      "base": "c1e032da97b34fcb4bd5fa9a01a3ffe7d6ccfa00",
+      "failure": "V03 hard stop, Z04 coarse timeout. H and transition samples incomplete.",
+      "next_action": "Verify the named R048 APK under E. Preserve V03 hard stop, CMS-AL20 and external inputs required. No release.",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_11/R048.md",
+      "revision": "bf4dc6dc689d7a71db15eda091c093baad300906",
+      "status": "R3 sky and CTA adjusted, signed 45 save regression, H PENDING_EVIDENCE",
+      "tested_source": "1382ddffd703ae57189e0d67736500aa93788cdd"
+    },
+    "MAIN_CLOSURE_11_R049_checkpoint": {
+      "base": "685a1139091bf371f85038f5c157cf655b984b71",
+      "failure": "Wait 3495 ms. V03 gate, Z04 provider and incomplete R3 evidence remain open.",
+      "next_action": "Validate H, signed QA and E. Preserve V03 stop and hardware gaps. No release.",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_11/R049.md",
+      "revision": "b6f1460eec00a25982a89ba236d10b12965cd9b9",
+      "status": "Memory early return kept the photo in local reproduction. Signed verification pending.",
+      "tested_source": "024e40db9bc8ce0a8c7d94b2b04d754eb1aef5f4"
+    },
+    "MAIN_CLOSURE_11_R050_checkpoint": {
+      "base": "ad2f3d6b20749c9e751149b321cd9d2e563319ad",
+      "failure": "Single trace 351 ms vs 3495 ms. Hardware, remaining R3 comparisons and signed regression open.",
+      "next_action": "Joint diagnosis authorized for detail, save and location. Keep all past evidence and counters. No release.",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_11/R050.md",
+      "revision": "f93d9dc5ca09263b5781c80c8b6d478410b1ec56",
+      "status": "R3 picker, isolated real component tuning and direct memory return on ordinary local entry.",
+      "tested_source": "d9bb7317db3daa5b4a4000f255b2f1e11cd05d99"
     },
     "NIGHT_1229_M4": {
       "approval": "https://github.com/pan277942135/Yujian_App_Aistudio/pull/15#issuecomment-8190787400",
@@ -7060,6 +7070,19 @@
         "symptom_key": "wave_late",
         "task_id": "YUJIAN_V24_R8"
       },
+      "5df2d710a3ee323a8dfb": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "R051 68ea98c loc51/location.trace. First current fix received. Coarse reentry 54.971s later delivered only old callbacks then timeout. Sealed count 3 in scope ledger.",
+            "hypothesis": "Inspect provider request mode and new updates independently of coarse throttling, no stale cached locations and no grace extension.",
+            "source_sha": "f93d9dc5ca09263b5781c80c8b6d478410b1ec56"
+          }
+        ],
+        "gate_id": "CL10-Z04",
+        "symptom_key": "大致授权后 46.59 秒重入出现定位超时。精确授权模拟定位 51.30 秒重入可回填，搜索、取消、关闭服务、弱网切换取证。缺两次真机实拍。",
+        "task_id": "YUJIAN_V24_R8"
+      },
       "5f3079b4ebe91c4ffff4": {
         "closed": true,
         "failures": [
@@ -7505,7 +7528,7 @@
     },
     "schema_version": "1.0"
   },
-  "next_action": "Preserve existing stops. Joint diagnosis authorized for detail, save and location. Keep all past evidence and counters. No release.",
+  "next_action": "Preserve existing stops. Investigate new direct save return cache miss. Single final signed QA. Preserve Z04 stop and sealed V03 history.",
   "phase": "P6",
   "prior_revalidation": {
     "device_validation": "NOT_RUN",
@@ -7659,7 +7682,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "f93d9dc5ca09263b5781c80c8b6d478410b1ec56",
+  "source_sha": "3841001365164a55fc9a9f50b4156f7eb1ae2aa5",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
