@@ -119,6 +119,7 @@ data class CatchTransitionSource(
     val sourcePose: PhotoEndpoint? = null,
     val sourceFitsCover: Boolean = true,
     val ownerScope: String,
+    val sourceField: Bitmap? = null,
 )
 
 /** Active single-photo transition session (zero PII in logs). */
@@ -145,6 +146,7 @@ data class CatchTransitionSession(
     val sourceFitsCover: Boolean = true,
     val fromHome: Boolean = true,
     val fallbackFade: Boolean = false,
+    val sourceField: Bitmap? = null,
 )
 
 internal class DetailReturn051(start: Long) {
@@ -316,6 +318,7 @@ class CatchDetailTransitionController {
             bitmap = source.bitmap,
             sourceAspectRatio = source.sourceAspectRatio,
             sourcePose = source.sourcePose,
+            sourceField = source.sourceField,
             sourceFitsCover = source.sourceFitsCover,
             fromHome = true,
             fallbackFade = !canAnimate,
@@ -762,7 +765,7 @@ fun CatchSharedPhotoOverlay(
         // frame before SubcomposeLayout made the incoming hero visible.
         // Retain the exact endpoint under the receiver until its first draw releases SHARED.
         if (local && phase != CatchDetailTransitionPhase.SHARED && frameProgress >= 1f) return@Canvas
-        val drawn = if (q <= 0f) drawSharedSource(bitmap,src)
+        val drawn = if (q <= 0f) drawSharedSource(bitmap,src,session.sourceField)
             else detailPhoto05(bitmap,pose,detailPlan,detailEdge,q,session.sourceClipPx)
         if (drawn) {
             if (com.yujian.ai.BuildConfig.DEBUG) Log.d("Detail05",

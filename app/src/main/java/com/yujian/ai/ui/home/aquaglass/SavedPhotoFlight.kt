@@ -183,15 +183,18 @@ internal fun DrawScope.drawSharedSource(bitmap: Bitmap, pose: PhotoEndpoint, fie
     var painted = false
     clipPath(p) {
         drawIntoCanvas { canvas ->
-            if (gaps && field != null) {
+            if (gaps) {
+                // Match the actual source backdrop. Never stretch a pixel row
+                // across exposed space, even before a destination is measured.
+                val surround = field?.takeUnless { it.isRecycled } ?: photoField(bitmap)
                 val b = fieldBounds(box,bitmap.width.toFloat()/bitmap.height)
-                canvas.nativeCanvas.drawBitmap(field,null,
+                canvas.nativeCanvas.drawBitmap(surround,null,
                     android.graphics.RectF(b.left,b.top,b.right,b.bottom),
                     android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
             }
             painted = drawPlannedPhoto(
                 canvas.nativeCanvas, bitmap, android.graphics.Rect(0, 0, bitmap.width, bitmap.height),
-                box, image.left, image.top, image.width, image.height, density, gaps && field == null,
+                box, image.left, image.top, image.width, image.height, density, extend = false,
             ) is AquaGlassPlanDrawResult.Success
         }
     }
@@ -499,7 +502,7 @@ fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
         return
     }
     val field = remember(flight) {
-        if (flight.key.home && !flight.bitmap.isRecycled) photoField(flight.bitmap) else null
+        if (!flight.bitmap.isRecycled) photoField(flight.bitmap) else null
     }
     Canvas(Modifier.fillMaxSize()) {
         if (!flight.departing || flight.bitmap.isRecycled) return@Canvas

@@ -462,7 +462,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             if(back && b!=null && actual.isCompleted && endpoint!=null && open!=null){
                 open(CatchTransitionSource(current,index,record.imageUrl,record.imageUrl,
                     endpoint.box,endpoint.box,0f,bitmap=b,sourceAspectRatio=b.width.toFloat()/b.height,
-                    sourcePose=endpoint,sourceFitsCover=false,ownerScope=owner))
+                    sourcePose=endpoint,sourceFitsCover=false,ownerScope=owner,sourceField=page.blur))
                 controller?.localPhoto?.retain(requireNotNull(page))
             } else fallback(current)
             return true
