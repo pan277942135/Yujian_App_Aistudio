@@ -208,6 +208,9 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             requestedIndex).distinct()
     }.filter { it >= 0 }
     for(i in window) {
+        // The first composition has no visible pixels. Do not let adjacent
+        // photos compete with the current archive for both decoder workers.
+        if (i != index && pages[index] == null) break
         val r=records[i]
         pages[i]=key(owner,r,token) {
             visiblePage(owner,r,resolve(r.imageUrl),token,trip,if(i==index) retry else 0,if(receiving && i==index) controller else null)
