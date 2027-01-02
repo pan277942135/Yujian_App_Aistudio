@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "46f0ce4bbbd4dac9b5bba37a122c5c24667784e8",
+  "base_sha": "356070369210800dcd4655df177de47fecf3b279",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T11:59:12Z",
+  "checkpoint_updated_at": "2027-01-02T12:07:03Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "38dcb8fd3ad2b645faaa08e738f50292cc1a336a",
+    "exact_head": "eddfb4595b510c95e784f339491383f91b428b87",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,6 +3126,16 @@
   ],
   "dependencies": [],
   "evidence": {
+    "MAIN_CLOSURE_12_R065_DetailAccess": {
+      "revision": "eddfb4595b510c95e784f339491383f91b428b87",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_12/R065.md",
+      "base": "356070369210800dcd4655df177de47fecf3b279",
+      "tested_source": "40197c6fe2f6e19b3cd77e15d45ebb8565b19247",
+      "status": "Both guest B species targets restored, edit cancelled and records verified. 26 tests. PENDING_EVIDENCE.",
+      "failure": "No hardware, raw phone recordings, isolated login or final signed E. Retain D4, V01, H2 and H4 stops.",
+      "next_action": "Joint review for stopped cases. Verify phone source clips, isolated authenticated same-URL replacement, physical coarse location and independent R3. No release."
+    },
     "MAIN_CLOSURE_12_R064_Identity": {
       "revision": "38dcb8fd3ad2b645faaa08e738f50292cc1a336a",
       "release": false,
@@ -7658,7 +7668,7 @@
     },
     "schema_version": "1.0"
   },
-  "next_action": "Preserve existing stops. Isolate detail U01 semantic coverage without resuming stopped D4, H2, H4 or V01. Preserve locked failure counts.",
+  "next_action": "Preserve existing stops. Joint review for stopped cases. Verify phone source clips, isolated authenticated same-URL replacement, physical coarse location and independent R3. No release.",
   "phase": "P6",
   "prior_revalidation": {
     "device_validation": "NOT_RUN",
@@ -7812,7 +7822,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "38dcb8fd3ad2b645faaa08e738f50292cc1a336a",
+  "source_sha": "eddfb4595b510c95e784f339491383f91b428b87",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
