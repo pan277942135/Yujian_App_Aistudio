@@ -71,9 +71,19 @@ object FishScanResultHandoff {
                 if (!isCurrent(owner, token) || owner.attempt != frame.attemptId ||
                     owner.session != frame.session || owner.image != frame.imageId ||
                     owner.sha != frame.photoSha || owner.version != frame.version) return
-                deliveries.getValue(owner).selection = selection?.takeIf {
+                val slot = deliveries.getValue(owner)
+                val locked = selection?.takeIf {
                     it.owner == owner && it.mask == frame.verifiedMaskSha
                 }
+                if (slot.saveOnly) {
+                    if (locked != null && (slot.selection == null || slot.selection == locked)) {
+                        slot.selection = locked
+                        frame.master?.let { offer(token,it) }
+                        slot.notifySave(owner)
+                    }
+                    return
+                }
+                slot.selection = locked
             }
             this.frame = frame
             frame.attemptId?.takeIf { it.isNotBlank() }?.let { id ->
@@ -137,11 +147,16 @@ object FishScanResultHandoff {
         var selection: Selection? = null
         var latest: RealmMaster? = null
         var pending: CompletableDeferred<RealmMaster?>? = null
+        var saveOnly = false
 
         fun notifySave(owner: ScanOwner) {
             val waiter = pending ?: return
-            val verified = asset(owner) ?: return
+            val verified = if (saveOnly) {
+                latest?.takeIf { selection?.accepts(it.spec) == true && it.spec.owner == owner &&
+                    it.proof != null && it.canArchive && !it.raw.isRecycled } ?: return
+            } else asset(owner) ?: return
             pending = null
+            if (saveOnly) deliveries.remove(owner)
             waiter.complete(verified)
         }
 
@@ -166,6 +181,7 @@ object FishScanResultHandoff {
             !master.canArchive || master.proof == null || slot.latest === master) return@synchronized
         slot.latest = master
         slot.notifySave(master.spec.owner)
+        if (slot.saveOnly) return@synchronized
         publication.value = publication.value + 1
     }
 
@@ -179,12 +195,14 @@ object FishScanResultHandoff {
                 slot.selection?.let { it != selection } == true) return
             slot.selection = selection
             offer(token, master)
+            slot.notifySave(selection.owner)
         }
     }
 
     /** Subscribe atomically, without extending navigation or the lifetime of an attempt. */
     fun pendingSave(owner: ScanOwner): Deferred<RealmMaster?>? = synchronized(framesByAttempt) {
         val slot = deliveries[owner] ?: return@synchronized null
+        if (slot.saveOnly) return@synchronized null
         slot.pending ?: CompletableDeferred<RealmMaster?>().also {
             slot.pending = it
             slot.notifySave(owner)
@@ -194,6 +212,7 @@ object FishScanResultHandoff {
     /** Bind at reveal, even when its canvas could not detach yet. A late seal may complete it. */
     fun asset(owner: ScanOwner): RealmMaster? = synchronized(framesByAttempt) {
         val slot = deliveries[owner] ?: return@synchronized null
+        if (slot.saveOnly) return@synchronized null
         val selection = slot.selection ?: return@synchronized null
         val early = framesByAttempt[owner.attempt]?.master
         selection.choose(early, slot.latest, { it.spec }) {
@@ -201,9 +220,22 @@ object FishScanResultHandoff {
         }
     }
 
-    fun clearAttempt(attemptId: String) {
-        synchronized(framesByAttempt) { deliveries.keys.filter { it.attempt == attemptId }.forEach { deliveries.remove(it)?.retire() }; framesByAttempt.remove(attemptId); consumed.remove(attemptId) }
-        if (frame?.attemptId == attemptId) frame = null
+    fun clearAttempt(attemptId: String, saved: Boolean = false) {
+        synchronized(framesByAttempt) {
+            // The saved destination can outlive its composition. Drop all presentation
+            // frames, but keep the bounded, exact-token receiver for the committed row.
+            // Cancellation, account teardown and token replacement still retire it.
+            for (owner in deliveries.keys.filter { it.attempt == attemptId }) {
+                val slot = deliveries.getValue(owner)
+                if (saved && slot.pending?.isActive == true) {
+                    slot.saveOnly = true
+                    slot.notifySave(owner)
+                } else deliveries.remove(owner)?.retire()
+            }
+            framesByAttempt.remove(attemptId)
+            consumed.remove(attemptId)
+            if (frame?.attemptId == attemptId) frame = null
+        }
     }
 
     fun clear() {

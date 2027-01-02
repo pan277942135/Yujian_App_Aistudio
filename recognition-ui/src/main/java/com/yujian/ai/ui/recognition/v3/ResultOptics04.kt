@@ -49,6 +49,10 @@ internal fun surface04(window: ImmersiveWindow, x: Double): Double {
     return wave+ln1p(exp((guard+11-wave)/7))*7
 }
 
+/** Same surface and protected top as the full plate, sampled without decoding textures. */
+internal fun previewDepth04(top: Double, y: Double): Double =
+    smooth04((y - top + 50) / 68)
+
 private data class SheetKey(val owner: ScanOwner?, val plan: String, val width: Int,
     val height: Int, val source: Int, val mask: String?, val generation: Int, val realm: Boolean)
 
@@ -61,7 +65,7 @@ private object LastSheet {
 
 @Composable
 internal fun rememberWater04(plan: PhotoDisplayPlan?, owner: ScanOwner?, photo: Bitmap?,
-                             master: RealmMaster?, height: Int, realm: Boolean = false): WaterSheet04? {
+                             master: RealmMaster?, height: Int, realm: Boolean = false, warmRealm: Boolean = false): WaterSheet04? {
     val window = plan?.immersive ?: return null
     if (height <= 0 || photo == null || photo.isRecycled) return null
     val assets = LocalContext.current.assets
@@ -70,7 +74,15 @@ internal fun rememberWater04(plan: PhotoDisplayPlan?, owner: ScanOwner?, photo: 
         it.width > 1 && it.height > 1 && abs(it.width.toFloat()/it.height*bounds.height/bounds.width-1)<.025f }
     val id = SheetKey(owner,plan.planId,plan.viewportWidthPx.roundToInt(),height,photo.generationId,
         master?.spec?.maskSha,mask?.generationId ?: 0,realm)
-    val pending = remember(id) { mutableStateOf(LastSheet.find(id)) }
+    // Two faces, scoped to this photo generation only. Never reuse a plate
+    // after the mask, layout, viewport or owner has changed.
+    val faces = remember(owner,id.plan,id.width,id.height,id.source) {
+        arrayOfNulls<Pair<SheetKey,WaterSheet04>>(2)
+    }
+    val slot = if (realm) 1 else 0
+    val pending = remember(id) {
+        mutableStateOf(faces[slot]?.takeIf { it.first == id }?.second ?: LastSheet.find(id))
+    }
     LaunchedEffect(id) {
         if (pending.value == null) {
             val sheet = withContext(Dispatchers.Default) {
@@ -82,12 +94,36 @@ internal fun rememberWater04(plan: PhotoDisplayPlan?, owner: ScanOwner?, photo: 
                 } catch (_: OutOfMemoryError) { null }
             }
             if (sheet != null) {
+                faces[slot] = id to sheet
                 LastSheet.value = id to WeakReference(sheet)
                 pending.value = sheet
             }
         }
     }
-    return pending.value ?: remember(id) { WaterSheet04.fallback(window,plan.viewportWidthPx,height) }
+    val complete = pending.value
+    if (complete != null) {
+        SideEffect { if (faces[slot]?.second !== complete) faces[slot] = id to complete }
+        // Result A owns the protected photo and knows the exact opposite key.
+        // Do not prewarm from reveal overlays or a record with no usable B face.
+        if (!realm && warmRealm && bounds != null) {
+            val opposite = id.copy(mask = null, generation = 0, realm = true)
+            LaunchedEffect(opposite) {
+                if (faces[1]?.first != opposite) {
+                    val ready = withContext(Dispatchers.Default) {
+                        if (photo.isRecycled || photo.generationId != id.source) null
+                        else try {
+                            WaterSheet04.create(assets,plan,photo,null,null,height,true)
+                        } catch (_: RuntimeException) { null }
+                          catch (_: OutOfMemoryError) { null }
+                    }
+                    if (ready != null && !photo.isRecycled && photo.generationId == id.source)
+                        faces[1] = opposite to ready
+                }
+            }
+        }
+        return complete
+    }
+    return remember(id) { WaterSheet04.fallback(window,plan.viewportWidthPx,height) }
 }
 
 internal class WaterSheet04 private constructor(
@@ -101,14 +137,32 @@ internal class WaterSheet04 private constructor(
     companion object {
         private fun paint() = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
         fun fallback(w: ImmersiveWindow, width: Float, height: Int): WaterSheet04 {
-            val k = width/393
-            val y = (w.p.toFloat()-50)*k
-            val ink = paint().apply {
-                shader = LinearGradient(0f,y,0f,max(y+1,height.toFloat()),
-                    intArrayOf(0x0027969a,0xff68d7d8.toInt(),0xffcbfaf6.toInt(),0xff8ae3df.toInt()),
-                    floatArrayOf(0f,.15f,.6f,1f),Shader.TileMode.CLAMP)
+            val k = width / 393f
+            val bottom = height / k
+            val first = min(w.p-85,w.anchors.line-w.anchors.rise-100).toFloat()
+            if (bottom <= first || k<=0f) return WaterSheet04(null,RectF(),paint(),false)
+            // The old placeholder filled a horizontal rectangle even where the
+            // subject crossed the waterline. Follow the locked contour from frame one.
+            val cols=99
+            val rows=160
+            val pixels=IntArray(cols*rows)
+            for(i in 0 until cols) {
+                val x=(i+.5)*393/cols
+                val top=surface04(w,x)
+                for(j in 0 until rows) {
+                    val y=first+(j+.5)*(bottom-first)/rows
+                    val cover=previewDepth04(top,y)
+                    if (cover==0.0) continue
+                    val deep=smooth04((y-top)/max(1.0,bottom-top))
+                    val glow=4*deep*(1-deep)
+                    pixels[j*cols+i]=Color.argb((cover*255).roundToInt(),
+                        (104+34*deep+82*glow).roundToInt(),
+                        (215+12*deep+29*glow).roundToInt(),
+                        (216+7*deep+26*glow).roundToInt())
+                }
             }
-            return WaterSheet04(null,RectF(0f,y,width,height.toFloat()),ink,false)
+            val preview=Bitmap.createBitmap(pixels,cols,rows,Bitmap.Config.ARGB_8888)
+            return WaterSheet04(preview,RectF(0f,first*k,width,height.toFloat()),paint(),false)
         }
 
         fun create(assets: AssetManager, plan: PhotoDisplayPlan, photo: Bitmap, mask: Bitmap?,

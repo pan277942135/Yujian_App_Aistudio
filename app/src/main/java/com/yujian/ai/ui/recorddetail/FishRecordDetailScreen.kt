@@ -203,6 +203,7 @@ fun FishRecordDetailScreen(
     mediaMessage: @Composable () -> Unit = {},
     onRemoveMedia: (suspend (RemoteCatch, CatchMemoryMedia) -> Unit)? = null,
     onQuickEdit: (RemoteCatch, CatchEditTarget) -> Unit = { record, _ -> onEditRecord(record) },
+    ownsDetailReads: () -> Boolean = { true },
     recordEditor: (@Composable () -> RecordEditor)? = null,
 ) {
     val configuration = LocalConfiguration.current
@@ -348,6 +349,10 @@ fun FishRecordDetailScreen(
                 var loaded by remember(identity05) { mutableStateOf(warm != null) }
                 var acceptedComposition by remember(identity05) { mutableStateOf(warm?.composition) }
                 LaunchedEffect(identity05) {
+                    if (!ownsDetailReads()) {
+                        mark051("read:retired")
+                        return@LaunchedEffect
+                    }
                     mark051("read:start")
                     if (warm != null) {
                         mark051("read:prefetched")
@@ -366,6 +371,10 @@ fun FishRecordDetailScreen(
                 val lifecycleOwner = LocalLifecycleOwner.current
                 var master by remember(identity05, attachmentRevision) { mutableStateOf<RealmMaster?>(null) }
                 LaunchedEffect(ownerScope,record.id,record.clientRecordId,record.imageUrl,attachmentRevision) {
+                    if (!ownsDetailReads()) {
+                        mark051("read:retired")
+                        return@LaunchedEffect
+                    }
                     mark051("archive:start")
                     if (RealmMaster.enabled) master = withContext(Dispatchers.IO) {
                         mark051("archive:io")
@@ -459,6 +468,10 @@ fun FishRecordDetailScreen(
                 var cutoutBitmap by remember(record.id, ownerScope) { mutableStateOf<ImageBitmap?>(null) }
                 var cleanRealmBitmap by remember(record.id, ownerScope) { mutableStateOf<ImageBitmap?>(null) }
                 LaunchedEffect(record.id, ownerScope, resolvedSourceUrl, reduceMotion) {
+                    if (!ownsDetailReads()) {
+                        mark051("read:retired")
+                        return@LaunchedEffect
+                    }
                     val result = withContext(Dispatchers.IO) {
                         val localPhoto = resolvedSourceUrl
                             ?.removePrefix("file://")
@@ -629,6 +642,10 @@ fun FishRecordDetailScreen(
                     transitionController.phase != CatchDetailTransitionPhase.DETAIL_A
                 // Restore only this visible guest record, after normal archive and staged lookup.
                 LaunchedEffect(identity05,attachmentRevision,restored05,content051,activeTransition,bsideReady) {
+                    if (!ownsDetailReads()) {
+                        mark051("read:retired")
+                        return@LaunchedEffect
+                    }
                     val digest=content051 ?: return@LaunchedEffect
                     if (!restored05 || activeTransition || bsideReady || !bsideUrl.isNullOrBlank() ||
                         !RealmMaster.enabled || !ownerScope.startsWith("guest:") ||

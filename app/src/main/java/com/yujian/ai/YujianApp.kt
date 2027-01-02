@@ -1113,7 +1113,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                 ),
             )
             terminalLoggedAttempts.remove(clearedAttemptId)
-            FishScanResultHandoff.clearAttempt(clearedAttemptId)
+            FishScanResultHandoff.clearAttempt(clearedAttemptId, saved = completionReason == "SAVED")
         }
         subjectAttemptRunner.cancel()
         diagnosticPlaybackController.cancelSession()
@@ -2550,6 +2550,11 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                     }
                     FishRecordDetailScreen(
                         uiState = detailState,
+                        // NavHost can compose the outgoing destination after an early pop.
+                        // A covered entry may resume. A popped entry cannot own new reads.
+                        ownsDetailReads = {
+                            nav.currentBackStackEntry === entry || nav.previousBackStackEntry === entry
+                        },
                         initialSection = initialSection,
                         imageUrlFor = { record ->
                             if (File(record.imageUrl).exists()) "file://${record.imageUrl}"

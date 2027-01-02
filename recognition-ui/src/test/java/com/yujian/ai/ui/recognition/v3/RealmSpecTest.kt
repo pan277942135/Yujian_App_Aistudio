@@ -42,6 +42,22 @@ class RealmSpecTest {
         assertNull(handoff.pendingSave(identity))
     }
 
+    @Test fun committedWaiterSurvivesNavigationButCannotReopenPresentationOrFollowReplacement() {
+        val handoff = FishScanResultHandoff
+        val token = handoff.register(identity)
+        val pending = requireNotNull(handoff.pendingSave(identity))
+        handoff.clearAttempt(identity.attempt, saved = true)
+        assertTrue(pending.isActive)
+        assertTrue(handoff.isCurrent(identity,token))
+        assertNull(handoff.pendingSave(identity))
+        assertNull(handoff.asset(identity))
+        assertNull(handoff.peekForAttempt(identity.attempt))
+        handoff.register(identity)
+        assertTrue(pending.isCompleted)
+        assertFalse(handoff.isCurrent(identity,token))
+        handoff.clearAttempt(identity.attempt)
+    }
+
     @Test fun currentSelectionPrefersLatestSealedBodyAndRejectsMixedReceipts() {
         val key = FishScanResultHandoff.Selection(identity, spec.maskSha, spec.scene, spec.revision, spec.sceneSha)
         data class Asset(val spec: RealmSpec, val usable: Boolean)

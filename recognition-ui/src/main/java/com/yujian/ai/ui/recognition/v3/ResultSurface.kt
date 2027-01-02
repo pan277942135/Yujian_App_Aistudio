@@ -326,7 +326,7 @@ fun ResultSurface(
         }
         val window = approved?.immersive
         val sheet = rememberWater04(approved.takeIf { interactive04 },frontOwner,frontPhoto,
-            if (showingRealm) null else frontMaster,stableHeight, realm = showingRealm)
+            if (showingRealm) null else frontMaster,stableHeight, realm = showingRealm, warmRealm = frontMaster != null)
         val unit04 = laneWidth/393
         val measureHolder = remember { object { var latestPlan: PhotoDisplayPlan? = null } }
         var lastReportedPlanId by remember { mutableStateOf<String?>(null) }

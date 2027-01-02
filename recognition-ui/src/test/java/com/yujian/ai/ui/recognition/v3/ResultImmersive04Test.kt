@@ -9,6 +9,17 @@ class ResultImmersive04Test {
     private val window=ImmersiveWindow.auto(1440,1920,box)
     private val owner=ScanOwner("session","attempt","image","a".repeat(64),4)
 
+    @Test fun previewFollowsProtectedSurfaceBeforeFullSheetArrives() {
+        val heights=(0..393 step 16).map { surface04(window,it.toDouble()) }
+        assertTrue(heights.max()-heights.min()>1.0)
+        for (top in heights) {
+            val opacities=(-60..30).map { previewDepth04(top,top+it) }
+            assertEquals(0.0,opacities.first(),0.0)
+            assertEquals(1.0,opacities.last(),0.0)
+            assertTrue(opacities.zipWithNext().all { (a,b) -> b>=a && b-a<.03 })
+        }
+    }
+
     @Test fun onlyMatchingUprightRoiIsAcceptedAfterRotation() {
         val scope=Rect(0f,0f,720f,1600f)
         val cut=Rect(220f,300f,930f,1730f)
