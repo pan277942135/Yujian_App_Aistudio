@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "f81fe46b6288e08bc19420dc20211ed8cc602560",
+  "base_sha": "9e285c0ae7057054682854d4c09518bc53ffe5ae",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T02:48:42Z",
+  "checkpoint_updated_at": "2027-01-02T03:03:48Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "7666e6ae9294cd95a8c5021b1e71f094d790f831",
+    "exact_head": "203f78c29089226db3a3cf8b5561981c10bcd797",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,38 +3126,15 @@
   ],
   "dependencies": [],
   "evidence": {
-    "MAIN_CLOSURE_11_R043_checkpoint": {
-      "revision": "7666e6ae9294cd95a8c5021b1e71f094d790f831",
+    "MAIN_CLOSURE_11_R044_checkpoint": {
+      "revision": "203f78c29089226db3a3cf8b5561981c10bcd797",
       "release": false,
-      "report": "harness/reports/MAIN_CLOSURE_11/R043.md",
-      "base": "f81fe46b6288e08bc19420dc20211ed8cc602560",
-      "tested_source": "42bfd2e4704b312a7c350747b0410f2dffd53edd",
-      "status": "Inline title and controls corrected, scope pending evidence",
-      "failure": "CL10-V01/X12 prior long-name failure retained. Physical acceptance and full scope open.",
-      "next_action": "Track both QA runs. Check the B departure projection and backdrop under C04/X09 authorization. Do not release."
-    },
-    "MAIN_CLOSURE_11_R042_checkpoint": {
-      "revision": "443f66e99eb2365d78fc51f8e6cf7d1e4487a984",
-      "release": false,
-      "report": "harness/reports/MAIN_CLOSURE_11/R042.md",
-      "base": "a2fdcea86b221b8e0cde4341595caca3c98e7027",
-      "tested_source": "261c44a797f6b0097e631ad6ef94910e7917046f",
-      "status": "R042 R3 首页局部修复，仍待同包复核",
-      "failure": "R041 中点画布与页码不同步，H 未签收，保留历史失败",
-      "next_action": "Verify R042 QA and independently repair the inline B title under the V01/X12 decision. No release."
-    },
-    "AISTUDIO_MAIN_CLOSURE_10_R041_checkpoint": {
-      "revision": "266eaea75330af58f5a21d8c65011fca5bedd979",
-      "release": false,
-      "report": "harness/reports/AISTUDIO_MAIN_CLOSURE_10/R041.md",
-      "tested_source": "69e7f4d5dfd1ffb921bb90385d27003e6af0ecfc",
-      "base": "6290679f51533633f8e216c597bb459d519c1bce",
-      "status": "R041 输入修复，键盘抬起时保留鱼境面真实可编辑节点",
-      "failure": "R040 触发错误重量后纠正小数，B 面重量与长度在输入法升起时仍被全高纹理层遮挡。CL10-V01 原记录保留。",
-      "next_action": "继续核对同版 QA 输入与返回、保存归属，分列缺证。保留 R040 签名包一次 C04/X09 复验和其他历史停测，不再另包重跑。无发布权限。",
-      "accepted": false,
-      "apk_sha256": "d286a0d4dc19bdd63e3e9be743956692d7bda9b21ea4ca0b07c449763264ca71",
-      "contract": "Yujian_Visual_QA@77a94a69459447a97f162ed7c707fb16458df96f/MAIN_CLOSURE_10_2"
+      "report": "harness/reports/MAIN_CLOSURE_11/R044.md",
+      "base": "9e285c0ae7057054682854d4c09518bc53ffe5ae",
+      "tested_source": "d71aec2b9096a076b62bb0be1d96d8201aa65734",
+      "status": "B projection improved, C04/X09 visual FAIL",
+      "failure": "Abrupt form handoff and clipped button glow during B entry",
+      "next_action": "Check form ownership and button exposure. Verify remaining signed QA evidence and stop rules. No release."
     },
     "AG_R1": {
       "authority": "User instruction and Yujian_Visual_QA@7d71a434839af6203062f3b43c37ab9aae7c9050 AG_R1/Contract.md section 3",
@@ -3279,6 +3256,19 @@
       "revision": "6c24a4e95b24e7cad0ed5ea2be3ff0b58ab5692b",
       "status": "R040 保留鱼境面离场方向和完整标题，保护读屏表单与快速返回",
       "tested_source": "20aed602609803f24299acdf05503ed2d953b388"
+    },
+    "AISTUDIO_MAIN_CLOSURE_10_R041_checkpoint": {
+      "accepted": false,
+      "apk_sha256": "d286a0d4dc19bdd63e3e9be743956692d7bda9b21ea4ca0b07c449763264ca71",
+      "base": "6290679f51533633f8e216c597bb459d519c1bce",
+      "contract": "Yujian_Visual_QA@77a94a69459447a97f162ed7c707fb16458df96f/MAIN_CLOSURE_10_2",
+      "failure": "R040 触发错误重量后纠正小数，B 面重量与长度在输入法升起时仍被全高纹理层遮挡。CL10-V01 原记录保留。",
+      "next_action": "继续核对同版 QA 输入与返回、保存归属，分列缺证。保留 R040 签名包一次 C04/X09 复验和其他历史停测，不再另包重跑。无发布权限。",
+      "release": false,
+      "report": "harness/reports/AISTUDIO_MAIN_CLOSURE_10/R041.md",
+      "revision": "266eaea75330af58f5a21d8c65011fca5bedd979",
+      "status": "R041 输入修复，键盘抬起时保留鱼境面真实可编辑节点",
+      "tested_source": "69e7f4d5dfd1ffb921bb90385d27003e6af0ecfc"
     },
     "BACKEND_GCP_R31": {
       "api36": "synthetic private mTLS, two guest saves, 20 detail reads, logout after process restart",
@@ -4409,6 +4399,26 @@
       "revision": "7c09f3cf37bc4203487b1bf50ad4dcc428fdd7b6",
       "status": "详情回调与无气泡背景开销修正，列表即退和入境重播守档，手势受设备配置阻塞",
       "tested_source": "dfc7eb36d78ea6d317a119a42bd986d3f37835cd"
+    },
+    "MAIN_CLOSURE_11_R042_checkpoint": {
+      "base": "a2fdcea86b221b8e0cde4341595caca3c98e7027",
+      "failure": "R041 中点画布与页码不同步，H 未签收，保留历史失败",
+      "next_action": "Verify R042 QA and independently repair the inline B title under the V01/X12 decision. No release.",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_11/R042.md",
+      "revision": "443f66e99eb2365d78fc51f8e6cf7d1e4487a984",
+      "status": "R042 R3 首页局部修复，仍待同包复核",
+      "tested_source": "261c44a797f6b0097e631ad6ef94910e7917046f"
+    },
+    "MAIN_CLOSURE_11_R043_checkpoint": {
+      "base": "f81fe46b6288e08bc19420dc20211ed8cc602560",
+      "failure": "CL10-V01/X12 prior long-name failure retained. Physical acceptance and full scope open.",
+      "next_action": "Track both QA runs. Check the B departure projection and backdrop under C04/X09 authorization. Do not release.",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_11/R043.md",
+      "revision": "7666e6ae9294cd95a8c5021b1e71f094d790f831",
+      "status": "Inline title and controls corrected, scope pending evidence",
+      "tested_source": "42bfd2e4704b312a7c350747b0410f2dffd53edd"
     },
     "NIGHT_1229_M4": {
       "approval": "https://github.com/pan277942135/Yujian_App_Aistudio/pull/15#issuecomment-8190787400",
@@ -7345,6 +7355,19 @@
         "symptom_key": "结果面切换改变顶部标题和表单布局",
         "task_id": "YUJIAN_V24_R8"
       },
+      "ee64818c4f789cc7a70a": {
+        "closed": false,
+        "failures": [
+          {
+            "evidence": "R044/loc44/bSave 295–298 and entry trace. Rightward drift corrected but bright clipped save flare and abrupt loss of form are still visible.",
+            "hypothesis": "R040 trip-leap.tsv shows x=224.4497 to 142.5462 despite rightward exit. Preserve the recorded exit in projection until lane catches up, measure emitted anchors and skin-independent background continuity.",
+            "source_sha": "7666e6ae9294cd95a8c5021b1e71f094d790f831"
+          }
+        ],
+        "gate_id": "CL10-C04",
+        "symptom_key": "草鱼 B 保存从小鱼突然放大到原照比例",
+        "task_id": "YUJIAN_V24_R8"
+      },
       "eff4d85876a259b35f35": {
         "closed": true,
         "failures": [
@@ -7378,7 +7401,7 @@
     },
     "schema_version": "1.0"
   },
-  "next_action": "Preserve existing stops. Track both QA runs. Check the B departure projection and backdrop under C04/X09 authorization. Do not release.",
+  "next_action": "Preserve existing stops. Check form ownership and button exposure. Verify remaining signed QA evidence and stop rules. No release.",
   "phase": "P6",
   "prior_revalidation": {
     "device_validation": "NOT_RUN",
@@ -7532,7 +7555,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "7666e6ae9294cd95a8c5021b1e71f094d790f831",
+  "source_sha": "203f78c29089226db3a3cf8b5561981c10bcd797",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
