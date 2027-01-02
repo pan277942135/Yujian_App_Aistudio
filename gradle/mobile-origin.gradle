@@ -18,11 +18,16 @@ if (config != null || sha != null) {
         throw new GradleException("R31_CONFIG_PRIVATE_FILE_REQUIRED")
     }
     def data = new JsonSlurper().parseText(providers.fileContents(layout.file(providers.provider { f })).asText.get())
+    def viaWeb = data.url == 'https://yujian-r32-web-675975160410.asia-east1.run.app' &&
+            providers.gradleProperty("yujian.r37Qa").orNull == 'true' &&
+            data.web_revision ==~ /yujian-r32-web-r37-[a-f0-9]{12}/ &&
+            data.web_digest ==~ /sha256:[0-9a-f]{64}/ &&
+            data.revision ==~ /yujian-r31-mobile-r37-[a-f0-9]{12}/
     if (data.project != 'project-9ed80efd-dc7c-4960-b6b' || data.service != 'yujian-r31-mobile' ||
             data.public_verified != true || data.backend_sha != sha ||
             !(data.image_digest ==~ /sha256:[0-9a-f]{64}/) ||
-            !(data.revision ==~ /yujian-r31-mobile-[0-9]{5}-[a-z0-9]+/) ||
-            !(data.url ==~ /https:\/\/yujian-r31-mobile-[a-z0-9-]+(\.[a-z0-9-]+)*\.run\.app/) ||
+            !viaWeb && !(data.revision ==~ /yujian-r31-mobile-[0-9]{5}-[a-z0-9]+/) ||
+            !viaWeb && !(data.url ==~ /https:\/\/yujian-r31-mobile-[a-z0-9-]+(\.[a-z0-9-]+)*\.run\.app/) ||
             ['YUJIAN_FEEDBACK_BASE_URL','YUJIAN_API_BASE_URL','YUJIAN_FISH_KNOWLEDGE_BASE_URL'].any {
                 setting(it) != null && setting(it) != data.url
             } || setting("YUJIAN_FEEDBACK_INGEST_KEY")) throw new GradleException("R31_UNVERIFIED_OR_MIXED")
