@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -136,7 +137,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     resolve:(String?)->String?,token:String,motion:HomeMotionState,controller:CatchDetailTransitionController?,
     open:((CatchTransitionSource)->Unit)?,fallback:(String)->Unit,onDraw:((String)->Unit)?,
     identify:()->Unit,species:()->Unit,catches:()->Unit,days:()->Unit,modifier:Modifier,
-    avatar:@Composable ()->Unit,notice:@Composable ()->Unit) {
+    avatar:@Composable (Dp)->Unit,notice:@Composable ()->Unit) {
     val trip=LocalSaveFlight.current?.takeIf { it.key.owner==owner && it.key.home }
     val entry=trip?.entry?.takeUnless { it.stopped }
     val ids=remember(records){records.map { it.id }}
@@ -289,6 +290,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         val unit=maxWidth/393
         val loading=page==null
         val screenHeight=maxHeight
+        val tall=maxWidth*20 <= maxHeight*9
         val s=constraints.maxWidth/393f
         val h=(constraints.maxHeight/s).roundToInt().coerceIn(645,960).toFloat()
         val sys=WindowInsets.safeDrawing.asPaddingValues()
@@ -444,8 +446,8 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         val darkInk=!showBack && shownLake==Lake.Valley
         val hidden=returning?.recordId==current && (controller?.progress ?: 0f)>0
         Canvas(Modifier.fillMaxSize().then(gesture).testTag("home-realm").semantics {
-            contentDescription=if(back) "鱼获原照" else "我的鱼境游鱼"
-            if(page?.playable==false && page.image!=null) onClick("查看原图"){
+            contentDescription=if(showBack) "鱼获原照" else "我的鱼境游鱼"
+            if(interactive && mode==RealmMode.Idle && visible?.playable==false && visible.image!=null) onClick("查看原图"){
                 if(interactive && mode==RealmMode.Idle) mode=RealmMode.Viewer
                 true
             }
@@ -482,7 +484,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                         world.landing=true
                         world.rightwardLanding = if (ticket?.departure?.rightward == true)
                             page.record.id to page.version else null
-                        engine.draw(c,plane,0f,null,false,1,0f)
+                        engine.draw(c,plane,0f,null,false,RealmSlide(0f,false))
                         if(ticket!=null) ticket.landed.complete(true) else review=null
                         ack.complete(Unit)
                     }
@@ -492,7 +494,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                     }
                 } else {
                     val t=world.age
-                    engine.draw(c,plane,p,other,otherBack,slide.direction,slide.fraction)
+                    engine.draw(c,plane,p,other,otherBack,slide)
                     if(com.yujian.ai.BuildConfig.DEBUG && mode==RealmMode.Flip)
                         Log.d("HomeR21","flip $p $t")
                     if(mode==RealmMode.Idle) {
@@ -517,10 +519,10 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         val flipAlpha=1-sm(.14f,.45f,p)+sm(.48f,.84f,p)
         Box(Modifier.fillMaxSize().graphicsLayer { alpha=chrome() }) {
             visible?.mark?.let {
-                Image(it.asImageBitmap(),"渔见",Modifier.offset(unit*26,top-unit*4).size(unit*74,unit*45),
+                Image(it.asImageBitmap(),"渔见",Modifier.offset(unit*26,top-unit*4).size(unit*73.5f,unit*45),
                     contentScale=ContentScale.Fit,colorFilter=if(darkInk) ColorFilter.tint(Color(0xff062e34)) else ColorFilter.tint(Color.White))
             }
-            Box(Modifier.align(Alignment.TopEnd).padding(end=unit*24,top=top-unit*7)){avatar()}
+            Box(Modifier.align(Alignment.TopEnd).padding(end=unit*24,top=top-unit*2)){avatar(unit*39.3f)}
             Box(Modifier.offset(unit*100,top-unit*10).width(unit*214)){notice()}
         }
         // Record-specific ink and thumbnail travel with their own decoded media.
@@ -534,15 +536,15 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                 alpha=info()*flipAlpha*opacity
             }) {
                 if (!photoFace) {
-                    card.image?.let {
-                        Image(it.asImageBitmap(),"鱼获缩略图",Modifier.offset(unit*26,screenHeight*.678f)
-                            .size(unit*55,unit*64).border(1.dp,Color.White.copy(.7f),RoundedCornerShape(10.dp))
-                            .graphicsLayer {shape=RoundedCornerShape(10.dp);clip=true},contentScale=ContentScale.Crop)
-                    }
-                }
+                    val radius=RoundedCornerShape(unit*8.25f)
+                    Box(Modifier.fillMaxWidth().offset(y=screenHeight*.61f).height(screenHeight*.2f)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent,Color(0x47011719),Color.Transparent))))
+                    Image(card.image.asImageBitmap(),"鱼获缩略图",Modifier.offset(unit*26,screenHeight*.678f)
+                        .size(unit*55,unit*64.85f).shadow(unit*6,radius)
+                        .border(unit,Color(0xffffedb5),radius),contentScale=ContentScale.Crop)
                 val stampText=formatHomeCardTimestamp(item.capturedAt,item.createdAt).replace("  ",if(photoFace)"\n" else " ")
-                Column(Modifier.offset(unit*(if(photoFace)26 else 94),screenHeight*(if(photoFace).14f else .673f))
-                    .width(unit*(if(photoFace)226 else 168))) {
+                Column(Modifier.offset(unit*(if(photoFace)26 else 94),screenHeight*(if(photoFace).145f else .678f))
+                    .width(unit*(if(photoFace)226 else 163))) {
                     if(photoFace && item.speciesName.isNotBlank()){
                         com.yujian.ai.ui.recognition.v3.InkSpeciesTitle(item.speciesName,unit*54,
                             topColor=Color.White,bottomColor=Color.White,maxWidthDp=unit.value*202)
@@ -551,8 +553,13 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                         Spacer(Modifier.height(unit*11))
                         Box(Modifier.size(unit*27,1.dp).background(Color(0xffffecb9)))
                     } else {
-                        Label(item.speciesName,24,true)
-                        Label(stampText,14)
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            RealmInk(item.speciesName,unit*22.4f,Modifier.widthIn(max=unit*133.6f),bold=true)
+                            Spacer(Modifier.width(unit*7))
+                            TurnHint(unit)
+                        }
+                        Spacer(Modifier.height(unit*4))
+                        RealmInk(stampText,unit*14.15f)
                     }
                 }
             }
@@ -566,17 +573,27 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         Box(Modifier.fillMaxSize().graphicsLayer { alpha=info()*slideAlpha*flipAlpha }) {
             val values=listOf(statistics.speciesCount,statistics.totalCatches,statistics.recordDays)
             val actions=listOf(species,catches,days)
-            for(i in 0..2) Column(Modifier.offset(unit*((if(showBack)19 else 66)+i*(if(showBack)76 else 92)),
-                screenHeight*(if(showBack).683f else .122f)).width(unit*76)
-                .clickable(enabled=enabled,onClick=actions[i]),horizontalAlignment=Alignment.CenterHorizontally){
-                Label(values[i].toString(),if(showBack)21 else 28,true,darkInk)
-                Label(listOf("鱼种","鱼获","天")[i],14,dark=darkInk)
+            Row(Modifier.offset(unit*(if(showBack) 21f else 58.95f),screenHeight*(if(showBack).695f else .123f))
+                .width(unit*(if(showBack)230f else 275.1f)),verticalAlignment=Alignment.CenterVertically) {
+                for(i in values.indices) {
+                    if(i>0) Spacer(Modifier.size(unit,unit*15.72f)
+                        .background((if(darkInk) Color(0xff073c3f) else Color.White).copy(.32f)))
+                    Column(Modifier.weight(1f).clickable(enabled=enabled,onClick=actions[i]),
+                        horizontalAlignment=Alignment.CenterHorizontally){
+                        RealmInk(values[i].toString(),unit*(if(showBack)23.2f else 27.1f),bold=true,dark=darkInk,number=true)
+                        Spacer(Modifier.height(screenHeight*.0025f))
+                        RealmInk(listOf("鱼种","鱼获","天")[i],unit*13,dark=darkInk)
+                    }
+                }
             }
             if(visible?.playable==true && (mode!=RealmMode.Flip || !showBack)){
                 val available=companions.isNotEmpty()
                 Row(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.265f,end=unit*25.15f)
-                    .height(maxOf(screenHeight*.046f,unit*34.6f)).background(Color(0x88406362),CircleShape)
-                    .border(.8.dp,Color(0x94ffffff),CircleShape).padding(2.dp)){
+                    .height(maxOf(screenHeight*(if(tall).041f else .046f),unit*34.6f))
+                    .shadow(unit*5,CircleShape)
+                    .background(Brush.verticalGradient(listOf(Color(0x8a537371),Color(0xb0103537),Color(0x96275252))))
+                    .border(unit,Brush.verticalGradient(listOf(Color(0xb8ffffff),Color(0x40ffffff),Color(0x7affffff))),CircleShape)
+                    .padding(unit*3)){
                     for(option in listOf(false,true)) {
                         val chosen=option==(group && available)
                         val active=enabled && (!option || available)
@@ -588,8 +605,8 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                 }
             }
             if(!showBack) {
-                Row(Modifier.offset(unit*27.5f,screenHeight*.267f).clickable(enabled=enabled){mode=RealmMode.Sheet}
-                    .testTag("home-realm-sheet")) { Label("我的鱼境 ﹀",25,true) }
+                RealmHeading(unit,Modifier.offset(unit*27.5f,screenHeight*(if(tall).27f else .2675f))
+                    .testTag("home-realm-sheet").clickable(enabled=enabled,role=Role.Button){mode=RealmMode.Sheet})
 
             }
             if(!showBack && page?.playable==true && enabled){
@@ -612,13 +629,21 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                     GlassAction("⤢",enabled && visible?.image!=null,"查看原图"){mode=RealmMode.Viewer}
                 }
             }
-            Box(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.686f,end=unit*23)
-                .clickable(enabled=enabled,onClick=catches).padding(vertical=12.dp)){Label("全部鱼获 〉",14)}
-            if(count>1) Row(Modifier.align(Alignment.TopCenter).padding(top=screenHeight*.782f),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.686f,end=unit*26)
+                .clickable(enabled=enabled,onClick=catches).padding(vertical=unit*11),
+                verticalAlignment=Alignment.CenterVertically) {
+                RealmInk("全部鱼获",unit*14.5f)
+                RealmChevron(unit*14,false)
+            }
+            if(count>1) Row(Modifier.align(Alignment.TopCenter).padding(top=screenHeight*(if(showBack).79f else .782f)),
+                horizontalArrangement=Arrangement.spacedBy(unit*5.5f)) {
                 val mark=if(slide.incoming) adjacent else index
                 if(count>12) Label("${mark+1} / $count",11)
-                else repeat(count) { i-> Box(Modifier.size(if(i==mark)14.dp else 3.dp,3.dp)
-                    .background(Color.White.copy(if(i==mark)1f else .52f),CircleShape)) }
+                else repeat(count) { i->
+                    val weight by animateFloatAsState(if(i==mark) 1f else 0f,tween(300),label="realm page")
+                    Box(Modifier.size(unit*(3.93f+11.79f*weight),unit*3.93f)
+                        .background(lerp(Color.White.copy(.52f),Color(0xfffff5ce),weight),CircleShape))
+                }
             }
         }
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom=bottom).graphicsLayer{alpha=chrome()}) {

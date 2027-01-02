@@ -107,7 +107,9 @@ internal class RealmCanvas(private val h:Float) {
         concat(rotation)
     }
     fun draw(c:Canvas,plane:RealmPhotoPlane,p:Float,other:RealmPhotoPlane?,
-             otherBack:Boolean,dir:Int,slide:Float) {
+             otherBack:Boolean,sample:RealmSlide) {
+        val dir=sample.direction
+        val slide=sample.fraction
         world.startFrame()
         val time=world.age
         val incoming=world.slideAge
@@ -116,8 +118,8 @@ internal class RealmCanvas(private val h:Float) {
             return
         }
         if(p>0 || otherBack) {
-            c.saved { translate(-dir*slide*393,0f);clipRect(0f,0f,393f,h);single(c,plane,time,p,false) }
-            c.saved { translate(dir*(1-slide)*393,0f);clipRect(0f,0f,393f,h);single(c,other,incoming,if(otherBack)1f else 0f,false) }
+            c.saved { translate(sample.outgoingX,0f);clipRect(0f,0f,393f,h);single(c,plane,time,p,false) }
+            c.saved { translate(sample.incomingX,0f);clipRect(0f,0f,393f,h);single(c,other,incoming,if(otherBack)1f else 0f,false) }
             return
         }
         val from=world.held ?: plane.page.art ?: return
@@ -125,12 +127,12 @@ internal class RealmCanvas(private val h:Float) {
         water.background(c,from,world)
         if(from.lake!=to.lake) c.opacity(sm(.16f,.84f,slide),h){ water.background(c,to,world) }
         val dim=sin(PI.toFloat()*slide)
-        world.crowd(c,water,if(slide<.5f) plane.page else other.page,1-.9f*dim*dim*dim,false)
+        world.crowd(c,water,if(!sample.incoming) plane.page else other.page,1-.9f*dim*dim*dim,false)
         val a=sm(.06f,.91f,slide)
         val b=sm(.04f,.91f,slide)
         fun old()=fish(c,plane,time,0f,-dir*.44f*393*a,1-.28f*a,1-sm(.37f,.69f,slide),false)
         fun next()=fish(c,other,incoming,0f,dir*.46f*393*(1-b),.64f+.36f*b,sm(.22f,.59f,slide),false)
-        if(slide<.5f){ next();old() } else {old();next()}
+        if(!sample.incoming){ next();old() } else {old();next()}
     }
     private fun single(c:Canvas,plane:RealmPhotoPlane,t:Float,p:Float,free:Boolean) {
         c.saved {

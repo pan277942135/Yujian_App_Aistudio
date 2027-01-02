@@ -6,10 +6,10 @@ import org.junit.Assert.*
 class HomeRealmTest {
     @Test fun labelsAndPlanesUseTheSameReadyDragSample() {
         for (direction in listOf(-1, 1)) {
-            for (percent in listOf(45, 50, 55, 50, 45, 0, 100)) {
-                val dx = -direction * 393f * percent / 100
+            for (permille in listOf(450, 499, 500, 501, 550, 500, 450, 0, 1000)) {
+                val dx = -direction * 393f * permille / 1000
                 val slide = RealmSlide(dx, true)
-                assertEquals(percent > 50, slide.incoming)
+                assertEquals(permille > 500, slide.incoming)
                 assertEquals(dx, slide.outgoingX, .001f)
                 assertEquals(393f, kotlin.math.abs(slide.incomingX - slide.outgoingX), .001f)
                 val waiting = RealmSlide(dx, false)

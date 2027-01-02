@@ -154,9 +154,9 @@ internal fun AquaGlassHomeContent(
             androidx.compose.runtime.key(ownerScope) {
                 HomeRealmScene(records,focus,ownerScope,statistics,resolveImageUrl,accessToken,motionState,
                     transitionController,onCatchOpen,onCatchClick,onFirstPhotoDrawn,onIdentify,onSpeciesClick,
-                    onCatchesClick,onRecordDaysClick,modifier,avatar={
+                    onCatchesClick,onRecordDaysClick,modifier,avatar={ diameter ->
                         NormalHomeAvatarButton(isLoggedIn=isLoggedIn,avatarUrl=avatarUrl,resolveImageUrl=resolveImageUrl,
-                            accessToken=accessToken,avatarSize=36.dp,touchTargetSize=48.dp,
+                            accessToken=accessToken,avatarSize=diameter,touchTargetSize=maxOf(48.dp,diameter),
                             onLoginClick=onLoginClick,onProfileClick=onProfileClick,modifier=Modifier)
                     },notice={
                         if(syncSummary!=null) com.yujian.ai.ui.home.CatchSyncStatusBar(syncSummary,onRetryUnconfirmed,Modifier)
