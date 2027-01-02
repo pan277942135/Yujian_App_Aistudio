@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
@@ -281,6 +282,7 @@ fun PondLayer(session:PondSession,stable:Boolean,front:Boolean,enabled:Boolean,h
 internal fun pondImageZ(page: SwimPage, fixed: Boolean, expanded: Boolean, depth: Float, editing: Boolean = false): Float =
     if (page == SwimPage.RESULT && (editing || (!fixed && !expanded && depth == 0f))) -1f else 0f
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun PondSurface(session:PondSession,hero:Rect,root:Rect,enabled:Boolean,
                         plan:PhotoDisplayPlan?,turn:()->Unit,viewer:()->Unit,resultFixed:Boolean=false,
@@ -382,7 +384,12 @@ private fun PondSurface(session:PondSession,hero:Rect,root:Rect,enabled:Boolean,
     if(scene!=null && hardware) key(revision) {
         // AndroidView owns a full-height buffer to expand without EGL recreation.
         // Its holder must not cover the form in the Compose accessibility tree.
-        val viewportBounds = imagePosition.requiredSize(with(density){ w.toDp() },with(density){ current.toDp() })
+        // The inline texture has no actions of its own. Its AndroidView holder otherwise
+        // subtracts the whole hero from the clickable heading beneath it in Compose.
+        // Keep expansion, the separate viewer button and all drawing layers intact.
+        val texturePosition = if (session.page == SwimPage.DETAIL && !expanded && depth == 0f)
+            imagePosition.semantics { invisibleToUser() } else imagePosition
+        val viewportBounds = texturePosition.requiredSize(with(density){ w.toDp() },with(density){ current.toDp() })
             .clipToBounds().wrapContentSize(Alignment.TopStart, unbounded = true)
             .requiredSize(with(density){ w.toDp() },with(density){ h.toDp() })
         AndroidView(factory={ ctx ->
