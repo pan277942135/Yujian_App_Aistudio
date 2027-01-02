@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "e55107803693b6886dd21950440f5470b6690560",
+  "base_sha": "96d4f3d85cb1d77f5ad271bb0c5a8b1e79ea3a5f",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T06:06:26Z",
+  "checkpoint_updated_at": "2027-01-02T06:37:24Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "d978ad5f412d773c2b655f10c02ba55b78a10b7c",
+    "exact_head": "1b74a54d0c7f8627ccf60224e9f25f7763e4b383",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,6 +3126,16 @@
   ],
   "dependencies": [],
   "evidence": {
+    "MAIN_CLOSURE_11_R055_checkpoint": {
+      "revision": "1b74a54d0c7f8627ccf60224e9f25f7763e4b383",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_11/R055.md",
+      "base": "96d4f3d85cb1d77f5ad271bb0c5a8b1e79ea3a5f",
+      "tested_source": "719ba3257efb92695d13ce87eb58362a8e10fdde",
+      "status": "C08 native picker atomic selection and cancellation verified locally. H01 current card first, cold load duration still open.",
+      "failure": "Final named signed candidate required, Z04, perf hardware, 5 species and account coverage open.",
+      "next_action": "Freeze final H on dual CI. Preserve historic counters and complete one signed E sweep. No release."
+    },
     "MAIN_CLOSURE_11_R054_checkpoint": {
       "revision": "d978ad5f412d773c2b655f10c02ba55b78a10b7c",
       "release": false,
@@ -7712,7 +7722,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "d978ad5f412d773c2b655f10c02ba55b78a10b7c",
+  "source_sha": "1b74a54d0c7f8627ccf60224e9f25f7763e4b383",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
