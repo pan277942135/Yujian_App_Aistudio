@@ -105,7 +105,8 @@ internal fun resolvePendingHomeSelection(
 internal data class RealmSlide(val offset: Float, val ready: Boolean) {
     val direction = if (offset < 0f) 1 else -1
     val fraction = if (ready) (abs(offset) / 393f).coerceIn(0f, 1f) else 0f
-    val incoming = fraction > .5f
+    // Frozen D50 previews the destination. Only settle may commit it.
+    val incoming = fraction >= .5f
     val outgoingX = -direction * fraction * 393f
     val incomingX = direction * (1f - fraction) * 393f
 }
