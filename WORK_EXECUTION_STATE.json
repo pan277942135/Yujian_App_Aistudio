@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "a2fdcea86b221b8e0cde4341595caca3c98e7027",
+  "base_sha": "f81fe46b6288e08bc19420dc20211ed8cc602560",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T02:36:42Z",
+  "checkpoint_updated_at": "2027-01-02T02:48:42Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "443f66e99eb2365d78fc51f8e6cf7d1e4487a984",
+    "exact_head": "7666e6ae9294cd95a8c5021b1e71f094d790f831",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,6 +3126,16 @@
   ],
   "dependencies": [],
   "evidence": {
+    "MAIN_CLOSURE_11_R043_checkpoint": {
+      "revision": "7666e6ae9294cd95a8c5021b1e71f094d790f831",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_11/R043.md",
+      "base": "f81fe46b6288e08bc19420dc20211ed8cc602560",
+      "tested_source": "42bfd2e4704b312a7c350747b0410f2dffd53edd",
+      "status": "Inline title and controls corrected, scope pending evidence",
+      "failure": "CL10-V01/X12 prior long-name failure retained. Physical acceptance and full scope open.",
+      "next_action": "Track both QA runs. Check the B departure projection and backdrop under C04/X09 authorization. Do not release."
+    },
     "MAIN_CLOSURE_11_R042_checkpoint": {
       "revision": "443f66e99eb2365d78fc51f8e6cf7d1e4487a984",
       "release": false,
@@ -7368,7 +7378,7 @@
     },
     "schema_version": "1.0"
   },
-  "next_action": "Preserve existing stops. Verify R042 QA and independently repair the inline B title under the V01/X12 decision. No release.",
+  "next_action": "Preserve existing stops. Track both QA runs. Check the B departure projection and backdrop under C04/X09 authorization. Do not release.",
   "phase": "P6",
   "prior_revalidation": {
     "device_validation": "NOT_RUN",
@@ -7522,7 +7532,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "443f66e99eb2365d78fc51f8e6cf7d1e4487a984",
+  "source_sha": "7666e6ae9294cd95a8c5021b1e71f094d790f831",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
