@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "290ce282be05a16a8b5c72ed3c668833ab817aff",
+  "base_sha": "2a55964ef5ca7489cc6c83d56335541f59dc58f5",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T10:38:32Z",
+  "checkpoint_updated_at": "2027-01-02T10:52:32Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "3d540d2d6440e5cc04198bd3d823afbdbda9e9c0",
+    "exact_head": "40db4b41e6ba4e86086a96bd01751122608285e1",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,6 +3126,16 @@
   ],
   "dependencies": [],
   "evidence": {
+    "MAIN_CLOSURE_12_R058_Cold": {
+      "revision": "40db4b41e6ba4e86086a96bd01751122608285e1",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_12/R058.md",
+      "base": "2a55964ef5ca7489cc6c83d56335541f59dc58f5",
+      "tested_source": "53165883a1007191bf1af364543d06ef3632d50b",
+      "status": "Current original presented before verified scene. F2 double save observed. FIX_SCOPE.",
+      "failure": "V01 label delta still 20px. HOME-R309 missing early brand and visible seam. C10 and device E still open.",
+      "next_action": "Continue the original D plan, fix column alignment and photo preview. Retain all failures. No release."
+    },
     "MAIN_CLOSURE_12_R057_S01": {
       "revision": "3d540d2d6440e5cc04198bd3d823afbdbda9e9c0",
       "release": false,
@@ -7588,7 +7598,7 @@
     },
     "schema_version": "1.0"
   },
-  "next_action": "Preserve existing stops. Continue FIX_SCOPE with same D ledger. Confirm cold picture and metric row. Preserve all prior stops. No release.",
+  "next_action": "Preserve existing stops. Continue the original D plan, fix column alignment and photo preview. Retain all failures. No release.",
   "phase": "P6",
   "prior_revalidation": {
     "device_validation": "NOT_RUN",
@@ -7742,7 +7752,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "3d540d2d6440e5cc04198bd3d823afbdbda9e9c0",
+  "source_sha": "40db4b41e6ba4e86086a96bd01751122608285e1",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
