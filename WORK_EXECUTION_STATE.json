@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "d10d8febb53f913a95d38d0c2483b99fab2f99ca",
+  "base_sha": "c1e032da97b34fcb4bd5fa9a01a3ffe7d6ccfa00",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T04:07:27Z",
+  "checkpoint_updated_at": "2027-01-02T04:25:37Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "08ac7a80b214f4da01c011a4b2935a2c036b492a",
+    "exact_head": "bf4dc6dc689d7a71db15eda091c093baad300906",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,6 +3126,16 @@
   ],
   "dependencies": [],
   "evidence": {
+    "MAIN_CLOSURE_11_R048_checkpoint": {
+      "revision": "bf4dc6dc689d7a71db15eda091c093baad300906",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_11/R048.md",
+      "base": "c1e032da97b34fcb4bd5fa9a01a3ffe7d6ccfa00",
+      "tested_source": "1382ddffd703ae57189e0d67736500aa93788cdd",
+      "status": "R3 sky and CTA adjusted, signed 45 save regression, H PENDING_EVIDENCE",
+      "failure": "V03 hard stop, Z04 coarse timeout. H and transition samples incomplete.",
+      "next_action": "Verify the named R048 APK under E. Preserve V03 hard stop, CMS-AL20 and external inputs required. No release."
+    },
     "MAIN_CLOSURE_11_R047_checkpoint": {
       "revision": "08ac7a80b214f4da01c011a4b2935a2c036b492a",
       "release": false,
@@ -7475,7 +7485,7 @@
     },
     "schema_version": "1.0"
   },
-  "next_action": "Preserve existing stops. Honor V03 hard stop. Correct R3 residual footer, verify signed QA with explicit gaps. No release.",
+  "next_action": "Preserve existing stops. Verify the named R048 APK under E. Preserve V03 hard stop, CMS-AL20 and external inputs required. No release.",
   "phase": "P6",
   "prior_revalidation": {
     "device_validation": "NOT_RUN",
@@ -7629,7 +7639,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "08ac7a80b214f4da01c011a4b2935a2c036b492a",
+  "source_sha": "bf4dc6dc689d7a71db15eda091c093baad300906",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
