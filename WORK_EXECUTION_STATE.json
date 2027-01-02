@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "4f980af22f989cfb8c9587ed74281da73120ea54",
+  "base_sha": "09e66325f2490850de1571da82df7fd12c86bf23",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T05:39:25Z",
+  "checkpoint_updated_at": "2027-01-02T05:43:50Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "c61ed2a02adce9085ff4d21b8eb04fb058243e53",
+    "exact_head": "f2f7aaf80d0780eaa411dc1ae67540340c0764a9",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,6 +3126,16 @@
   ],
   "dependencies": [],
   "evidence": {
+    "MAIN_CLOSURE_11_R053_checkpoint": {
+      "revision": "f2f7aaf80d0780eaa411dc1ae67540340c0764a9",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_11/R053.md",
+      "base": "09e66325f2490850de1571da82df7fd12c86bf23",
+      "tested_source": "21ace11334a978df2ad2438830a0b957f4c6ce3a",
+      "status": "R3 photo controls aligned, original viewer and face return reproduced. Local five scene evidence linked.",
+      "failure": "Final named signed candidate required, Z04, perf hardware, 5 species and account coverage open.",
+      "next_action": "Freeze final H on dual CI. Preserve historic counters and complete one signed E sweep. No release."
+    },
     "MAIN_CLOSURE_11_R052_checkpoint": {
       "revision": "c61ed2a02adce9085ff4d21b8eb04fb058243e53",
       "release": false,
@@ -7538,7 +7548,7 @@
     },
     "schema_version": "1.0"
   },
-  "next_action": "Preserve existing stops. Compare full page and controls. Keep V03 and Z04 historic counts. Unique final signed regression only.",
+  "next_action": "Preserve existing stops. Freeze final H on dual CI. Preserve historic counters and complete one signed E sweep. No release.",
   "phase": "P6",
   "prior_revalidation": {
     "device_validation": "NOT_RUN",
@@ -7692,7 +7702,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "c61ed2a02adce9085ff4d21b8eb04fb058243e53",
+  "source_sha": "f2f7aaf80d0780eaa411dc1ae67540340c0764a9",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
