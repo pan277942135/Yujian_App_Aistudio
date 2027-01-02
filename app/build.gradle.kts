@@ -139,6 +139,7 @@ android {
         buildConfigField("String", "BUILD_TIMESTAMP_UTC", quotedBuildConfig(buildTimestampUtc.get()))
         minSdk = 24
         buildConfigField("boolean", "V101_QA", "false")
+        buildConfigField("boolean", "R37_QA", "false")
         targetSdk = 35
         versionCode = 6
         versionName = "2.3.3-orb-wake-v1.1-20261103"
@@ -190,6 +191,7 @@ android {
 
     buildTypes {
         debug {
+            buildConfigField("boolean", "R37_QA", providers.gradleProperty("yujian.r37Qa").orNull?.toBooleanStrict()?.toString() ?: "false")
             if (v101Qa) {
                 applicationIdSuffix = ".v101qa"
                 ndk.abiFilters.clear()

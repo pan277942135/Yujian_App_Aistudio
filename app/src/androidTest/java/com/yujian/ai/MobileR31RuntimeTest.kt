@@ -102,6 +102,42 @@ class MobileR31RuntimeTest {
             } finally { connection.disconnect() }
         }
         runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+            if (args.getString("phase") == "restore") {
+                check(args.getString("privatePort") != null && !MobileOrigin.enabled)
+                check(manager.current() == null && guest.listCatches().isEmpty())
+                val pipe = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "$key/login")
+                check(android.system.OsConstants.S_ISFIFO(Os.lstat(pipe.path).st_mode))
+                val credentials = pipe.bufferedReader().use { org.json.JSONArray(it.readLine()) }
+                suspend fun login(index: Int): com.yujian.ai.session.UserSession {
+                    val account = credentials.getJSONObject(index)
+                    check(account.getString("username").matches(Regex("r31_[0-9a-f]{16}")))
+                    val result = auth.login(account.getString("username"), account.getString("password"))
+                    check(result.userId == account.getString("id"))
+                    manager.saveCommitted(result)
+                    return result
+                }
+                val fresh = login(0)
+                check(fresh.nickname == "联调复验")
+                val token = fresh.accessToken
+                val avatar = read(checkNotNull(fresh.avatarUrl), token)
+                check(Color.red(avatar) > 200 && Color.blue(avatar) < 50)
+                val restored = catches.listCatches(token)
+                check(restored.size == 2 && restored.map { it.clientRecordId }.toSet() == setOf("one", "two"))
+                restored.forEach {
+                    check(it.story == "验收" && it.location == "上海")
+                    check(it.lengthCm == 15f && it.weightKg == 0.1f)
+                    read(it.imageUrl, token)
+                }
+                check(catches.statistics(token).recordDays == 2)
+                manager.clearCommitted()
+                val other = login(1)
+                check(catches.listCatches(other.accessToken).isEmpty())
+                read(restored.first().imageUrl, other.accessToken, 404)
+                read(checkNotNull(fresh.avatarUrl), other.accessToken, 404)
+                manager.clearCommitted()
+                event("RESTORE_TWO_ISOLATED")
+                return@runBlocking
+            }
             if (args.getString("phase") == "cold") {
                 val current = checkNotNull(manager.current())
                 val token = current.accessToken

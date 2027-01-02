@@ -1368,6 +1368,40 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
     // Inference uploads are consent-scoped. Existing queued artifacts are not
     // flushed automatically because their original-photo provenance predates
     // the current server consent check.
+    val qaEnabled = BuildConfig.DEBUG && BuildConfig.R37_QA
+    var qaBusy by remember { mutableStateOf(false) }
+    fun qaLogin() {
+        if (!qaEnabled || qaBusy || session != null) return
+        val generation = sessionManager.currentGeneration()
+        qaBusy = true
+        scope.launch {
+            try {
+                val account = R37Qa.login(context, authRepository)
+                if (isActive && sessionManager.isGenerationCurrent(generation) && session == null) {
+                    sessionManager.saveCommitted(account)
+                    context.getSharedPreferences("r37_qa", android.content.Context.MODE_PRIVATE).edit().putBoolean("started", true).apply()
+                    catchesState = CatchArchiveState(ownerKey = account.userId)
+                    session = account
+                    authError = null
+                    if (nav.currentDestination?.route == "auth/login") nav.popBackStack()
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                if (sessionManager.isGenerationCurrent(generation)) {
+                    android.widget.Toast.makeText(context, "测试账号暂不可用，请在登录页重试", android.widget.Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                qaBusy = false
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (qaEnabled && session == null && !guestCatchRepository.hasRecords()) {
+            val prefs = context.getSharedPreferences("r37_qa", android.content.Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("started", false)) qaLogin()
+        }
+    }
     val accountGeneration = sessionManager.currentGeneration()
     LaunchedEffect(accountGeneration, session?.accessToken) {
         val active = session ?: return@LaunchedEffect
@@ -2068,6 +2102,16 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                         onBack = { authError = null; pendingRecognitionLoginReturn = false; nav.popBackStack() },
                         onFieldEdited = { if (authError != null) authError = null },
                     )
+                    if (qaEnabled && session == null) {
+                        androidx.compose.foundation.layout.Box(
+                            modifier = Modifier.fillMaxSize().statusBarsPadding(),
+                            contentAlignment = androidx.compose.ui.Alignment.TopEnd
+                        ) {
+                            androidx.compose.material3.TextButton(onClick = { qaLogin() }, enabled = !qaBusy && !authLoading) {
+                                androidx.compose.material3.Text(if (qaBusy) "登录中…" else "测试账号一键登录")
+                            }
+                        }
+                    }
                     }
                 }
                 composable("register",
