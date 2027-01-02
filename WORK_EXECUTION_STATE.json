@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "a8230c2aaaf56ebfa350ccd8cf2ccfc65a2e2429",
+  "base_sha": "46f0ce4bbbd4dac9b5bba37a122c5c24667784e8",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T11:40:38Z",
+  "checkpoint_updated_at": "2027-01-02T11:59:12Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "2f540fc4da649e61eeb69a64e251076d80509f79",
+    "exact_head": "38dcb8fd3ad2b645faaa08e738f50292cc1a336a",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,6 +3126,16 @@
   ],
   "dependencies": [],
   "evidence": {
+    "MAIN_CLOSURE_12_R064_Identity": {
+      "revision": "38dcb8fd3ad2b645faaa08e738f50292cc1a336a",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_12/R064.md",
+      "base": "46f0ce4bbbd4dac9b5bba37a122c5c24667784e8",
+      "tested_source": "828826f3934f213ce59d8259fc60d4312c673e38",
+      "status": "Remote detail bound to photo bytes, 114 focused tests. A4-A7 pending.",
+      "failure": "No authenticated replacement or device proof. Grass detail B has visible ink but no accessible species node. No E.",
+      "next_action": "Isolate detail U01 semantic coverage without resuming stopped D4, H2, H4 or V01. Preserve locked failure counts."
+    },
     "MAIN_CLOSURE_12_R063_Visual": {
       "revision": "2f540fc4da649e61eeb69a64e251076d80509f79",
       "release": false,
@@ -7648,7 +7658,7 @@
     },
     "schema_version": "1.0"
   },
-  "next_action": "Preserve existing stops. Preserve H2/H4, D4 and input stops. Obtain physical references, trace uncertified handoff and shutter cases independently. No release.",
+  "next_action": "Preserve existing stops. Isolate detail U01 semantic coverage without resuming stopped D4, H2, H4 or V01. Preserve locked failure counts.",
   "phase": "P6",
   "prior_revalidation": {
     "device_validation": "NOT_RUN",
@@ -7802,7 +7812,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "2f540fc4da649e61eeb69a64e251076d80509f79",
+  "source_sha": "38dcb8fd3ad2b645faaa08e738f50292cc1a336a",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
