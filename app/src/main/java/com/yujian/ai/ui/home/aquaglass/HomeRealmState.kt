@@ -106,10 +106,23 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
 }
 
 /** A terminal receipt belongs exclusively to this committed navigation, never to a copied home key. */
+// A submitted frame can cross the ownership boundary by tens of ms. Use
+// the exact source pose on that draw and converge within the existing join.
+// A late frame past the join must never rewind a completed transfer.
+internal class EntryHandoff {
+    private var first: Float? = null
+    fun time(t: Float): Float {
+        if (t < .36f || t >= 1.68f) return t
+        val at = first ?: t.also { first = it }
+        return .36f + (t - at) * (1.68f - .36f) / (1.68f - at)
+    }
+}
+
 internal class RealmEntry(val record:RemoteCatch,val bound:RealmMaster?,val button:androidx.compose.ui.geometry.Rect?) {
     val first=CompletableDeferred<Unit>()
     val landed=CompletableDeferred<Boolean>()
     val run=Any()
+    val handoff = EntryHandoff()
     var started=0L
     var prepared:RealmPage?=null
     var layer:androidx.compose.ui.graphics.layer.GraphicsLayer?=null

@@ -80,6 +80,11 @@ internal class RealmPhotoPlane(val page:RealmPage,val h:Float) {
     }
 
     fun paint(c:Canvas,t:Float,reveal:Float,water:RealmWater) {
+        paintPlate(c, reveal)
+        paintRim(c, t, water)
+    }
+
+    fun paintPlate(c: Canvas, reveal: Float) {
         val photo=page.image ?: return
         ink.color=Color.WHITE
         buffer.set(0f,0f,393f,h)
@@ -102,6 +107,16 @@ internal class RealmPhotoPlane(val page:RealmPage,val h:Float) {
             clipPath(lower)
             page.blur?.let { drawBitmap(it,null,buffer,ink) }
             ink.shader=glass;drawRect(0f,edge-12,393f,h,ink);ink.shader=null
+        }
+    }
+
+    // Only the narrow band along the waterline changes on an idle photo.
+    // Reset mutable paint because the two display lists may run independently.
+    fun paintRim(c: Canvas, t: Float, water: RealmWater) {
+        val photo = page.image ?: return
+        ink.color = Color.WHITE
+        c.saved {
+            clipPath(lower)
             // Reflect and refract local source columns along the non-planar interface.
             for(i in 0..65) {
                 val x=i*6f

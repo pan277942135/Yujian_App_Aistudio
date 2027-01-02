@@ -465,7 +465,9 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             onDispose { lifecycle.removeObserver(observer) }
         }
         val hidden=returning?.recordId==current && (controller?.progress ?: 0f)>0
-        Canvas(Modifier.fillMaxSize().then(gesture).testTag("home-realm").semantics {
+        val restingPhoto = back && p == 1f && mode == RealmMode.Idle &&
+            !arriving && review == null && slide.fraction == 0f
+        Canvas(Modifier.fillMaxSize().graphicsLayer().then(gesture).testTag("home-realm").semantics {
             contentDescription=if(showBack) "鱼获原照" else "我的鱼境游鱼"
             if(interactive && mode==RealmMode.Idle && visible?.playable==false && visible.image!=null) onClick("查看原图"){
                 if(interactive && mode==RealmMode.Idle) mode=RealmMode.Viewer
@@ -482,10 +484,10 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             }
         }) {
             if (plane == null || page == null || page.image == null || hidden) return@Canvas
-            if (!realmFrameReady(now, receiving, back && mode == RealmMode.Idle,
+            val ns = if (restingPhoto) 0L else now
+            if (!realmFrameReady(ns, receiving, back && mode == RealmMode.Idle,
                     arriving || review != null)) return@Canvas
             val c=drawContext.canvas.nativeCanvas
-            val ns=now
             c.saved {
                 scale(s,s)
                 val replay=review
@@ -497,7 +499,9 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                         world.clearInteraction()
                         if(ticket!=null) ticket.started=ns else replayStart=ns
                     }
-                    val t=if(start==0L)0f else (ns-start)/1e9f
+                    val elapsed = if (start == 0L) 0f else (ns - start) / 1e9f
+                    val t = if (ticket?.departure != null && trip?.startOnBack == true)
+                        ticket.handoff.time(elapsed) else elapsed
                     if(t<4.8f){
                         engine.enter(this@Canvas,if(ticket==null)null else trip,ticket,plane,t,s,ticket?.run ?: replay!!)
                         if(t>=3.5f) { if(ticket!=null) ticket.frame=t else replayTime=t }
@@ -516,7 +520,10 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                     }
                 } else {
                     val t=world.age
-                    engine.draw(c,plane,p,other,otherBack,slide)
+                    if (restingPhoto) {
+                        world.startFrame()
+                        plane.paintPlate(c, 1f)
+                    } else engine.draw(c,plane,p,other,otherBack,slide)
                     if(com.yujian.ai.BuildConfig.DEBUG && mode==RealmMode.Flip)
                         Log.d("HomeR21","flip $p $t")
                     if(mode==RealmMode.Idle) {
@@ -527,6 +534,20 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                         }
                         ack.complete(Unit)
                     }
+                }
+            }
+        }
+        if (restingPhoto && plane != null && !hidden) {
+            // The clock only invalidates the refraction band, never the photo
+            // or the detail button. Use the same paint path as slide and flip.
+            val bandTop = ((h * .663f - 80f) * s).roundToInt() / s
+            Canvas(Modifier.offset(y = unit * bandTop).fillMaxWidth().height(unit * 160f)
+                .graphicsLayer()) {
+                @Suppress("UNUSED_VARIABLE") val frame = now
+                drawContext.canvas.nativeCanvas.saved {
+                    scale(s, s)
+                    translate(0f, -bandTop)
+                    plane.paintRim(this, world.now, engine.water)
                 }
             }
         }

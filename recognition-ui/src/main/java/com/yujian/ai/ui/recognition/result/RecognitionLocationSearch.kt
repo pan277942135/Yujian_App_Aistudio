@@ -203,7 +203,7 @@ suspend fun resolveCurrentRecognitionPlace(context: Context, lookup: (Context, L
             .filter { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
         fixTrace(started) { "fine=$fine enabled=$providers" }
         if (providers.isEmpty()) return LocationOutcome(FixStage.NO_PROVIDER)
-        val fix = requestFreshFix(manager, providers, started)
+        val fix = requestFreshFix(manager, providers, started, coarseOnly = !fine)
             ?: return LocationOutcome(if (remaining() <= 4000) FixStage.FIX_TIMEOUT else FixStage.NO_PROVIDER)
         PlacePoint.valid(fix.latitude, fix.longitude, PointSource.DEVICE)
             ?: return LocationOutcome(FixStage.FIX_TIMEOUT)
@@ -228,8 +228,10 @@ private suspend fun requestFreshFix(
     manager: LocationManager,
     providers: List<String>,
     started: Long,
+    coarseOnly: Boolean,
 ): Location? = withTimeoutOrNull(8_000L) {
     withContext(Dispatchers.Main.immediate) {
+        val signals = mutableListOf<android.os.CancellationSignal>()
         var listener: LocationListener? = null
         try {
             suspendCancellableCoroutine { continuation ->
@@ -267,8 +269,34 @@ private suspend fun requestFreshFix(
                     }
                 }
                 if (active.isEmpty() && continuation.isActive) continuation.resume(null)
+                // Coarse streaming callbacks can be rate limited across subscriptions.
+                // Ask for a foreground fix concurrently, using the very same freshness
+                // and coordinates check. A cached or null reply does not end the stream.
+                if (coarseOnly && android.os.Build.VERSION.SDK_INT >= 31 && continuation.isActive) {
+                    val main = android.os.Handler(Looper.getMainLooper())
+                    val executor = java.util.concurrent.Executor { main.post(it) }
+                    val request = android.location.LocationRequest.Builder(0L)
+                        .setDurationMillis(8_000L).setMaxUpdates(1).build()
+                    for (provider in active.toList()) {
+                        val signal = android.os.CancellationSignal()
+                        signals.add(signal)
+                        try {
+                            manager.getCurrentLocation(provider, request, signal, executor) { location ->
+                                if (continuation.isActive) {
+                                    fixTrace(started) { "current=$provider returned=${location != null}" }
+                                    if (location != null) receiver.onLocationChanged(location)
+                                }
+                            }
+                        } catch (_: SecurityException) {
+                            signal.cancel()
+                        } catch (_: IllegalArgumentException) {
+                            signal.cancel()
+                        }
+                    }
+                }
             }
         } finally {
+            signals.forEach { it.cancel() }
             listener?.let {
                 val removed = runCatching { manager.removeUpdates(it) }.isSuccess
                 fixTrace(started) { "unsubscribed=$removed" }

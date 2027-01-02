@@ -14,7 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Modifier
@@ -342,7 +342,10 @@ class CatchDetailTransitionController {
             val budget = CatchDetailTransitionTimings.PREPARE_TIMEOUT_MS
             val ready = withTimeoutOrNull(budget) {
                 paint.await()
-                withFrameNanos { true }
+                // Completion may resume inline inside draw. Exit that traversal
+                // before navigation without reserving another Choreographer frame.
+                yield()
+                true
             } == true
             if (session?.token != token || phase != CatchDetailTransitionPhase.PREPARE) return@launch
             if (ready) {

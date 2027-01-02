@@ -4,6 +4,25 @@ import org.junit.Test
 import org.junit.Assert.*
 
 class HomeRealmTest {
+    @Test fun missedTransferFrameStillStartsAtTheSubmittedFishAndKeepsTheJoinDeadline() {
+        for (start in listOf(.36f, .373f, .52f, .83f)) {
+            val clock = EntryHandoff()
+            assertEquals(.35f, clock.time(.35f), 0f)
+            assertEquals(.36f, clock.time(start), .00001f)
+            assertEquals(.36f, clock.time(start), .00001f)
+            var last = .36f
+            for (i in 1..99) {
+                val t = start + (1.68f - start) * i / 100
+                val phase = clock.time(t)
+                assertTrue(phase > last && phase <= t + .00001f)
+                last = phase
+            }
+            assertEquals(1.68f, clock.time(1.68f), 0f)
+            assertEquals(4.8f, clock.time(4.8f), 0f)
+        }
+        assertEquals(2f, EntryHandoff().time(2f), 0f)
+    }
+
     @Test fun archiveGridAndPhotoPlaneUseAllScenesAndCountUnicodeNames() {
         assertEquals(setOf("溪谷天光", "雪峰蓝湖", "芦湾落金", "荷塘听雨", "月照石潭"),
             Lake.entries.map { it.caption }.toSet())
