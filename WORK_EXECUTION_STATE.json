@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "9e285c0ae7057054682854d4c09518bc53ffe5ae",
+  "base_sha": "783b006c5a241ee5b23cdc1e17db54b7c60bbaa2",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T03:03:48Z",
+  "checkpoint_updated_at": "2027-01-02T03:17:33Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "203f78c29089226db3a3cf8b5561981c10bcd797",
+    "exact_head": "f8f357cfdc1f4dbedf998e4cca6757652bd3dc93",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,6 +3126,16 @@
   ],
   "dependencies": [],
   "evidence": {
+    "MAIN_CLOSURE_11_R045_checkpoint": {
+      "revision": "f8f357cfdc1f4dbedf998e4cca6757652bd3dc93",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_11/R045.md",
+      "base": "783b006c5a241ee5b23cdc1e17db54b7c60bbaa2",
+      "tested_source": "3c855f3041b512615977c22cc906f07e98c97b51",
+      "status": "B form retained, timed handoff evidence pending",
+      "failure": "No detached glow reproduced. Gaps preclude signoff. V03 latency and final signed coverage remain.",
+      "next_action": "Inspect V03 cold and warm press to actual first feedback. Keep prior stop records and signed QA evidence. No release."
+    },
     "MAIN_CLOSURE_11_R044_checkpoint": {
       "revision": "203f78c29089226db3a3cf8b5561981c10bcd797",
       "release": false,
@@ -7401,7 +7411,7 @@
     },
     "schema_version": "1.0"
   },
-  "next_action": "Preserve existing stops. Check form ownership and button exposure. Verify remaining signed QA evidence and stop rules. No release.",
+  "next_action": "Preserve existing stops. Inspect V03 cold and warm press to actual first feedback. Keep prior stop records and signed QA evidence. No release.",
   "phase": "P6",
   "prior_revalidation": {
     "device_validation": "NOT_RUN",
@@ -7555,7 +7565,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "203f78c29089226db3a3cf8b5561981c10bcd797",
+  "source_sha": "f8f357cfdc1f4dbedf998e4cca6757652bd3dc93",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
