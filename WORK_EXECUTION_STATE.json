@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "96d4f3d85cb1d77f5ad271bb0c5a8b1e79ea3a5f",
+  "base_sha": "67577f97e77780eac82b50385b32d9c827d9b1ae",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T06:37:24Z",
+  "checkpoint_updated_at": "2027-01-02T10:23:26Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "1b74a54d0c7f8627ccf60224e9f25f7763e4b383",
+    "exact_head": "a5f50b399b0ffeeebfa129615f201bfa41ef6ef3",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,6 +3126,16 @@
   ],
   "dependencies": [],
   "evidence": {
+    "MAIN_CLOSURE_12_R056_S00": {
+      "revision": "a5f50b399b0ffeeebfa129615f201bfa41ef6ef3",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_12/R056.md",
+      "base": "67577f97e77780eac82b50385b32d9c827d9b1ae",
+      "tested_source": "1db91a134aa6369713bfbabc1b2bafe6ca83f7ae",
+      "status": "Verified realm display and delivery repair. Local forward pair observed. Pending evidence.",
+      "failure": "Phone originals, reverse candidate, cold recovery, late and no-rig cases, R3 and E pending.",
+      "next_action": "Continue return receipt and photo continuity. Collect remote and both CI at next development node. No release."
+    },
     "MAIN_CLOSURE_11_R055_checkpoint": {
       "revision": "1b74a54d0c7f8627ccf60224e9f25f7763e4b383",
       "release": false,
@@ -7568,7 +7578,7 @@
     },
     "schema_version": "1.0"
   },
-  "next_action": "Preserve existing stops. Freeze final H on dual CI. Preserve historic counters and complete one signed E sweep. No release.",
+  "next_action": "Preserve existing stops. Continue return receipt and photo continuity. Collect remote and both CI at next development node. No release.",
   "phase": "P6",
   "prior_revalidation": {
     "device_validation": "NOT_RUN",
@@ -7722,7 +7732,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "1b74a54d0c7f8627ccf60224e9f25f7763e4b383",
+  "source_sha": "a5f50b399b0ffeeebfa129615f201bfa41ef6ef3",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
