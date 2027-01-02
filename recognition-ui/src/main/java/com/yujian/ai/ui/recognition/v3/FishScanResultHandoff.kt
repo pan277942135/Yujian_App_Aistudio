@@ -1,5 +1,7 @@
 package com.yujian.ai.ui.recognition.v3
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 
@@ -76,6 +78,7 @@ object FishScanResultHandoff {
             this.frame = frame
             frame.attemptId?.takeIf { it.isNotBlank() }?.let { id ->
                 framesByAttempt[id] = frame
+                if (owner != null) deliveries[owner]?.notifySave(owner)
                 publication.value = publication.value + 1L
                 while (framesByAttempt.size > MAX_ATTEMPT_FRAMES) {
                     val first = framesByAttempt.keys.firstOrNull() ?: break
@@ -133,13 +136,23 @@ object FishScanResultHandoff {
     private class Delivery(val token: Any) {
         var selection: Selection? = null
         var latest: RealmMaster? = null
+        var pending: CompletableDeferred<RealmMaster?>? = null
+
+        fun notifySave(owner: ScanOwner) {
+            val waiter = pending ?: return
+            val verified = asset(owner) ?: return
+            pending = null
+            waiter.complete(verified)
+        }
+
+        fun retire() { pending?.complete(null) }
     }
     private val deliveries = linkedMapOf<ScanOwner, Delivery>()
 
     internal fun register(owner: ScanOwner): Any = synchronized(framesByAttempt) {
         val token = Any()
-        deliveries[owner] = Delivery(token)
-        while (deliveries.size > 3) deliveries.remove(deliveries.keys.first())
+        deliveries.put(owner, Delivery(token))?.retire()
+        while (deliveries.size > 3) deliveries.remove(deliveries.keys.first())?.retire()
         token
     }
 
@@ -152,7 +165,30 @@ object FishScanResultHandoff {
         if (slot.token !== token || slot.selection?.accepts(master.spec) == false ||
             !master.canArchive || master.proof == null || slot.latest === master) return@synchronized
         slot.latest = master
+        slot.notifySave(master.spec.owner)
         publication.value = publication.value + 1
+    }
+
+    // A reduced-motion or confirmation path has no canvas frame. The same
+    // independently selected mask and locked scene are still mandatory.
+    internal fun offerVerified(token: Any?, selection: Selection, master: RealmMaster) {
+        synchronized(framesByAttempt) {
+            val slot = deliveries[selection.owner] ?: return
+            if (slot.token !== token || !selection.accepts(master.spec) ||
+                !master.canArchive || master.proof == null ||
+                slot.selection?.let { it != selection } == true) return
+            slot.selection = selection
+            offer(token, master)
+        }
+    }
+
+    /** Subscribe atomically, without extending navigation or the lifetime of an attempt. */
+    fun pendingSave(owner: ScanOwner): Deferred<RealmMaster?>? = synchronized(framesByAttempt) {
+        val slot = deliveries[owner] ?: return@synchronized null
+        slot.pending ?: CompletableDeferred<RealmMaster?>().also {
+            slot.pending = it
+            slot.notifySave(owner)
+        }
     }
 
     /** Bind at reveal, even when its canvas could not detach yet. A late seal may complete it. */
@@ -166,12 +202,12 @@ object FishScanResultHandoff {
     }
 
     fun clearAttempt(attemptId: String) {
-        synchronized(framesByAttempt) { deliveries.keys.removeAll { it.attempt == attemptId }; framesByAttempt.remove(attemptId); consumed.remove(attemptId) }
+        synchronized(framesByAttempt) { deliveries.keys.filter { it.attempt == attemptId }.forEach { deliveries.remove(it)?.retire() }; framesByAttempt.remove(attemptId); consumed.remove(attemptId) }
         if (frame?.attemptId == attemptId) frame = null
     }
 
     fun clear() {
         frame = null
-        synchronized(framesByAttempt) { deliveries.clear(); framesByAttempt.clear(); consumed.clear() }
+        synchronized(framesByAttempt) { deliveries.values.forEach { it.retire() }; deliveries.clear(); framesByAttempt.clear(); consumed.clear() }
     }
 }

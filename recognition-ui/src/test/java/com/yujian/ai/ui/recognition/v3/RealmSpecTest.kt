@@ -23,6 +23,25 @@ class RealmSpecTest {
     private val spec=RealmSpec(identity,"e".repeat(64),"shallows",1,"b".repeat(64),420f,935f,
         Rect(30f,20f,870f,1890f),Rect(0f,0f,420f,560f),840,1120,Rect(30f,410f,730f,776f),
         shape,Offset(120f,300f),1)
+    @Test fun lateSaveWaiterBelongsToOneDeliveryAndCannotReviveAfterRetirement() {
+        val handoff=FishScanResultHandoff
+        handoff.clearAttempt(identity.attempt)
+        assertNull(handoff.pendingSave(identity))
+        val ticket=handoff.register(identity)
+        val first=requireNotNull(handoff.pendingSave(identity))
+        assertSame(first,handoff.pendingSave(identity))
+        assertNull(handoff.pendingSave(identity.copy(version=identity.version+1)))
+        assertFalse(first.isCompleted)
+        handoff.register(identity)
+        assertTrue(first.isCompleted)
+        assertFalse(handoff.isCurrent(identity,ticket))
+        val next=requireNotNull(handoff.pendingSave(identity))
+        assertFalse(next.isCompleted)
+        handoff.clearAttempt(identity.attempt)
+        assertTrue(next.isCompleted)
+        assertNull(handoff.pendingSave(identity))
+    }
+
     @Test fun currentSelectionPrefersLatestSealedBodyAndRejectsMixedReceipts() {
         val key = FishScanResultHandoff.Selection(identity, spec.maskSha, spec.scene, spec.revision, spec.sceneSha)
         data class Asset(val spec: RealmSpec, val usable: Boolean)

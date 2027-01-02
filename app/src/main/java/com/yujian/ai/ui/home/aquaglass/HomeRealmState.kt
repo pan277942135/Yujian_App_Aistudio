@@ -40,22 +40,33 @@ internal fun ownsCommittedPhoto(key: SaveDestinationKey, owner: String, r: Remot
 internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:String,
     val composition:PhotoCompositionSpec?,val body:HomeRealmBody?,val lake:Lake?,
     val sky:Bitmap?,val water:Bitmap?,val blur:Bitmap?,val mark:Bitmap?,
-    val sourceDigest:String = "", val attachmentRevision:Long = -1L) {
+    val sourceDigest:String = "", val attachmentRevision:Long = -1L, val still:Bitmap? = null) {
     val art=if(lake!=null && sky!=null && water!=null) RealmArt(lake,sky,water) else null
     val style=com.yujian.ai.ui.recognition.v3.SwimStyle.of(record.schoolKey())
-    val playable get()=body!=null && lake!=null && sky!=null && water!=null && image!=null
+    val viewable get()=art!=null && image!=null && (body!=null || still?.isRecycled==false)
+    val playable get()=viewable && body!=null
     var epoch=0L
     fun release()=body?.close()
 
     // Keep at most one verified local card, never neighbours or animation state.
     fun forReturn(): RealmPage? {
-        if (!playable || sourceDigest.isEmpty()) return null
+        if (!viewable || sourceDigest.isEmpty()) return null
         return lease()
     }
 
     fun lease(): RealmPage {
         return RealmPage(record,image,version,composition,body?.returnLease(),lake,
-            sky,water,blur,mark,sourceDigest,attachmentRevision)
+            sky,water,blur,mark,sourceDigest,attachmentRevision,still)
+    }
+
+    fun withVerifiedRealm(context:Context,owner:String,digest:String,master:RealmMaster):RealmPage? {
+        if(image==null || viewable || !owner.startsWith("guest:") || digest.isEmpty()) return null
+        val scene=Lake.entries.firstOrNull { it.id==master.spec.scene } ?: return null
+        val sky=art(context,"sky${scene.ordinal}") ?: return null
+        val water=art(context,"water${scene.ordinal}") ?: return null
+        val display=HomeRealmBody.display(master) ?: return null
+        return RealmPage(record,image,identity(owner,record,digest,master.spec,attachmentRevision),
+            composition,display.body,scene,sky,water,blur,mark,digest,attachmentRevision,display.still)
     }
 
     class Prepared(val source: RealmMaster, val fish: HomeRealmBody, val sky: Bitmap,
@@ -92,23 +103,31 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
             val current=trip?.entry?.bound ?: trip?.memoryMaster
             val ready=prepared?.takeIf { current === it.source && trip?.key?.owner == owner &&
                 trip.key.record == r.id && trip.key.version == r.imageUrl }
-            val restored=if(photo==null || current!=null) null else runCatching {
-                HomeRealmBody.restore(context,owner,r.id,r.clientRecordId,r.imageUrl,digest)
-            }.getOrNull()
-            val spec=current?.spec ?: restored?.first
+            // Capture the generation BEFORE reading. A concurrent publication must
+            // invalidate this read, including a negative result.
+            val revision=com.yujian.ai.ui.recognition.v3.RealmArchive.attachmentRevision(owner,r.id,r.clientRecordId).value
+            val restored=if(photo==null || ready!=null) null else try {
+                if(current!=null) HomeRealmBody.display(current) else
+                    HomeRealmBody.restoreDisplay(context,owner,r.id,r.clientRecordId,r.imageUrl,digest)
+            } catch (cancel:CancellationException) {
+                throw cancel
+            } catch (failure:Exception) {
+                if(com.yujian.ai.BuildConfig.DEBUG) android.util.Log.w("HomeR21","archive rejected: "+failure.javaClass.simpleName)
+                null
+            }
+            val spec=ready?.source?.spec ?: restored?.spec
             val lake=Lake.entries.firstOrNull { it.id==spec?.scene }
-            val fish=if(lake==null) null else ready?.fish ?: restored?.second ?: current?.let { HomeRealmBody.acquire(it) }
+            val fish=if(lake==null) null else ready?.fish ?: restored?.body
             val blur=photo?.let {
                 Bitmap.createScaledBitmap(it,10,10,true)
             }
-            val revision=com.yujian.ai.ui.recognition.v3.RealmArchive.attachmentRevision(owner,r.id,r.clientRecordId).value
             val version=identity(owner,r,digest,spec,revision)
             if(com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d("HomeR21",
                 "ready page=${homeAuditHash(r.id)} photo=${photo!=null} scene=$lake fish=${fish!=null}")
             return RealmPage(r,photo,version,saved,fish,lake,
-                ready?.sky ?: fish?.let { art(context,"sky${lake!!.ordinal}") },
-                ready?.water ?: fish?.let { art(context,"water${lake!!.ordinal}") },
-                blur,ready?.mark ?: art(context,"mark"),digest,revision)
+                ready?.sky ?: lake?.let { art(context,"sky${it.ordinal}") },
+                ready?.water ?: lake?.let { art(context,"water${it.ordinal}") },
+                blur,ready?.mark ?: art(context,"mark"),digest,revision,restored?.still)
         }
     }
 }

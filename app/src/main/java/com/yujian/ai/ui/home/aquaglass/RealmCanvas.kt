@@ -194,8 +194,23 @@ internal class RealmCanvas(private val h:Float) {
         if(p<.933f) fish(c,plane,t,p,0f,1f,1-sm(.78f,.933f,p),free && p==0f)
     }
     private fun fish(c:Canvas,plane:RealmPhotoPlane,t:Float,p:Float,dx:Float,scale:Float,alpha:Float,free:Boolean){
-        val body=plane.page.body ?: return
         if(alpha<.01f) return
+        val body=plane.page.body
+        if(body==null) {
+            // Sealed native pixels only. No inferred heading, swim, wake or entry.
+            val still=plane.page.still ?: return
+            val fit=min(272f/still.width,h*.24f/still.height)*scale
+            val x=196.5f+dx
+            val y=h*.503f
+            val w=still.width*fit*.5f
+            val height=still.height*fit*.5f
+            rect.set(x-w,y-height,x+w,y+height)
+            val old=white.alpha
+            white.alpha=(255*alpha*(1-sm(.1f,.46f,p))).roundToInt().coerceIn(0,255)
+            c.drawBitmap(still,null,rect,white)
+            white.alpha=old
+            return
+        }
         val base=world.hero(plane.page,t)
         val pose=if(scale==1f && dx==0f) base else base.copy(x=base.x+dx,w=base.w*scale,
             y=base.y-(1-scale)*42,wet=base.wet+.2f*(1-scale))

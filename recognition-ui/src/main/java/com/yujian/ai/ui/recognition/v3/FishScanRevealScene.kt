@@ -684,7 +684,11 @@ fun FishScanRevealScene(
                     }
                 } ?: return
                 ensureActive()
-                if (drive.owner == latestOwner && !terminal.get()) FishScanResultHandoff.offer(assetTicket,base)
+                if (drive.owner == latestOwner && !terminal.get()) {
+                    val selectedScene = scene.scene
+                    FishScanResultHandoff.offerVerified(assetTicket, FishScanResultHandoff.Selection(
+                        drive.owner, drive.maskSha, selectedScene.id, selectedScene.version, selectedScene.sha256), base)
+                }
             }
             // Only a trusted classification may play the reveal; medium/low confidence keeps the
             // real photo path + candidate correction and never shows a success glow.

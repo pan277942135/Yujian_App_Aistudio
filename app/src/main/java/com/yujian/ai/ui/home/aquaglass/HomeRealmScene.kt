@@ -184,7 +184,11 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     var review by remember(session,current){ mutableStateOf<Any?>(null) }
     var replayTime by remember(review){ mutableFloatStateOf(0f) }
     var replayStart by remember(review){ mutableLongStateOf(0L) }
-    var forced by remember(session,current,record.imageUrl){ mutableStateOf(false) }
+    // An unavailable attachment is not a user choice. Do not latch a
+    // transient original-only frame into the saved face preference.
+    var recovered by remember(session,current,record.imageUrl,record.clientRecordId) {
+        mutableStateOf<RealmPage?>(null)
+    }
     var mode by remember(session,current){ mutableStateOf(RealmMode.Idle) }
     var opening by remember(session, current) { mutableStateOf<RealmPick?>(null) }
     var dx by remember(session,current){ mutableFloatStateOf(0f) }
@@ -216,9 +220,14 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             visiblePage(owner,r,resolve(r.imageUrl),token,trip,if(i==index) retry else 0,if(receiving && i==index) controller else null)
         }
     }
+    val loadingPage=pages[index]
+    recovered?.takeIf { loadingPage!=null && !loadingPage.viewable &&
+        it.attachmentRevision==loadingPage.attachmentRevision && it.record==record &&
+        it.image===loadingPage.image }?.let { pages[index]=it }
+    DisposableEffect(recovered) { val lease=recovered;onDispose { lease?.release() } }
     val page=pages[index]
     val companions=rememberSchool(context,owner,records,page.takeUnless { receiving || directReturn },pages,resolve,token)
-    val back=effectivePreferBack || forced || page?.playable==false
+    val back=effectivePreferBack || page?.viewable==false
     val arriving=entry!=null && !entry.stopped && entry.record.id==current &&
         entry.record.imageUrl==record.imageUrl && entry.record.clientRecordId==record.clientRecordId
     val interactive=LocalResultLanding.current.interactive && !arriving && review==null
@@ -226,7 +235,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     // Use the same scoped verifier as detail. Never start work for prefetched cards.
     val recoverVisible = interactive && !receiving && trip == null && mode == RealmMode.Idle &&
         owner.startsWith("guest:") && !record.clientRecordId.isNullOrBlank() &&
-        page?.image != null && !page.playable && page.body == null &&
+        page?.image != null && !page.viewable && page.body == null &&
         com.yujian.ai.ui.recognition.v3.RealmMaster.enabled
     LaunchedEffect(owner, current, record.imageUrl, record.clientRecordId, page, recoverVisible) {
         if (!recoverVisible || page == null) return@LaunchedEffect
@@ -245,14 +254,17 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         }
         if (digest.isBlank()) return@LaunchedEffect
         val screen = context.resources.displayMetrics
-        com.yujian.ai.ui.recorddetail.restoreVisibleGuest(context,owner,record,digest,
-            page.attachmentRevision,screen.widthPixels,screen.heightPixels)
-        // Only the identity-keyed archive revision can publish a replacement.
+        val verified=com.yujian.ai.ui.recorddetail.restoreVisibleGuest(context,owner,record,digest,
+            page.attachmentRevision,screen.widthPixels,screen.heightPixels) ?: return@LaunchedEffect
+        val revisions=RealmArchive.attachmentRevision(owner,record.id,record.clientRecordId)
+        if(revisions.value!=page.attachmentRevision) return@LaunchedEffect
+        val restored=withContext(decoder) { page.withVerifiedRealm(context,owner,digest,verified) }
+            ?: return@LaunchedEffect
+        if(revisions.value==page.attachmentRevision) recovered=restored else restored.release()
     }
     val ticket=remember(current,ids,anchor?.request,trip?.key?.token){anchor?.begin()}
     LaunchedEffect(current,ticket,page) {
         previous=index
-        if(page?.playable==false) forced=true
         if(ticket!=null) anchor?.publish(ticket,ids,current,user=false)
     }
     val detailTouch = remember(session, current) { DetailTouch() }
@@ -267,7 +279,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     }
     fun select(i:Int,realm:Boolean=false){
         pending=null
-        if(realm) { preferBack=false;forced=false }
+        if(realm) { preferBack=false }
         anchor?.let { it.publish(it.begin(),ids,ids[i],true) }
         mode=RealmMode.Idle;dx=0f;id=ids[i]
     }
@@ -280,13 +292,13 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         }
     }
     fun turn(){
-        if(!interactive || mode!=RealmMode.Idle || page?.playable!=true) return
+        if(!interactive || mode!=RealmMode.Idle || page?.viewable!=true) return
         pending=null
         flip=if(back)1f else 0f
         mode=RealmMode.Flip
         scope.launch {
             animate(1080f){ flip=if(back) 1-it else it }
-            forced=false;preferBack=!back;mode=RealmMode.Idle
+            preferBack=!back;mode=RealmMode.Idle
         }
     }
     fun release(advance:Boolean,world:RealmWorld){
@@ -391,7 +403,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         fun tap(x:Float,y:Float){
             if(back){
                 if(y in .08f*h.. .666f*h && page?.image!=null) {
-                    if(page.playable) turn() else mode=RealmMode.Viewer
+                    if(page.viewable) turn() else mode=RealmMode.Viewer
                 }
                 return
             }
@@ -476,7 +488,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         val adjacent = RealmPaging.next(index, if (distance < 0f) 1 else -1, count)
         val other = planes[adjacent]?.takeIf { adjacent != index && it.page.image != null }
         val slide = RealmSlide(distance, other != null && page?.image != null)
-        val otherBack = effectivePreferBack || other?.page?.playable != true
+        val otherBack = effectivePreferBack || other?.page?.viewable != true
         val p=if(mode==RealmMode.Flip) flip else if(back)1f else 0f
         // Sample in the graphics layer. Changing opacity must not rebuild the pager,
         // hit actions and all controls on every landing frame.
@@ -504,11 +516,11 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             !arriving && review == null && slide.fraction == 0f
         Canvas(Modifier.fillMaxSize().graphicsLayer().then(gesture).testTag("home-realm").semantics {
             contentDescription=if(showBack) "鱼获原照" else "我的鱼境游鱼"
-            if(interactive && mode==RealmMode.Idle && visible?.playable==false && visible.image!=null) onClick("查看原图"){
+            if(interactive && mode==RealmMode.Idle && visible?.viewable==false && visible.image!=null) onClick("查看原图"){
                 if(interactive && mode==RealmMode.Idle) mode=RealmMode.Viewer
                 true
             }
-            if(page?.playable==true) onClick(if(back) "看鱼境" else "看原照"){turn();true}
+            if(page?.viewable==true) onClick(if(back) "看鱼境" else "看原照"){turn();true}
             customActions=buildList {
                 add(CustomAccessibilityAction("鱼获详情"){detail()})
                 if(!back && group && interactive) for(fish in companions){
@@ -714,7 +726,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             if(showBack) {
                 Column(Modifier.align(Alignment.TopEnd).padding(top=screenHeight*.14f,end=unit*24),
                     horizontalAlignment = Alignment.End) {
-                    if (visible?.playable == true)
+                    if (visible?.viewable == true)
                         GlassAction("看鱼境", enabled, glyph = PhotoGlyph.Lake, unit = unit) { turn() }
                     GlassAction("鱼获详情",enabled,waiting = preparing, touch = detailTouch){detail()}
                 }

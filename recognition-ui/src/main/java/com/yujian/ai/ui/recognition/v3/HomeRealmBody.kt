@@ -16,9 +16,24 @@ class HomeRealmBody private constructor(
             return rig(master.spec,master.subjectMask(300f),master.proof ?: return null)
         }
 
-        /** Share the archive verifier but skip the recognition-only backdrop, trim and shadow. */
+        /** A presentation lease can outlive an optional swimming rig. Only a
+         * verified, native cutout may be displayed without a rig. */
+        class Display internal constructor(val spec:RealmSpec, val body:HomeRealmBody?, val still:Bitmap?)
+
+        fun display(master:RealmMaster):Display? {
+            if (!master.canArchive || master.proof == null) return null
+            val body=acquire(master)
+            return Display(master.spec,body,if(body==null) master.raw else null)
+        }
+
         suspend fun restore(context:android.content.Context,owner:String,id:String,client:String?,url:String,
                             digest:String,small:Boolean=false):Pair<RealmSpec,HomeRealmBody>? {
+            val display=restoreDisplay(context,owner,id,client,url,digest,small) ?: return null
+            return display.spec to (display.body ?: return null)
+        }
+
+        suspend fun restoreDisplay(context:android.content.Context,owner:String,id:String,client:String?,url:String,
+                                   digest:String,small:Boolean=false):Display? {
             val archive=RealmMaster.archive(context)
             val entry=archive.resolve(owner,id,client,url) ?: return null
             val spec=entry.spec
@@ -26,7 +41,7 @@ class HomeRealmBody private constructor(
             val seal=entry.proof?.let(RealmBase::decode)
             if(seal==null || !spec.scene.startsWith("r262_")){
                 val master=RealmMaster.restore(context,owner,id,client,url) ?: return null
-                return spec to (acquire(master) ?: return null)
+                return display(master)
             }
             if(!RealmMaster.enabled || !com.yujian.ai.ui.recognition.realm.RealmPairs.active) return null
             val scene=com.yujian.ai.ui.recognition.realm.RealmPairs.archived.singleOrNull {
@@ -49,7 +64,10 @@ class HomeRealmBody private constructor(
             } catch (_: IllegalStateException) {
                 null
             }
-            return spec to (edited ?: rig(spec,raw,seal,small) ?: return null)
+            val body=edited ?: rig(spec,raw,seal,small)
+            if (body==null && com.yujian.ai.recognition.ui.BuildConfig.DEBUG)
+                android.util.Log.d("Realm29","verified display only: rig rejected")
+            return Display(spec,body,if(body==null) raw else null)
         }
 
         private fun rig(spec:RealmSpec,image:Bitmap,proof:RealmBase,small:Boolean=false):HomeRealmBody? {

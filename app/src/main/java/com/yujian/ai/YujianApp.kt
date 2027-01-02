@@ -3413,6 +3413,32 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                     }
                                                 }
                                             }
+                                            // A verified delivery can win the race with repository I/O.
+                                            // Bind only to this commit. Never issue another save or replay entry.
+                                            if (master == null && createdRecord.clientRecordId == draft.clientRecordId) {
+                                                val pending = FishScanResultHandoff.pendingSave(identity)
+                                                if (pending != null) scope.launch {
+                                                    val late = pending.await() ?: return@launch
+                                                    if (!sameOwner() || late.spec.owner != identity) return@launch
+                                                    try {
+                                                        val file = if (active == null)
+                                                            guestCatchRepository.verifiedPhoto(createdRecord) else sourceFile
+                                                        withContext(Dispatchers.IO) {
+                                                            if (!sameOwner()) return@withContext
+                                                            late.stage(activityContext,saveOwnerScope,draft.clientRecordId,identity,file)
+                                                            if (!sameOwner()) return@withContext
+                                                            val entry = RealmMaster.archive(activityContext).resolve(saveOwnerScope,
+                                                                createdRecord.id,draft.clientRecordId,createdRecord.imageUrl)
+                                                            check(entry != null && entry.spec == late.spec)
+                                                            if (sameOwner() && late.derivedOnly) late.attachDisplay(activityContext,entry)
+                                                        }
+                                                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                                                        throw cancel
+                                                    } catch (failure:Exception) {
+                                                        Log.w("FishScan","R14_LATE_BIND "+failure.javaClass.simpleName)
+                                                    }
+                                                }
+                                            }
                                             // V3.2 R2 §08 + V2.2: freeze the B face using the exact attempt
                                             // captured on save, then atomically persist the verified fish contour
                                             // and sealed two-loop receipt. Failure keeps A; never blocks save.
@@ -3609,7 +3635,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                     },
                                                     record = createdRecord,
                                                 ).also {
-                                                    if (!home) it.memoryMaster = boundRealm
+                                                    it.memoryMaster = boundRealm
                                                     it.mark("PHOTO_COMMIT_CONFIRMED", committedAt)
                                                     if (home) {
                                                         it.changes = changes
