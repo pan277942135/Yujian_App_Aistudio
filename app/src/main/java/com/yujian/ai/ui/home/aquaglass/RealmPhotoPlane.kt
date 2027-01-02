@@ -12,7 +12,11 @@ internal class RealmPhotoPlane(val page:RealmPage,val h:Float) {
     private val lower=Path()
     private val buffer=RectF()
     private val cut=Rect()
-    private val edge=h*.663f
+    private val edge=h*HOME_PHOTO_EDGE
+    private val field = page.image?.let {
+        val b = fieldBounds(androidx.compose.ui.geometry.Rect(0f,0f,393f,edge),it.width.toFloat()/it.height)
+        RectF(b.left,b.top,b.right,b.bottom)
+    } ?: RectF()
     private val glass=LinearGradient(0f,edge,0f,h,intArrayOf(0x5cd8fff6,0x94244f4f.toInt(),0xad0b383b.toInt(),0xa1247476.toInt(),0xc40e535e.toInt()),
         floatArrayOf(0f,.12f,.36f,.62f,1f),Shader.TileMode.CLAMP)
     private val shade=LinearGradient(0f,0f,0f,h*.3f,0x9209212b.toInt(),0x00002236,Shader.TileMode.CLAMP)
@@ -87,7 +91,6 @@ internal class RealmPhotoPlane(val page:RealmPage,val h:Float) {
     fun paintPlate(c: Canvas, reveal: Float) {
         val photo=page.image ?: return
         ink.color=Color.WHITE
-        buffer.set(0f,0f,393f,h)
         // The lower plate paints its own blur below wave(). Its two sine
         // terms never exceed 8.8 units. Keep a guard band for the clipped
         // boundary and retain the full underlay for translucent photos.
@@ -96,7 +99,7 @@ internal class RealmPhotoPlane(val page:RealmPage,val h:Float) {
             val lowest = if (opaquePlate) edge + 11f else h
             if (opaquePlate) clipRect(0f, 0f, 393f, lowest)
             if (photo.hasAlpha() || reveal < 1f || !image.contains(0f, 0f, 393f, lowest)) {
-                page.blur?.let { drawBitmap(it, null, buffer, ink) }
+                page.blur?.let { drawBitmap(it, null, field, ink) }
             }
             ink.alpha=(255*reveal).toInt()
             drawBitmap(photo,null,image,ink)
@@ -105,7 +108,7 @@ internal class RealmPhotoPlane(val page:RealmPage,val h:Float) {
         ink.shader=shade;c.drawRect(0f,0f,393f,h*.3f,ink);ink.shader=null
         c.saved {
             clipPath(lower)
-            page.blur?.let { drawBitmap(it,null,buffer,ink) }
+            page.blur?.let { drawBitmap(it,null,field,ink) }
             ink.shader=glass;drawRect(0f,edge-12,393f,h,ink);ink.shader=null
         }
     }

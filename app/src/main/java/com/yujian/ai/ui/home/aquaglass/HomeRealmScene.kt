@@ -433,12 +433,17 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         val stamp="$s/$h"
         val legacy=trip?.takeIf { it.bitmap===page?.image && entry==null && it.key.record==current && it.key.version==record.imageUrl }
         val actual=remember(page){ CompletableDeferred<PhotoEndpoint>() }
-        LaunchedEffect(endpoint,legacy,returning,current) {
-            if(endpoint!=null && !endpoint.image.isEmpty) {
-                if(returning?.recordId==current && returning.sourceVersion==record.imageUrl)
-                    controller?.onHomeTargetMeasured(current,endpoint.box,0f)
-                legacy?.measured(legacy.key,endpoint,true,index,stamp)
-            }
+        // A resting original has a static display list. Its first paint can be its only
+        // paint. Register the actual receiving plane during apply, before drawing it.
+        DisposableEffect(endpoint,legacy,index,stamp) {
+            if (legacy != null && endpoint != null && !endpoint.image.isEmpty)
+                legacy.measured(legacy.key,endpoint,true,index,stamp)
+            onDispose { }
+        }
+        LaunchedEffect(endpoint,returning,current,record.imageUrl) {
+            if(endpoint!=null && !endpoint.image.isEmpty &&
+                returning?.recordId==current && returning.sourceVersion==record.imageUrl)
+                controller?.onHomeTargetMeasured(current,endpoint.box,0f)
         }
         LaunchedEffect(ack){ ack.await();onDraw?.invoke(current) }
         fun detail():Boolean {

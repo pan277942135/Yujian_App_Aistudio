@@ -137,7 +137,40 @@ internal fun DrawScope.drawFlightWaterMembrane(
     return drawn
 }
 
-internal fun DrawScope.drawSharedSource(bitmap: Bitmap, pose: PhotoEndpoint): Boolean {
+// One low-frequency colour field for both ends of a home flight. Sample an
+// area per cell, not a single pixel column stretched into a moving gap.
+internal fun photoField(photo: Bitmap): Bitmap {
+    val sample = Bitmap.createScaledBitmap(photo,64,64,true)
+    val src = IntArray(64*64)
+    val readable = if (android.os.Build.VERSION.SDK_INT >= 26 && sample.config == Bitmap.Config.HARDWARE)
+        requireNotNull(sample.copy(Bitmap.Config.ARGB_8888,false)) else sample
+    readable.getPixels(src,0,64,0,0,64,64)
+    val cells = IntArray(64) { i ->
+        var red = 0
+        var green = 0
+        var blue = 0
+        val start = i/8*512 + i%8*8
+        for (y in 0..7) for (x in 0..7) {
+            val c = src[start+y*64+x]
+            red += android.graphics.Color.red(c)
+            green += android.graphics.Color.green(c)
+            blue += android.graphics.Color.blue(c)
+        }
+        android.graphics.Color.rgb(red/64,green/64,blue/64)
+    }
+    return Bitmap.createBitmap(cells,8,8,Bitmap.Config.ARGB_8888)
+}
+
+internal const val HOME_PHOTO_EDGE = .663f
+
+internal fun fieldBounds(box: Rect, aspect: Float): Rect {
+    val height = box.height / HOME_PHOTO_EDGE
+    val width = max(box.width,height*aspect)
+    val center = Offset(box.center.x,box.top+height*.5f)
+    return Rect(center - Offset(width*.5f,width/aspect*.5f),Size(width,width/aspect))
+}
+
+internal fun DrawScope.drawSharedSource(bitmap: Bitmap, pose: PhotoEndpoint, field: Bitmap? = null): Boolean {
     val box = pose.box
     val image = pose.image
     if (bitmap.isRecycled || image.isEmpty || box.isEmpty || !box.isFinite || !image.isFinite ||
@@ -150,9 +183,15 @@ internal fun DrawScope.drawSharedSource(bitmap: Bitmap, pose: PhotoEndpoint): Bo
     var painted = false
     clipPath(p) {
         drawIntoCanvas { canvas ->
+            if (gaps && field != null) {
+                val b = fieldBounds(box,bitmap.width.toFloat()/bitmap.height)
+                canvas.nativeCanvas.drawBitmap(field,null,
+                    android.graphics.RectF(b.left,b.top,b.right,b.bottom),
+                    android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+            }
             painted = drawPlannedPhoto(
                 canvas.nativeCanvas, bitmap, android.graphics.Rect(0, 0, bitmap.width, bitmap.height),
-                box, image.left, image.top, image.width, image.height, density, gaps,
+                box, image.left, image.top, image.width, image.height, density, gaps && field == null,
             ) is AquaGlassPlanDrawResult.Success
         }
     }
@@ -459,6 +498,9 @@ fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
         RealmDeparture(flight,entry,layer)
         return
     }
+    val field = remember(flight) {
+        if (flight.key.home && !flight.bitmap.isRecycled) photoField(flight.bitmap) else null
+    }
     Canvas(Modifier.fillMaxSize()) {
         if (!flight.departing || flight.bitmap.isRecycled) return@Canvas
         val p = flight.progress.value
@@ -524,7 +566,7 @@ fun SavedPhotoOverlay(flight: SavedPhotoFlight, layer: GraphicsLayer) {
                 painted = true
             } else HeroEdgeBlendBand.drawWithBottomFade(
                 drawContext.canvas.nativeCanvas, box.width, box.height, band, protection,
-            ) { painted = drawSharedSource(flight.bitmap, local) }
+            ) { painted = drawSharedSource(flight.bitmap, local, field) }
         }
         if (painted) {
             drawFlightWaterMembrane(pose, q, flight.key.token, detail = !flight.key.home)

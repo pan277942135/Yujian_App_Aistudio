@@ -119,7 +119,7 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
             val lake=Lake.entries.firstOrNull { it.id==spec?.scene }
             val fish=if(lake==null) null else ready?.fish ?: restored?.body
             val blur=photo?.let {
-                Bitmap.createScaledBitmap(it,10,10,true)
+                photoField(it)
             }
             val version=identity(owner,r,digest,spec,revision)
             if(com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d("HomeR21",

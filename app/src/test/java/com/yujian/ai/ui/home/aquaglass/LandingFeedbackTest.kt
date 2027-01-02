@@ -8,6 +8,32 @@ import org.junit.Test
 
 class LandingFeedbackTest {
     private fun close(a:Float,b:Float) = assertEquals(a,b,.0001f)
+    @Test fun homeFieldCoversEveryGapWithoutChangingTheOriginalAspect() {
+        val box=Rect(13f,42f,406f,42f+852f*HOME_PHOTO_EDGE)
+        for (aspect in listOf(.25f,.75f,1f,1.6f,3f)) {
+            val b=fieldBounds(box,aspect)
+            close(aspect,b.width/b.height)
+            close(box.center.x,b.center.x)
+            close(42f+426f,b.center.y)
+            assertTrue(b.left<=box.left && b.top<=box.top && b.right>=box.right && b.bottom>=box.bottom)
+        }
+    }
+
+    @Test fun singlePaintRequiresTheMatchingAppliedPlane() {
+        val key=SaveDestinationKey("trip","guest","id","v1",true)
+        val r=ArrivalReceipt(key)
+        val photo=PhotoEndpoint.fit(Rect(0f,0f,393f,540f),1.6f,0f)
+        val stamp=CardStamp(0,"393")
+        assertFalse(r.receive(key,photo,true,stamp,true))
+        assertTrue(r.receive(key,photo,true,stamp,false))
+        assertFalse(r.ready(1f))
+        assertTrue(r.receive(key,photo,true,stamp,true))
+        assertTrue(r.ready(1f))
+        assertTrue(r.receive(key,photo,true,CardStamp(1,"393"),false))
+        assertFalse(r.ready(1f))
+        assertFalse(r.receive(key,photo,true,stamp,true))
+    }
+
     @Test fun pressAndLinearPhotoTravelUseIndependentClocks() {
         close(1f,savePressScale(0f))
         close(.96f,savePressScale(50f))
