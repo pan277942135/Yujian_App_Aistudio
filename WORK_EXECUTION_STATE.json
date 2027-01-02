@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "09e66325f2490850de1571da82df7fd12c86bf23",
+  "base_sha": "e55107803693b6886dd21950440f5470b6690560",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T05:43:50Z",
+  "checkpoint_updated_at": "2027-01-02T06:06:26Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "f2f7aaf80d0780eaa411dc1ae67540340c0764a9",
+    "exact_head": "d978ad5f412d773c2b655f10c02ba55b78a10b7c",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,6 +3126,16 @@
   ],
   "dependencies": [],
   "evidence": {
+    "MAIN_CLOSURE_11_R054_checkpoint": {
+      "revision": "d978ad5f412d773c2b655f10c02ba55b78a10b7c",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_11/R054.md",
+      "base": "e55107803693b6886dd21950440f5470b6690560",
+      "tested_source": "402d5ab9b7a68b2a9a83cb52493ffb8101807991",
+      "status": "R318 short screen counter clears the camera on both faces. Standard viewer regression passed locally.",
+      "failure": "Final named signed candidate required, Z04, perf hardware, 5 species and account coverage open.",
+      "next_action": "Freeze final H on dual CI. Preserve historic counters and complete one signed E sweep. No release."
+    },
     "MAIN_CLOSURE_11_R053_checkpoint": {
       "revision": "f2f7aaf80d0780eaa411dc1ae67540340c0764a9",
       "release": false,
@@ -7702,7 +7712,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "f2f7aaf80d0780eaa411dc1ae67540340c0764a9",
+  "source_sha": "d978ad5f412d773c2b655f10c02ba55b78a10b7c",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
