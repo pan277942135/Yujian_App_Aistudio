@@ -6,14 +6,14 @@
   "branch": "main",
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "base_branch": "main",
-  "base_sha": "315c55904bd6c4277aa503781afad31a4c2b4b42",
+  "base_sha": "8f3d8202ebb4e627113899de1b9b53483ab584a2",
   "phase": "P6",
   "task_id": "YUJIAN_V24_R8",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
-  "source_sha": "35860f3c402c0bb4a6e909ad718d3ec9660f5e63",
-  "checkpoint_updated_at": "2027-01-01T05:56:44Z",
-  "next_action": "Preserve existing stops. 保留三轮诊断，优先联合复核草鱼入场约 1.033 秒的侧转投影及鳜鱼标题裁切。下一假设为脊柱转向角穿越侧转点时深度不足，避免继续微调宽度。F4 需授权原件和真值；需 F5 原件和 CMS-AL20 再按同一受信包完成未签收项。",
+  "source_sha": "6c24a4e95b24e7cad0ed5ea2be3ff0b58ab5692b",
+  "checkpoint_updated_at": "2027-01-02T00:11:42Z",
+  "next_action": "Preserve existing stops. 核本轮 H 的 control-plane-admission 与 Android CI、证书、安装路径和两个制品的 APK 摘要。签名包从普通入口按 Queue.tsv 回归。C04/X09 只消费一次新增授权，不再用别的包重复。失败后保留首败、候选和新证据。C07 和其他历史停测继续生效，F3/F4 真值、F5 原片原视频、CMS-AL20 和获准隔离端点未齐，不能签收整版。独立未停问题按实际反证继续。",
   "dependencies": [],
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
@@ -25,7 +25,7 @@
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "task_id": "YUJIAN_V24_R8",
-    "exact_head": "35860f3c402c0bb4a6e909ad718d3ec9660f5e63",
+    "exact_head": "6c24a4e95b24e7cad0ed5ea2be3ff0b58ab5692b",
     "status": "BLOCKED",
     "stage": "NIGHT_1229_T4_R3"
   },
@@ -3129,6 +3129,19 @@
     }
   ],
   "evidence": {
+    "AISTUDIO_MAIN_CLOSURE_10_R040_checkpoint": {
+      "revision": "6c24a4e95b24e7cad0ed5ea2be3ff0b58ab5692b",
+      "release": false,
+      "report": "harness/reports/AISTUDIO_MAIN_CLOSURE_10/R040.md",
+      "tested_source": "20aed602609803f24299acdf05503ed2d953b388",
+      "base": "8f3d8202ebb4e627113899de1b9b53483ab584a2",
+      "status": "R040 保留鱼境面离场方向和完整标题，保护读屏表单与快速返回",
+      "failure": "非姿态专项，尚未签收。R039 右向离场被强制接入左向轨道，标题上下分开裁切。B 面全高 AndroidView 占用了表单的无障碍区域，记忆区回读期间还存在重复返回的旁路。已限定生产修复和保护测试。签名包的一次动效补验与其他真机缺口单列。",
+      "next_action": "核本轮 H 的 control-plane-admission 与 Android CI、证书、安装路径和两个制品的 APK 摘要。签名包从普通入口按 Queue.tsv 回归。C04/X09 只消费一次新增授权，不再用别的包重复。失败后保留首败、候选和新证据。C07 和其他历史停测继续生效，F3/F4 真值、F5 原片原视频、CMS-AL20 和获准隔离端点未齐，不能签收整版。独立未停问题按实际反证继续。",
+      "accepted": false,
+      "apk_sha256": "3f3add693cf602c6a1580fdb5dc0e342cce16f58086e8abcac3d9bbb03145644",
+      "contract": "Yujian_Visual_QA@77a94a69459447a97f162ed7c707fb16458df96f/MAIN_CLOSURE_10_2"
+    },
     "AISTUDIO_MAIN_CLOSURE_10_R039_checkpoint": {
       "revision": "35860f3c402c0bb4a6e909ad718d3ec9660f5e63",
       "release": false,
