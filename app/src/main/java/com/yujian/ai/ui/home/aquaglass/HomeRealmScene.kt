@@ -542,6 +542,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
                     Image(card.image.asImageBitmap(),"鱼获缩略图",Modifier.offset(unit*26,screenHeight*.678f)
                         .size(unit*55,unit*64.85f).shadow(unit*6,radius)
                         .border(unit,Color(0xffffedb5),radius),contentScale=ContentScale.Crop)
+                }
                 val stampText=formatHomeCardTimestamp(item.capturedAt,item.createdAt).replace("  ",if(photoFace)"\n" else " ")
                 Column(Modifier.offset(unit*(if(photoFace)26 else 94),screenHeight*(if(photoFace).145f else .678f))
                     .width(unit*(if(photoFace)226 else 163))) {
