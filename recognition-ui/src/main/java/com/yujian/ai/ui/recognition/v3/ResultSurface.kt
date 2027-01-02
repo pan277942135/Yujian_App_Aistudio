@@ -511,7 +511,9 @@ fun ResultSurface(
                                     drawLine(line, Offset(0f, size.height - .5.dp.toPx()),
                                         Offset(size.width, size.height - .5.dp.toPx()), 1.dp.toPx())
                                 }.padding(bottom = 1.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            // Align the labels at the bottom of the shared intrinsic row.
+                            // The two baseline groups can differ with a placeholder or large text.
+                            verticalAlignment = Alignment.Bottom,
                         ) {
                             @Composable
                             fun metricCell(first: Boolean, modifier: Modifier) {
@@ -563,15 +565,16 @@ fun ResultSurface(
                                 // visible. Use the real scaled typeface instead of a fixed dp height.
                                 val lineHeight = with(density) {
                                     measure.measure("88", base.copy(fontSize = 32.sp), softWrap = false)
-                                        .size.height.toDp()
+                                        .size.height.toDp().coerceAtLeast(48.dp)
                                 }
                                 Column(
                                     modifier = modifier
+                                        .fillMaxHeight()
                                         .heightIn(min = 72.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .tap("输入鱼体$title") { request.requestFocus() }
                                         .padding(vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom),
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().heightIn(min = lineHeight),

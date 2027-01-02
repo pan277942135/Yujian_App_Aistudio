@@ -113,7 +113,7 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
             // Do not hold it behind mask verification, rig construction or lake decoding.
             if (onOriginal!=null && trip==null && photo!=null && digest.isNotEmpty()) {
                 val visible=RealmPage(r,photo,identity(owner,r,digest,null,revision),saved,
-                    null,null,null,null,blur,null,digest,revision,restoring=true)
+                    null,null,null,null,blur,art(context,"mark"),digest,revision,restoring=true)
                 onOriginal(visible)
                 if(com.yujian.ai.BuildConfig.DEBUG) android.util.Log.d("HomeR21",
                     "original page=${homeAuditHash(r.id)} ms=${android.os.SystemClock.uptimeMillis()-start}")

@@ -88,6 +88,38 @@ internal class RealmPhotoPlane(val page:RealmPage,val h:Float) {
         paintRim(c, t, water)
     }
 
+    // Blend the same low-frequency surround into exposed margins. The page may
+    // have inherited the original rectangle from an earlier attachment generation,
+    // so build the edge shaders only after that rectangle has been applied.
+    private val fades by lazy(LazyThreadSafetyMode.NONE) {
+        val result = mutableListOf<Pair<RectF,Paint>>()
+        val texture = page.blur ?: return@lazy result
+        val window = page.composition?.immersive
+        val guard = window?.primary?.let { a -> window.extra?.let { a.union(it) } ?: a }
+        val backdrop = BitmapShader(texture,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP)
+        backdrop.setLocalMatrix(Matrix().apply {
+            setRectToRect(RectF(0f,0f,texture.width.toFloat(),texture.height.toFloat()),field,Matrix.ScaleToFit.FILL)
+        })
+        fun band(x:Float,y:Float,dx:Float,dy:Float) {
+            if (max(abs(dx),abs(dy)) < 1f) return
+            val bounds = if(dx==0f) RectF(image.left,min(y,y+dy),image.right,max(y,y+dy))
+                else RectF(min(x,x+dx),image.top,max(x,x+dx),image.bottom)
+            val mask = LinearGradient(x,y,x+dx,y+dy,Color.BLACK,Color.TRANSPARENT,Shader.TileMode.CLAMP)
+            result += bounds to Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                shader=ComposeShader(backdrop,mask,PorterDuff.Mode.DST_IN)
+            }
+        }
+        // With no subject envelope keep the original entirely opaque.
+        if (guard != null) {
+            fun available(fraction: Double, span: Float) = (fraction.toFloat()*span-3f).coerceIn(0f,min(19f,span*.12f))
+            if(image.left>0) band(image.left,0f,available(guard.left,image.width()),0f)
+            if(image.right<393) band(image.right,0f,-available(1-guard.right,image.width()),0f)
+            if(image.top>0) band(0f,image.top,0f,available(guard.top,image.height()))
+            if(image.bottom<edge) band(0f,image.bottom,0f,-available(1-guard.bottom,image.height()))
+        }
+        result
+    }
+
     fun paintPlate(c: Canvas, reveal: Float) {
         val photo=page.image ?: return
         ink.color=Color.WHITE
@@ -103,6 +135,7 @@ internal class RealmPhotoPlane(val page:RealmPage,val h:Float) {
             }
             ink.alpha=(255*reveal).toInt()
             drawBitmap(photo,null,image,ink)
+            if (reveal>=1f) for ((bounds,paint) in fades) drawRect(bounds,paint)
         }
         ink.alpha=255
         ink.shader=shade;c.drawRect(0f,0f,393f,h*.3f,ink);ink.shader=null
