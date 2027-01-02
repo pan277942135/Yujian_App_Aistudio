@@ -319,6 +319,7 @@ class SavedPhotoFlight(
     val onVisual: ((FlowR2VisualFlightEvent) -> Unit)? = null,
     private val sourceAtDraw: (() -> PhotoEndpoint?)? = null,
     val record: com.yujian.ai.catches.RemoteCatch? = null,
+    val sourceDigest: String? = null,
 ) {
     internal var entry: RealmEntry? = null
     var source: PhotoEndpoint = source

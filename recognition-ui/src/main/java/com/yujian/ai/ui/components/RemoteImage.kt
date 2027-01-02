@@ -109,6 +109,13 @@ object RemoteImageRuntimeProbe {
     }
 }
 
+/** Scoped to one authenticated detail. A URL cache hit alone cannot prove photo identity. */
+class DetailPhotoReceipt {
+    internal class Read(val key: String, val bitmap: Bitmap, val sha: String)
+    internal val read = mutableStateOf<Read?>(null)
+    val digest get() = read.value?.takeUnless { it.bitmap.isRecycled }?.sha
+}
+
 @Composable
 fun RemoteImage(
     url: String?,
@@ -132,6 +139,7 @@ fun RemoteImage(
     customDisplayPlan: PhotoDisplayPlan? = null,
     customHeroSolver: ((widthPx: Float, heightPx: Float, imgW: Int, imgH: Int) -> PhotoDisplayPlan)? = null,
     fishSubjectRetentionThreshold: Float = FishPhotoCropPlanner.SUBJECT_RETENTION_FILL_THRESHOLD,
+    detailReceipt: DetailPhotoReceipt? = null,
 ) {
     if (smartFishPhoto) {
         SmartRemoteFishPhoto(
@@ -150,7 +158,7 @@ fun RemoteImage(
         )
         return
     }
-    val orientUpright = preserveEvidenceWithFitBackdrop || customDisplayPlan != null || customHeroSolver != null
+    val orientUpright = detailReceipt != null || preserveEvidenceWithFitBackdrop || customDisplayPlan != null || customHeroSolver != null
     val cacheKey = remember(url, authToken, reloadToken, cacheIdentity, orientUpright) {
         url?.takeIf(String::isNotBlank)?.let {
             val tokenDigest = authToken?.takeIf(String::isNotBlank)?.let(::sha256Hex).orEmpty()
@@ -158,15 +166,29 @@ fun RemoteImage(
                 .joinToString("\u0000")
         }
     }
-    val bitmapState = remember(cacheKey) { mutableStateOf<Bitmap?>(null) }
+    val bitmapState = remember(cacheKey, detailReceipt) { mutableStateOf<Bitmap?>(null) }
     val latestOnLoadResult = rememberUpdatedState(onLoadResult)
     val latestOnIntrinsicSize = rememberUpdatedState(onIntrinsicSize)
-    LaunchedEffect(cacheKey, url, authToken, orientUpright) {
+    LaunchedEffect(cacheKey, url, authToken, orientUpright, detailReceipt) {
         if (cacheKey == null || url.isNullOrBlank()) {
             bitmapState.value = null
             return@LaunchedEffect
         }
-        val loaded = RemoteBitmapMemoryCache.get(cacheKey) ?: withContext(Dispatchers.IO) {
+        val loaded = if (detailReceipt != null) {
+            val previous = detailReceipt.read.value
+            if (previous != null && previous.key == cacheKey && !previous.bitmap.isRecycled) {
+                previous.bitmap
+            } else {
+                detailReceipt.read.value = null
+                val decoded = withContext(Dispatchers.IO) {
+                    var digest: String? = null
+                    val bitmap = loadBitmap(url, authToken, orientEvidence = true) { digest = it }
+                    bitmap?.let { DetailPhotoReceipt.Read(cacheKey, it, requireNotNull(digest)) }
+                }
+                detailReceipt.read.value = decoded
+                decoded?.bitmap
+            }
+        } else RemoteBitmapMemoryCache.get(cacheKey) ?: withContext(Dispatchers.IO) {
             loadBitmap(url, authToken, orientEvidence = orientUpright)
                 ?.also { RemoteBitmapMemoryCache.put(cacheKey, it) }
         }
@@ -461,7 +483,8 @@ private fun sha256Hex(value: String): String {
     return bytes.joinToString(separator = "") { byte -> "%02x".format(byte.toInt() and 0xff) }
 }
 
-private fun loadBitmap(url: String, authToken: String?, orientEvidence: Boolean = false): Bitmap? = runCatching {
+private fun loadBitmap(url: String, authToken: String?, orientEvidence: Boolean = false,
+                       onDigest: ((String) -> Unit)? = null): Bitmap? = runCatching {
     if (orientEvidence) {
         val bytes = when {
             url.startsWith("file://") -> File(requireNotNull(Uri.parse(url).path)).readBytes()
@@ -479,6 +502,7 @@ private fun loadBitmap(url: String, authToken: String?, orientEvidence: Boolean 
                 }
             }
         }
+        onDigest?.invoke(com.yujian.ai.ui.recognition.v3.FishVisualGeometrySnapshot.sha256Hex(bytes))
         return@runCatching decodeOrientedEvidence(bytes)
     }
     if (url.startsWith("file://")) {

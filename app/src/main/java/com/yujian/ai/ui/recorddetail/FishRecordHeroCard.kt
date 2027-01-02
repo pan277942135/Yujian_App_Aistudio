@@ -151,6 +151,7 @@ fun FishRecordHeroCard(
     onFirstPhotoDrawn: (() -> Unit)? = null,
     onFirstPhotoDrawnWithVersion: ((String) -> Unit)? = null,
     onIntrinsicSize: ((Int, Int) -> Unit)? = null,
+    detailReceipt: com.yujian.ai.ui.components.DetailPhotoReceipt? = null,
     waterFrame: WaterFrame? = null,
     displayPlan: com.yujian.ai.ui.recognition.v3.PhotoDisplayPlan? = null,
     protectedSubject: com.yujian.ai.ui.recognition.v3.ProtectedSubjectGeometry =
@@ -540,6 +541,7 @@ fun FishRecordHeroCard(
                                 if (painted && !suppressPhoto) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
                             }
                         } else RemoteImage(
+                            detailReceipt = detailReceipt,
                             url = imageUrl,
                             authToken = accessToken,
                             modifier = Modifier
@@ -765,6 +767,7 @@ fun FishRecordHeroCard(
                             if (painted && !suppressPhoto) onFirstPhotoDrawnWithVersion?.invoke(record.imageUrl)
                         }
                     } else RemoteImage(
+                        detailReceipt = if (renderSimpleBside) null else detailReceipt,
                         url = displayedUrl,
                         authToken = accessToken,
                         modifier = Modifier

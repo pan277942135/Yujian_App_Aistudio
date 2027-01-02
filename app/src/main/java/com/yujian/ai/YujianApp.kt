@@ -3652,6 +3652,7 @@ internal fun YujianApp(productionAutoPlayback: Boolean = true, welcome: com.yuji
                                                     isFirstCatch = isFirstCatchSave,
                                                     master = master,
                                                     startOnBack = faceState.turn.value == 1f && master != null,
+                                                    sourceDigest = identity.sha,
                                                     sourceAtDraw = {
                                                         val latest = faceState.displayPlan
                                                         faceState.bounds?.takeIf { bounds ->

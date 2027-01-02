@@ -369,14 +369,40 @@ fun FishRecordDetailScreen(
                     mark051("read:commit")
                 }
                 val lifecycleOwner = LocalLifecycleOwner.current
-                var master by remember(identity05, attachmentRevision) { mutableStateOf<RealmMaster?>(null) }
+                // Seed image aspect from active transition session bitmap if available so hero height
+                // matches the aspect bucket on frame 1 without a layout jump.
+                val sourceSession = transitionController?.session?.takeIf {
+                    it.recordId == record.id && it.ownerScope == ownerScope && it.sourceVersion == record.imageUrl
+                }
+                DisposableEffect(transitionController, sourceSession?.token, record.id) {
+                    val token = sourceSession?.token
+                    onDispose {
+                        if (token != null) transitionController?.abandonDetail051(record.id, token)
+                    }
+                }
+                val directPhoto = directSave?.takeIf {
+                    !it.key.home && it.key.record == record.id && it.key.owner == ownerScope && it.key.version == record.imageUrl
+                }
+                val original = sourceSession?.bitmap?.takeUnless { it.isRecycled }
+                    ?: directPhoto?.bitmap?.takeUnless { it.isRecycled }
+                val remoteReceipt = remember(identity05, resolvedSourceUrl, accessToken) {
+                    if (ownerScope.startsWith("guest:") || !RealmMaster.enabled) null
+                    else com.yujian.ai.ui.components.DetailPhotoReceipt()
+                }
+                val currentDigest = when {
+                    original == null -> remoteReceipt?.digest
+                    original === sourceSession?.bitmap ->
+                        sourceSession?.takeIf { it.sourceClient == record.clientRecordId }?.sourceDigest
+                    else -> directPhoto?.takeIf { it.key.client == record.clientRecordId }?.sourceDigest
+                }
+                var restoredMaster by remember(identity05, attachmentRevision) { mutableStateOf<RealmMaster?>(null) }
                 LaunchedEffect(ownerScope,record.id,record.clientRecordId,record.imageUrl,attachmentRevision) {
                     if (!ownsDetailReads()) {
                         mark051("read:retired")
                         return@LaunchedEffect
                     }
                     mark051("archive:start")
-                    if (RealmMaster.enabled) master = withContext(Dispatchers.IO) {
+                    if (RealmMaster.enabled) restoredMaster = withContext(Dispatchers.IO) {
                         mark051("archive:io")
                         runCatching {
                             RealmMaster.restore(context,ownerScope,record.id,record.clientRecordId,record.imageUrl)
@@ -385,8 +411,11 @@ fun FishRecordDetailScreen(
                     restored05 = true
                     mark051("archive:commit")
                 }
+                val master = restoredMaster?.takeIf {
+                    detailMatchesPhoto(ownerScope, currentDigest, it.spec.owner.sha)
+                }
                 LaunchedEffect(master) { detailMasterReady = master != null }
-                val bsideUrl = if (master == null) bsideUrlFor(record) else null
+                val bsideUrl = if (restoredMaster == null && (remoteReceipt == null || restored05)) bsideUrlFor(record) else null
                 val localBsideReady = bsideUrl?.startsWith("file://") == true
                 val bsideReady = master != null || localBsideReady || (record.bsideStatus == BsideStatus.READY && !bsideUrl.isNullOrBlank())
                 val listState = androidx.compose.runtime.key(ownerScope, record.id, record.clientRecordId, record.imageUrl) { rememberLazyListState() }
@@ -512,22 +541,6 @@ fun FishRecordDetailScreen(
                     cleanRealmBitmap = result.third
                 }
 
-                // Seed image aspect from active transition session bitmap if available so hero height
-                // matches the aspect bucket on frame 1 without a layout jump.
-                val sourceSession = transitionController?.session?.takeIf {
-                    it.recordId == record.id && it.ownerScope == ownerScope && it.sourceVersion == record.imageUrl
-                }
-                DisposableEffect(transitionController, sourceSession?.token, record.id) {
-                    val token = sourceSession?.token
-                    onDispose {
-                        if (token != null) transitionController?.abandonDetail051(record.id, token)
-                    }
-                }
-                val directPhoto = directSave?.takeIf {
-                    !it.key.home && it.key.record == record.id && it.key.owner == ownerScope && it.key.version == record.imageUrl
-                }
-                val original = sourceSession?.bitmap?.takeUnless { it.isRecycled }
-                    ?: directPhoto?.bitmap?.takeUnless { it.isRecycled }
                 val request = transitionController?.session
                 LaunchedEffect(request?.token, ownerScope, record.id, record.imageUrl, original) {
                     if (com.yujian.ai.BuildConfig.DEBUG && request != null) android.util.Log.i("CatchDetailTransition", "DETAIL_OBSERVE " +
@@ -654,7 +667,7 @@ fun FishRecordDetailScreen(
                     val repaired=restoreVisibleGuest(context,ownerScope,record,digest,attachmentRevision,
                         screen.widthPixels,screen.heightPixels)
                     if(repaired!=null && master==null && repaired.spec.cardHash.isNotBlank())
-                        master=repaired
+                        restoredMaster=repaired
                 }
                 val tProgress = if (activeTransition) transitionController?.progress ?: 1f else 1f
                 val metaAlpha = if (activeTransition) CatchDetailTransitionTimings.metaReveal(tProgress) else 1f
@@ -943,7 +956,9 @@ fun FishRecordDetailScreen(
                             val backWater = showingBside || pondAtBack || flipMoving
                             val sourceKey = listOf(identity05, content051 ?: original?.generationId, original != null, safeInsets, attachmentRevision)
                             val plate = rememberDetailOptics05(sourceKey, browsePlan, original,
-                                master ?: directPhoto?.master, rootH.roundToInt(), restored05, reduceMotion, backWater)
+                                master ?: directPhoto?.master?.takeIf {
+                                    detailMatchesPhoto(ownerScope, currentDigest, it.spec.owner.sha)
+                                }, rootH.roundToInt(), restored05, reduceMotion, backWater)
                             LaunchedEffect(plate != null, before, inFlight) {
                                 if (before != null && plate != null && !inFlight) {
                                     improve.animateTo(1f, tween(160))
@@ -1042,6 +1057,7 @@ fun FishRecordDetailScreen(
                                         onEdit = { if (!flipMoving) startWhole() },
                                         owner = ownerScope,
                                         original = original,
+                                        detailReceipt = remoteReceipt,
                                         pond = pond,
                                         restoring = returningFromBside,
                                         onMotion = { moving, atFront ->
@@ -1506,3 +1522,8 @@ internal fun mayUnlink(resumed: Boolean, pending: CatchMemoryMedia?, media: Catc
 internal fun detailUpgrade051(old: ImmersiveWindow, next: ImmersiveWindow, flying: Boolean): Boolean =
     !flying && old.level == "L4" && next.level != "L4" && next.valid() &&
         old.width == next.width && old.height == next.height && next.primary != null && next.cover > old.cover
+
+// RealmArchive verifies guest file bytes during resolve. Remote records also need
+// the exact bytes used by this detail, even when the server reused the URL.
+internal fun detailMatchesPhoto(owner: String, displayed: String?, archived: String): Boolean =
+    owner.startsWith("guest:") || (owner.isNotBlank() && archived.length == 64 && displayed == archived)

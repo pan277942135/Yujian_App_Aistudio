@@ -120,6 +120,8 @@ data class CatchTransitionSource(
     val sourceFitsCover: Boolean = true,
     val ownerScope: String,
     val sourceField: Bitmap? = null,
+    val sourceDigest: String? = null,
+    val sourceClient: String? = null,
 )
 
 /** Active single-photo transition session (zero PII in logs). */
@@ -147,6 +149,8 @@ data class CatchTransitionSession(
     val fromHome: Boolean = true,
     val fallbackFade: Boolean = false,
     val sourceField: Bitmap? = null,
+    val sourceDigest: String? = null,
+    val sourceClient: String? = null,
 )
 
 internal class DetailReturn051(start: Long) {
@@ -319,6 +323,8 @@ class CatchDetailTransitionController {
             sourceAspectRatio = source.sourceAspectRatio,
             sourcePose = source.sourcePose,
             sourceField = source.sourceField,
+            sourceDigest = source.sourceDigest,
+            sourceClient = source.sourceClient,
             sourceFitsCover = source.sourceFitsCover,
             fromHome = true,
             fallbackFade = !canAnimate,

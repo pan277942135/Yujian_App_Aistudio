@@ -4,10 +4,23 @@ import androidx.compose.ui.geometry.Rect
 import com.yujian.ai.ui.recognition.v3.FishBox
 import com.yujian.ai.ui.recognition.v3.ImmersiveWindow
 import com.yujian.ai.ui.recorddetail.detailUpgrade051
+import com.yujian.ai.ui.recorddetail.detailMatchesPhoto
 import org.junit.Assert.*
 import org.junit.Test
 
 class DetailImmersive051Test {
+    @Test fun remoteDetailRequiresDecodedBytesEvenForUnchangedUrl() {
+        val first = "a".repeat(64)
+        val replacement = "b".repeat(64)
+        assertFalse(detailMatchesPhoto("member", null, first))
+        assertFalse(detailMatchesPhoto("member", replacement, first))
+        assertTrue(detailMatchesPhoto("member", replacement, replacement))
+        assertFalse(detailMatchesPhoto("member", "", ""))
+        assertFalse(detailMatchesPhoto("", first, first))
+        assertTrue(detailMatchesPhoto("guest:local", null, first))
+    }
+
+
     @org.junit.Test fun pendingBackBelongsOnlyToTheOpeningEntry() {
         val gate = com.yujian.ai.DetailOpeningEntries<Any>()
         val target = Any()

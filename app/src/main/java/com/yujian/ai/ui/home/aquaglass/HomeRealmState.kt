@@ -95,7 +95,10 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
                          trip:SavedPhotoFlight?=null, prepared:Prepared?=null,
                          onOriginal:(suspend (RealmPage)->Unit)?=null):RealmPage {
             val start=android.os.SystemClock.uptimeMillis()
-            var digest=""
+            var digest = trip?.takeIf {
+                !owner.startsWith("guest:") && it.key.owner == owner && it.key.record == r.id &&
+                    it.key.version == r.imageUrl && it.key.client == r.clientRecordId
+            }?.sourceDigest.orEmpty()
             val photo=trip?.bitmap ?: loadAquaGlassPlanSourceBitmap(url,auth,1080,1800){ digest=it }
             val saved=ResultPhotoCompositionStore.load(context,owner,r.id,r.clientRecordId,r.imageUrl) { verified ->
                 // Direct arrivals bring a bitmap, bypassing the decoder digest.
