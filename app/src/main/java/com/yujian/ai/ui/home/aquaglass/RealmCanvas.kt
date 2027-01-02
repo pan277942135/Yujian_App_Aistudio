@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.yujian.ai.ui.recognition.v3.HomePose
+import com.yujian.ai.ui.recognition.v3.PondDeparture
 import com.yujian.ai.ui.recognition.v3.RealmMotion
 import com.yujian.ai.ui.recognition.v3.RealmMotion.sm
 import kotlin.math.*
@@ -78,6 +80,43 @@ internal fun RealmDeparture(flight:SavedPhotoFlight,entry:RealmEntry,layer:Graph
             drawLayer(layer)
             entry.hero?.draw(drawContext.canvas.nativeCanvas, flight)
         }
+    }
+}
+
+/**
+ * Screen-space handoff only. The mirrored approach to lift starts behind some
+ * submitted exits. Hold the exit's forward coordinate until the lane catches up.
+ * At the far edge reserve room for the widening crop. Release any residual
+ * correction at the end of the forward pass, before the return turn.
+ */
+internal fun entryScreenX(time: Float, x: Float, start: Float, right: Boolean): Float {
+    if (time <= .36f || time >= 3.42f) return x
+    val along = if (right) x else 393f - x
+    val exit = if (right) start else 393f - start
+    val advance = sm(.36f, 1.68f, time)
+    val floor = RealmMotion.mix(exit, minOf(exit + 8f, 249f), advance)
+    // Round the join so a fast lane does not change velocity at the crossing.
+    val delta = floor - along
+    val blend = 8f * advance
+    val shift = when {
+        delta <= -blend -> 0f
+        delta >= blend -> delta
+        else -> (delta + blend) * (delta + blend) / (4f * blend)
+    }
+    val correction = shift * (1f - sm(2.99f, 3.42f, time))
+    return if (right) x + correction else x - correction
+}
+
+internal class EntryProjection(
+    private val origin: PondDeparture, private val left: Float,
+    private val top: Float, private val scale: Float
+) {
+    private val start = origin.holdRegion(left, top).x / scale
+
+    fun project(time: Float, lane: HomePose): HomePose {
+        val joined = origin.join(lane, left, top, scale)
+        val x = entryScreenX(time, joined.x, start, origin.rightward)
+        return if (x == joined.x) joined else joined.copy(x = x)
     }
 }
 
@@ -167,7 +206,11 @@ internal class RealmCanvas(private val h:Float) {
         val fish=page.body ?: return
         val line=round(.352f*h)
         val rightward = flight?.startOnBack == true && entry?.departure?.rightward == true
-        water.contacts(fish,t,world,run,rightward)
+        val source=flight?.source ?: plane.endpoint(s)
+        val back=flight?.startOnBack==true
+        val origin=if (back) entry?.departure else null
+        val projection=origin?.let { EntryProjection(it,source.box.left,source.box.top,s) }
+        water.contacts(fish,t,world,run,rightward,projection)
         val pan=h*.238f*(1-sm(.71f,1.39f,t))
         val zoom=1+pan/(h-line)
         c.saved {
@@ -176,10 +219,8 @@ internal class RealmCanvas(private val h:Float) {
             water.background(c,page.art ?: return@saved,world)
             world.crowd(c,water,page,sm(.25f,1.04f,t),false)
         }
-        val source=flight?.source ?: plane.endpoint(s)
         val image=source.image
         val layer=entry?.layer
-        val back=flight?.startOnBack==true
         // The captured reverse face already contains the cutout. Hand the image area
         // to the photographed pose once, then dissolve only the remaining form.
         val takeImage=back && RealmMotion.ownsBackImage(t)
@@ -209,6 +250,21 @@ internal class RealmCanvas(private val h:Float) {
             flight.key.record == page.record.id && form > 0f) c.saved {
             scale(1/s,1/s)
             val fade = sm(.04f,.36f,t)
+            // Retain the source lake independently of its captured fish. The
+            // original texture contains the fish and must leave at takeover.
+            // Reuse the actual background plate, feathered into the water edge.
+            val master = entry.bound
+            val box = source.box
+            if (master != null && box.width > 1f && box.height > 1f && fade > 0f) {
+                val plate = saveLayerAlpha(box.left, box.top, box.right, box.bottom,
+                    (form * 255).roundToInt())
+                translate(box.left, box.top)
+                master.cardBackdrop(this, master.spec.immersed(box.width,box.height), box.width, box.height)
+                dissolve.shader = LinearGradient(0f, box.height * .64f, 0f, box.height,
+                    Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                drawRect(0f, 0f, box.width, box.height, dissolve)
+                restoreToCount(plate)
+            }
             if (!takeImage && layer != null) {
                 // Composite both sides of the hero seam first. A single mask then
                 // dissolves the page, never a separate crop through the heading.
@@ -260,8 +316,7 @@ internal class RealmCanvas(private val h:Float) {
             water.bloom(c,300f,y,92f,17f,.48f*(1-sm(.7f,.94f,t)),true)
         }
         val leap=RealmMotion.lane(RealmMotion.leap(h,t),rightward)
-        val origin=if (back) entry?.departure else null
-        val pose=origin?.join(leap,source.box.left,source.box.top,s) ?: leap
+        val pose=projection?.project(t,leap) ?: leap
         val alpha=if(back) (if(takeImage) 1f else 0f) else sm(.145f,.27f,t)
         if(alpha>0){
             rect.set(image.left/s,image.top/s,image.right/s,image.bottom/s)
@@ -271,6 +326,8 @@ internal class RealmCanvas(private val h:Float) {
             water.swim(c,fish,pose,alpha,t,t in 1.29f..4.75f)
         }
         if(com.yujian.ai.BuildConfig.DEBUG) {
+            if (projection != null) android.util.Log.d("HomeR21",
+                "entry t=$t laneX=${leap.x} screenX=${pose.x} pan=$pan zoom=$zoom back=$takeImage form=$form")
             android.util.Log.d("HomeR21","leap ${t*1000} ${pose.x} ${pose.y*850/h} ${pose.w} ${pose.angle} ${pose.yaw} ${pose.phase} $h $back")
         }
     }

@@ -7,6 +7,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HomeR3MotionTest {
+    @Test fun reverseSaveUsesSubmittedScreenExitThroughLift() {
+        // R040 displayed coordinates, normalized to a 393-unit viewport.
+        val samples = listOf(.36f to 224.44972f, .43333f to 224.17822f,
+            .63333f to 221.04523f, .98333f to 200.24345f, 1.21666f to 175.25346f,
+            1.56666f to 142.77164f, 1.66666f to 142.54617f, 1.91666f to 154.32057f)
+        for (right in listOf(true, false)) {
+            fun axis(x: Float) = if (right) x else 393f - x
+            val start = axis(samples.first().second)
+            val screen = samples.map { (time, x) -> axis(entryScreenX(time, axis(x), start, right)) }
+            assertEquals(samples.first().second, screen.first(), .001f)
+            assertTrue(screen.zipWithNext().all { (a, b) -> b >= a - .001f })
+            for (time in listOf(3.42f, 4.799f, 4.8f, 4.817f)) {
+                assertEquals(146f, entryScreenX(time, 146f, start, right), 0f)
+            }
+            assertEquals(axis(265f), entryScreenX(1.7f, axis(265f), start, right), .001f)
+        }
+    }
+
     @Test fun bubblesRiseTogetherAndRecycleOnlyOutsideTheVisiblePass() {
         val sizes = listOf(320 to 713, 390 to 844, 844 to 1864, 868 to 1920, 1080 to 2400, 768 to 1024, 1440 to 900)
         for ((w, h) in sizes) {
