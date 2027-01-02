@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "d5d9af47624fe7f93563e05e0dafcc5d58b05608",
+  "base_sha": "a4365976e9f2727e0e1fc1607b020f623896caf5",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T11:22:02Z",
+  "checkpoint_updated_at": "2027-01-02T11:27:34Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "9d238c63d767baf5b36003280104caf269814c0e",
+    "exact_head": "33208c884d78bd76e15d12ac1bb44a1630636aa7",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,6 +3126,16 @@
   ],
   "dependencies": [],
   "evidence": {
+    "MAIN_CLOSURE_12_R062_Navigation": {
+      "revision": "33208c884d78bd76e15d12ac1bb44a1630636aa7",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_12/R062.md",
+      "base": "a4365976e9f2727e0e1fc1607b020f623896caf5",
+      "tested_source": "2726f4153f806a4a3e6c2b201849251e98a7c972",
+      "status": "D51-T06 controls live again and second detail actually reached. D4 not signed.",
+      "failure": "Early pop crossed three photo-free detail frames, thumbnail assertions failed. Joint diagnosis; preserve previous stops.",
+      "next_action": "Retain D4 evidence. Independent H2 photo framing and D3 background reflection. No release."
+    },
     "MAIN_CLOSURE_12_R061_Photo": {
       "revision": "9d238c63d767baf5b36003280104caf269814c0e",
       "release": false,
@@ -7628,7 +7638,7 @@
     },
     "schema_version": "1.0"
   },
-  "next_action": "Preserve existing stops. Serialize early back with destination composition and recheck same entry. No release.",
+  "next_action": "Preserve existing stops. Retain D4 evidence. Independent H2 photo framing and D3 background reflection. No release.",
   "phase": "P6",
   "prior_revalidation": {
     "device_validation": "NOT_RUN",
@@ -7782,7 +7792,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "9d238c63d767baf5b36003280104caf269814c0e",
+  "source_sha": "33208c884d78bd76e15d12ac1bb44a1630636aa7",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
