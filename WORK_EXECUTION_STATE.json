@@ -2,7 +2,7 @@
   "$schema": "harness/WORK_EXECUTION_STATE_SCHEMA_V1.json",
   "active_round": "R8_ROUND_04",
   "base_branch": "main",
-  "base_sha": "2a55964ef5ca7489cc6c83d56335541f59dc58f5",
+  "base_sha": "bf69672da23b956957fcdb9cfff381ff90f31d5d",
   "blockers": [
     "NIGHT_1229_T4_R3 JOINT_DIAGNOSIS. Keep the remaining two rounds frozen.",
     "P0 GUEST-OWNER: migration failure may display local guest rows under an authenticated owner. No live migration or release.",
@@ -10,7 +10,7 @@
     "R1 observed gaps 01-07, diagnostics 08 pending. Candidate tests, API36 and handset pending."
   ],
   "branch": "main",
-  "checkpoint_updated_at": "2027-01-02T10:52:32Z",
+  "checkpoint_updated_at": "2027-01-02T11:03:29Z",
   "control_plane_revalidation": {
     "device_validation": "NOT_RUN",
     "previous_source_sha": "67cb9f127b9b27b1847a073840e638ef44e86dc6",
@@ -20,7 +20,7 @@
   },
   "control_plane_revision": "d17c2eabc867b28ce47c5341e12af533c44e078d",
   "current_work": {
-    "exact_head": "40db4b41e6ba4e86086a96bd01751122608285e1",
+    "exact_head": "d155af2cdfe975f2bda37854edc946558eac3d9b",
     "id": "YUJIAN_V24_R8",
     "phase": "P6",
     "stage": "NIGHT_1229_T4_R3",
@@ -3126,6 +3126,16 @@
   ],
   "dependencies": [],
   "evidence": {
+    "MAIN_CLOSURE_12_R059_Stability": {
+      "revision": "d155af2cdfe975f2bda37854edc946558eac3d9b",
+      "release": false,
+      "report": "harness/reports/MAIN_CLOSURE_12/R059.md",
+      "base": "bf69672da23b956957fcdb9cfff381ff90f31d5d",
+      "tested_source": "f473eb9e5d23f8b53e57ccbaea1d7e10d86f2552",
+      "status": "A3 supplement reached confirmed target and original. Four archive digests protected.",
+      "failure": "JOINT_DIAGNOSIS V01 label offset 20px persists, three failures. H2 edge visible. E missing.",
+      "next_action": "Respect stops. Independent saved callback, popped reads and X12 optics. No release."
+    },
     "MAIN_CLOSURE_12_R058_Cold": {
       "revision": "40db4b41e6ba4e86086a96bd01751122608285e1",
       "release": false,
@@ -7598,7 +7608,7 @@
     },
     "schema_version": "1.0"
   },
-  "next_action": "Preserve existing stops. Continue the original D plan, fix column alignment and photo preview. Retain all failures. No release.",
+  "next_action": "Preserve existing stops. Respect stops. Independent saved callback, popped reads and X12 optics. No release.",
   "phase": "P6",
   "prior_revalidation": {
     "device_validation": "NOT_RUN",
@@ -7752,7 +7762,7 @@
     "status": "SOFTWARE_REVIEW_PASS_DEVICE_PENDING"
   },
   "schema_version": "1.0",
-  "source_sha": "40db4b41e6ba4e86086a96bd01751122608285e1",
+  "source_sha": "d155af2cdfe975f2bda37854edc946558eac3d9b",
   "stage": "NIGHT_1229_T4_R3",
   "status": "BLOCKED",
   "task_id": "YUJIAN_V24_R8",
