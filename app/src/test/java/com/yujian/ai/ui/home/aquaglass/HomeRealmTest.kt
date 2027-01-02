@@ -59,6 +59,16 @@ class HomeRealmTest {
         assertEquals(false, realmUsesDarkInk(null, false))
     }
 
+    @Test fun pickerRequiresTheExactVisibleRecordAndRevision() {
+        val record = catch("other", "mandarin")
+        val request = RealmPick(record, 4L)
+        assertTrue(request.matches(record, 4L))
+        assertFalse(request.matches(record, 5L))
+        assertFalse(request.matches(record.copy(imageUrl = "new"), 4L))
+        assertFalse(request.matches(catch("old", "mandarin"), 4L))
+        assertFalse(request.matches(null, 4L))
+    }
+
     @Test fun footerFollowsSafeInsetWithoutChangingShutterDiameter() {
         assertEquals(41.4f, realmShutterInset(850f, 24f, 1f), .001f)
         assertEquals(51f, realmShutterInset(740f, 48f, 1f), .001f)

@@ -34,13 +34,18 @@ internal val Lake.caption: String get() = when (this) {
     Lake.Moon -> "月照石潭"
 }
 
+internal data class RealmPick(val record: RemoteCatch, val revision: Long) {
+    fun matches(candidate: RemoteCatch?, generation: Long) =
+        record == candidate && revision == generation
+}
+
 private data class RealmTile(val record: RemoteCatch, val lake: Lake, val water: Bitmap, val revision: Long)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RealmPicker(
     owner: String, records: List<RemoteCatch>, resolve: (String?) -> String?, token: String,
-    selected: String, close: () -> Unit, pick: (String) -> Unit
+    selected: String, opening: RealmPick?, close: () -> Unit, pick: (RealmPick) -> Unit
 ) {
     val context = LocalContext.current
     val rows = remember(owner, records, token) { mutableStateListOf<RealmTile>() }
@@ -119,7 +124,8 @@ internal fun RealmPicker(
                             val revision by remember(owner, r.id, r.clientRecordId) {
                                 RealmArchive.attachmentRevision(owner, r.id, r.clientRecordId)
                             }.collectAsState()
-                            RealmChoice(tile, u, selected == r.id, revision == tile.revision) { pick(r.id) }
+                            RealmChoice(tile, u, selected == r.id, revision == tile.revision,
+                                opening?.record == r) { pick(RealmPick(r, tile.revision)) }
                         }
                     }
                 }
@@ -129,7 +135,7 @@ internal fun RealmPicker(
 }
 
 @Composable
-private fun RealmChoice(tile: RealmTile, u: Dp, current: Boolean, valid: Boolean, choose: () -> Unit) {
+private fun RealmChoice(tile: RealmTile, u: Dp, current: Boolean, valid: Boolean, opening: Boolean, choose: () -> Unit) {
     val r = tile.record
     val date = formatHomeCardTimestamp(r.capturedAt, r.createdAt)
     val label = tile.lake.caption
@@ -153,6 +159,10 @@ private fun RealmChoice(tile: RealmTile, u: Dp, current: Boolean, valid: Boolean
             Text(date.replace("  ", " "), color = Color.White, fontSize = (u * 10.5f).value.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (opening) CircularProgressIndicator(
+            Modifier.align(Alignment.TopStart).padding(u * 8).size(u * 21),
+            color = Color.White, strokeWidth = u * 2
+        )
         if (current) Box(Modifier.align(Alignment.TopEnd).padding(u * 6).size(u * 23)
             .background(accent, CircleShape).border(u, Color.White, CircleShape),
             contentAlignment = Alignment.Center) { Text("✓", color = Color.White, fontSize = 13.sp) }

@@ -186,6 +186,7 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     var replayStart by remember(review){ mutableLongStateOf(0L) }
     var forced by remember(session,current,record.imageUrl){ mutableStateOf(false) }
     var mode by remember(session,current){ mutableStateOf(RealmMode.Idle) }
+    var opening by remember(session, current) { mutableStateOf<RealmPick?>(null) }
     var dx by remember(session,current){ mutableFloatStateOf(0f) }
     var flip by remember(current){ mutableFloatStateOf(0f) }
     var retry by remember(current){ mutableIntStateOf(0) }
@@ -196,8 +197,16 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         returning.sourceVersion == record.imageUrl
     val directReturn = trip?.fromMemory == true && trip.key.record == current &&
         trip.key.version == record.imageUrl
-    val window=if(entry!=null || receiving || directReturn) listOf(index) else listOf(index,RealmPaging.next(index,1,count),
-        RealmPaging.next(index,-1,count),ids.indexOf(pending?.first)).distinct().filter { it>=0 }
+    // Let the selected record enter the same keyed window as a swipe target.
+    // Keep the current card alive until the real destination owns its pixels.
+    val pickIndex = opening?.let { ids.indexOf(it.record.id) } ?: -1
+    val requestedIndex = if (mode == RealmMode.Sheet) pickIndex else ids.indexOf(pending?.first)
+    val window = if (entry != null || receiving || directReturn) {
+        listOf(index, pickIndex).distinct()
+    } else {
+        listOf(index, RealmPaging.next(index, 1, count), RealmPaging.next(index, -1, count),
+            requestedIndex).distinct()
+    }.filter { it >= 0 }
     for(i in window) {
         val r=records[i]
         pages[i]=key(owner,r,token) {
@@ -246,9 +255,9 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
     val detailTouch = remember(session, current) { DetailTouch() }
     var now by remember(session){ mutableLongStateOf(0L) }
     val reduced=motion.reduceMotion
-    DisposableEffect(lifecycle,session) {
+    DisposableEffect(lifecycle,session,current) {
         val observer=LifecycleEventObserver { _,event ->
-            if(event==Lifecycle.Event.ON_STOP){ review=null;pending=null }
+            if(event==Lifecycle.Event.ON_STOP){ review=null;pending=null;opening=null }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -308,6 +317,25 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
         val engine=remember(session,h){ RealmCanvas(h) }
         val world=engine.world
         SideEffect { world.school=companions }
+        val pickedPage = pages[pickIndex]
+        LaunchedEffect(opening, pickedPage, mode) {
+            val request = opening ?: return@LaunchedEffect
+            if (mode != RealmMode.Sheet || pickIndex < 0) {
+                opening = null
+                return@LaunchedEffect
+            }
+            val target = pickedPage ?: return@LaunchedEffect
+            val r = request.record
+            val actual = RealmArchive.attachmentRevision(owner, r.id, r.clientRecordId).value
+            // A decoded failure still owns the existing per-card retry action.
+            if (request.matches(target.record, target.attachmentRevision) && actual == request.revision &&
+                interactive && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                world.clearInteraction()
+                world.age = 0f
+                select(pickIndex, true)
+            }
+            opening = null
+        }
         val readyTarget=pages[ids.indexOf(pending?.first)]
         LaunchedEffect(pending,readyTarget,page) {
             val request=pending ?: return@LaunchedEffect
@@ -717,7 +745,9 @@ internal fun HomeRealmScene(records:List<RemoteCatch>,focusId:String?,owner:Stri
             RealmInk("拍照识鱼", unit*17.29f, Modifier.offset(y = -unit*4.5f), bold=true)
         }
         if(mode==RealmMode.Viewer && page?.image!=null) FullPhoto(page.image,resolve(record.imageUrl),token){mode=RealmMode.Idle}
-        if(mode==RealmMode.Sheet) RealmPicker(owner,records,resolve,token,current,{mode=RealmMode.Idle}){ world.clearInteraction();world.age=0f;select(ids.indexOf(it),true) }
+        if (mode == RealmMode.Sheet) RealmPicker(owner, records, resolve, token, current, opening,
+            close = { opening = null; mode = RealmMode.Idle },
+            pick = { pending = null; opening = it })
     }
 }
 
