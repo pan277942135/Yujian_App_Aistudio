@@ -61,7 +61,7 @@ internal fun RealmPicker(
                         loadAquaGlassPlanSourceBitmap(url, token, 96, 96) { digest = it } == null)
                         return@withContext null
                     val (spec, body) = HomeRealmBody.restore(
-                        context, owner, r.id, r.clientRecordId, r.imageUrl, digest
+                        context, owner, r.id, r.clientRecordId, r.imageUrl, digest, small = true
                     ) ?: return@withContext null
                     body.close()
                     val lake = Lake.entries.firstOrNull { it.id == spec.scene } ?: return@withContext null

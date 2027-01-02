@@ -4,6 +4,19 @@ import org.junit.Test
 import org.junit.Assert.*
 
 class HomeRealmTest {
+    @Test fun verifiedCommitDigestCannotTravelBetweenArchivesOrVersions() {
+        val r = catch("one","key").copy(clientRecordId = "client")
+        val k = SaveDestinationKey("t","guest:a",r.id,r.imageUrl,true,"attempt",r.clientRecordId)
+        assertTrue(ownsCommittedPhoto(k,"guest:a",r))
+        assertTrue(ownsCommittedPhoto(k.copy(home=false),"guest:a",r))
+        assertFalse(ownsCommittedPhoto(k,"guest:b",r))
+        assertFalse(ownsCommittedPhoto(k.copy(owner="remote"),"remote",r))
+        assertFalse(ownsCommittedPhoto(k,"guest:a",r.copy(id="two")))
+        assertFalse(ownsCommittedPhoto(k,"guest:a",r.copy(imageUrl=r.imageUrl+"2")))
+        assertFalse(ownsCommittedPhoto(k,"guest:a",r.copy(clientRecordId=null)))
+        assertFalse(ownsCommittedPhoto(k.copy(client=null),"guest:a",r.copy(clientRecordId=null)))
+    }
+
     @Test fun missedTransferFrameStillStartsAtTheSubmittedFishAndKeepsTheJoinDeadline() {
         for (start in listOf(.36f, .373f, .52f, .83f)) {
             val clock = EntryHandoff()

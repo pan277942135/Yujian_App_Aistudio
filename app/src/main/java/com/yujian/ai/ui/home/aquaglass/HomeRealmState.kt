@@ -33,6 +33,10 @@ internal enum class Lake(val id:String,val line:Int,val end:Float,val horizon:Fl
 
 internal class RealmArt(val lake:Lake,val sky:Bitmap,val water:Bitmap)
 
+internal fun ownsCommittedPhoto(key: SaveDestinationKey, owner: String, r: RemoteCatch): Boolean =
+    owner.startsWith("guest:") && key.owner == owner && key.record == r.id &&
+        !key.client.isNullOrBlank() && key.client == r.clientRecordId && key.version == r.imageUrl
+
 internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:String,
     val composition:PhotoCompositionSpec?,val body:HomeRealmBody?,val lake:Lake?,
     val sky:Bitmap?,val water:Bitmap?,val blur:Bitmap?,val mark:Bitmap?,
@@ -80,7 +84,11 @@ internal class RealmPage(val record:RemoteCatch,val image:Bitmap?,val version:St
                          trip:SavedPhotoFlight?=null, prepared:Prepared?=null):RealmPage {
             var digest=""
             val photo=trip?.bitmap ?: loadAquaGlassPlanSourceBitmap(url,auth,1080,1800){ digest=it }
-            val saved=ResultPhotoCompositionStore.load(context,owner,r.id,r.clientRecordId,r.imageUrl)
+            val saved=ResultPhotoCompositionStore.load(context,owner,r.id,r.clientRecordId,r.imageUrl) { verified ->
+                // Direct arrivals bring a bitmap, bypassing the decoder digest.
+                // Only bind the already verified bytes of this exact commit.
+                if (trip != null && ownsCommittedPhoto(trip.key, owner, r)) digest = verified
+            }
             val current=trip?.entry?.bound ?: trip?.memoryMaster
             val ready=prepared?.takeIf { current === it.source && trip?.key?.owner == owner &&
                 trip.key.record == r.id && trip.key.version == r.imageUrl }

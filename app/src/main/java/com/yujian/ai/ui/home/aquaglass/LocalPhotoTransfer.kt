@@ -22,9 +22,12 @@ internal class DetailPhotoRead(
     companion object {
         fun read(context: Context, owner: String, record: RemoteCatch, url: String?): DetailPhotoRead {
             val dims = LocalPhotoDimensionsReader.readFromUriOrPath(url)
-            val saved = ResultPhotoCompositionStore.load(context,owner,record.id,record.clientRecordId,record.imageUrl)
+            var verified: String? = null
+            val saved = ResultPhotoCompositionStore.load(context,owner,record.id,record.clientRecordId,record.imageUrl) {
+                verified = it
+            }
             val file = File(record.imageUrl.removePrefix("file://"))
-            val hash = if (file.isAbsolute && file.isFile && file.length() > 0L) try {
+            val hash = verified ?: if (file.isAbsolute && file.isFile && file.length() > 0L) try {
                 ResultPhotoCompositionStore.content(file)
             } catch (_: java.io.IOException) { null }
             catch (_: IllegalArgumentException) { null } else null
@@ -86,9 +89,12 @@ internal class LocalPhotoTransfer private constructor(
         verification = scope.async(Dispatchers.IO) {
             try {
                 val file = File(key.version.removePrefix("file://"))
-                page.sourceDigest == ResultPhotoCompositionStore.content(file) &&
-                    page.composition == ResultPhotoCompositionStore.load(
-                        context,key.owner,key.id,key.client,key.version)
+                var verified: String? = null
+                val current = ResultPhotoCompositionStore.load(context,key.owner,key.id,key.client,key.version) {
+                    verified = it
+                }
+                page.composition == current &&
+                    page.sourceDigest == (verified ?: ResultPhotoCompositionStore.content(file))
             } catch (_: java.io.IOException) { false }
             catch (_: IllegalArgumentException) { false }
         }

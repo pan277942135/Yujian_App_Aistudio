@@ -68,7 +68,7 @@ object ResultPhotoCompositionStore {
     }
 
     fun load(context: Context, owner: String, recordId: String, clientRecordId: String?,
-             sourceVersion: String): PhotoCompositionSpec? = runCatching {
+             sourceVersion: String, onVerifiedLocal: ((String) -> Unit)? = null): PhotoCompositionSpec? = runCatching {
         if (owner.isBlank() || recordId.isBlank() || sourceVersion.isBlank()) return null
         val prefs = context.applicationContext.getSharedPreferences(PREFS,Context.MODE_PRIVATE)
         val id = key(owner,recordId,clientRecordId)
@@ -107,7 +107,10 @@ object ResultPhotoCompositionStore {
         // the geometry check by accepting a similar rectangle.
         require(stored.values().zip(window.crop.values()).all { (a,b) -> a - b == 0.0 }) { "CROP" }
         android.util.Log.i("Realm29","A hit schema=2 exact=${stored == window.crop}")
-        PhotoCompositionSpec((393/window.p).toFloat(),window.crop.toRect(),window)
+        PhotoCompositionSpec((393/window.p).toFloat(),window.crop.toRect(),window).also {
+            // The schema, owner, file contents and crop all matched above.
+            if (owner.startsWith("guest:")) onVerifiedLocal?.invoke(row.getString("media"))
+        }
     }.onFailure {
         android.util.Log.w("Realm29","A rejected " + when(it.message) {
             "CROP", "INVALID_PLAN" -> it.message
